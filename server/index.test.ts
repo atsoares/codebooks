@@ -113,4 +113,36 @@ describe('Local API server — Draft-only vs Confirmed Commit (T1.1, T2.1, T3.2,
       fs.existsSync(path.join(tmpRoot, 'studies', '2026-12-15-confirmed.md'))
     ).toBe(true);
   });
+
+  it('blocks cross-origin and text/plain CSRF attempts on POST /api/entries/commit', async () => {
+    const app = createApp({ repoPath: tmpRoot });
+
+    const crossOriginRes = await app.request('/api/entries/commit', {
+      method: 'POST',
+      headers: {
+        Origin: 'https://evil.example.com',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        section: 'studies',
+        filename: '2026-12-15-csrf.md',
+        markdownContent: '# CSRF',
+        confirmedByUser: true,
+      }),
+    });
+    expect(crossOriginRes.status).toBe(403);
+
+    const textPlainRes = await app.request('/api/entries/commit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({
+        section: 'studies',
+        filename: '2026-12-15-csrf.md',
+        markdownContent: '# CSRF',
+        confirmedByUser: true,
+      }),
+    });
+    expect(textPlainRes.status).toBe(415);
+    expect(fs.existsSync(path.join(tmpRoot, 'studies', '2026-12-15-csrf.md'))).toBe(false);
+  });
 });

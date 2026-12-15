@@ -10,7 +10,11 @@ import {
 } from './repoAccess';
 
 const EntryDraftRequestSchema = z.object({
-  rawText: z.string().trim().min(3, 'Escreva ou cole algum texto livre antes de estruturar.'),
+  rawText: z
+    .string()
+    .trim()
+    .min(3, 'Escreva ou cole algum texto livre antes de estruturar.')
+    .max(50_000, 'Texto excede o limite máximo de 50.000 caracteres.'),
   targetSection: z.enum(ALLOWED_SECTIONS).optional(),
 });
 
@@ -23,14 +27,16 @@ const WeeklyReviewRequestSchema = z.object({
 
 const CommitEntryRequestSchema = z.object({
   section: z.enum(ALLOWED_SECTIONS),
-  filename: z.string().min(4),
-  markdownContent: z.string().trim().min(1),
+  filename: z.string().min(4).max(120),
+  markdownContent: z.string().trim().min(1).max(50_000),
   confirmedByUser: z.literal(true, {
     errorMap: () => ({
       message: 'Gravação bloqueada: confirmação explícita do rascunho a lápis é obrigatória.',
     }),
   }),
 });
+
+const LOCAL_ORIGIN_REGEX = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
 
 export interface CreateAppOptions {
   repoPath?: string;
@@ -39,6 +45,21 @@ export interface CreateAppOptions {
 
 export function createApp(options?: CreateAppOptions) {
   const app = new Hono();
+
+  // Localhost CSRF protection: reject cross-origin requests and non-JSON POSTs
+  app.use('/api/*', async (c, next) => {
+    const origin = c.req.header('origin');
+    if (origin && !LOCAL_ORIGIN_REGEX.test(origin)) {
+      return c.json({ error: 'Origem não autorizada.' }, 403);
+    }
+    if (c.req.method === 'POST') {
+      const contentType = c.req.header('content-type') ?? '';
+      if (!contentType.toLowerCase().includes('application/json')) {
+        return c.json({ error: 'Content-Type application/json é obrigatório.' }, 415);
+      }
+    }
+    await next();
+  });
 
   const resolveRepo = (): RepoAccessService => {
     const repoPath = options?.repoPath ?? process.env.JOURNAL_REPO_PATH ?? '';

@@ -109,13 +109,20 @@ export class RepoAccessService {
       throw new RepoSecurityError('Acesso negado: caminho fora do repositório configurado.');
     }
 
-    // Verify existing target or existing parent directory via realpathSync against symlinks
-    if (fs.existsSync(candidate)) {
+    // Explicitly reject any symlink (including dangling symlinks) at the target path
+    try {
+      const lstat = fs.lstatSync(candidate);
+      if (lstat.isSymbolicLink()) {
+        throw new RepoSecurityError('Acesso negado: symlinks não são permitidos.');
+      }
       const realCandidate = fs.realpathSync(candidate);
       if (!isInsideRoot(this.rootReal, realCandidate)) {
-        throw new RepoSecurityError('Acesso negado: symlink aponta para fora do repositório.');
+        throw new RepoSecurityError('Acesso negado: caminho fora do repositório.');
       }
       return realCandidate;
+    } catch (err) {
+      if (err instanceof RepoSecurityError) throw err;
+      // ENOENT: target does not exist yet — verify parent directory confinement
     }
 
     const parent = path.dirname(candidate);
