@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ClosedCover } from './components/ClosedCover';
-import { NotebookSpread } from './components/NotebookSpread';
-import { PHASE1_SAMPLE_DOCS } from './lib/sampleContent';
+import { NotebookSpread, type NotebookDocumentInput } from './components/NotebookSpread';
+import {
+  commitConfirmedDraft,
+  fetchJournalSnapshot,
+  requestEntryDraft,
+  requestWeeklyReviewDraft,
+  type PencilDraftProposal,
+} from './lib/api';
 import { COVER_THEMES, type CoverColorId, type JournalSection } from './types/notebook';
 
 const COVER_STORAGE_KEY = 'brainstorm-gba:cover-color';
@@ -22,6 +28,11 @@ export function App() {
   const [coverColor, setCoverColor] = useState<CoverColorId>(loadSavedCoverColor);
   const [isOpen, setIsOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<JournalSection>('studies');
+  const [documents, setDocuments] = useState<NotebookDocumentInput[]>([]);
+  const [pencilDraft, setPencilDraft] = useState<PencilDraftProposal | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
     try {
@@ -30,6 +41,89 @@ export function App() {
       // Ignore storage access errors
     }
   }, [coverColor]);
+
+  const loadJournal = useCallback(async () => {
+    try {
+      const snapshot = await fetchJournalSnapshot();
+      setDocuments(snapshot.entries);
+      if (snapshot.error) {
+        setErrorMessage(snapshot.error);
+      } else {
+        setErrorMessage(null);
+      }
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Não foi possível conectar ao servidor local.'
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isOpen) {
+      void loadJournal();
+    }
+  }, [isOpen, loadJournal]);
+
+  const handleRequestEntryDraft = async (rawText: string, section: JournalSection) => {
+    setIsBusy(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const proposal = await requestEntryDraft(rawText, section);
+      setPencilDraft(proposal);
+      setStatusMessage(
+        `Rascunho a lápis pronto (${proposal.providerUsed}). Revise e confirme para gravar.`
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar rascunho.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleRequestWeeklyReview = async () => {
+    setIsBusy(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const proposal = await requestWeeklyReviewDraft();
+      setActiveSection('reviews');
+      setPencilDraft(proposal);
+      setStatusMessage(
+        `Revisão semanal a lápis pronta (${proposal.providerUsed}). Confirme para gravar em reviews/.`
+      );
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar revisão semanal.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleConfirmPencilDraft = async (payload: {
+    section: JournalSection;
+    filename: string;
+    markdownContent: string;
+  }) => {
+    setIsBusy(true);
+    setErrorMessage(null);
+    try {
+      const saved = await commitConfirmedDraft(payload);
+      setPencilDraft(null);
+      setActiveSection(saved.section);
+      setStatusMessage(`Gravado a tinta em ${saved.section}/${saved.filename}`);
+      await loadJournal();
+    } catch (err) {
+      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gravar no disco.');
+    } finally {
+      setIsBusy(false);
+    }
+  };
+
+  const handleDiscardPencilDraft = () => {
+    setPencilDraft(null);
+    setErrorMessage(null);
+    setStatusMessage('Rascunho a lápis descartado (nenhum arquivo alterado no disco).');
+  };
 
   return (
     <main className="desk-stage">
@@ -42,10 +136,18 @@ export function App() {
       ) : (
         <NotebookSpread
           coverColor={coverColor}
-          documents={PHASE1_SAMPLE_DOCS}
+          documents={documents}
           activeSection={activeSection}
+          pencilDraft={pencilDraft}
+          isBusy={isBusy}
+          statusMessage={statusMessage}
+          errorMessage={errorMessage}
           onSelectSection={setActiveSection}
           onCloseNotebook={() => setIsOpen(false)}
+          onRequestEntryDraft={handleRequestEntryDraft}
+          onRequestWeeklyReview={handleRequestWeeklyReview}
+          onConfirmPencilDraft={handleConfirmPencilDraft}
+          onDiscardPencilDraft={handleDiscardPencilDraft}
         />
       )}
     </main>

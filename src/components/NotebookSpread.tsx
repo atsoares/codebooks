@@ -8,6 +8,7 @@ import {
   type CSSProperties,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
+import type { PencilDraftProposal } from '../lib/api';
 import { parseMarkdownToBlocks } from '../lib/markdownBlocks';
 import { paginateBlocks } from '../lib/paginator';
 import {
@@ -31,8 +32,20 @@ interface NotebookSpreadProps {
   coverColor: CoverColorId;
   documents: NotebookDocumentInput[];
   activeSection: JournalSection;
+  pencilDraft: PencilDraftProposal | null;
+  isBusy: boolean;
+  statusMessage: string | null;
+  errorMessage: string | null;
   onSelectSection: (section: JournalSection) => void;
   onCloseNotebook: () => void;
+  onRequestEntryDraft: (rawText: string, section: JournalSection) => Promise<void>;
+  onRequestWeeklyReview: () => Promise<void>;
+  onConfirmPencilDraft: (draft: {
+    section: JournalSection;
+    filename: string;
+    markdownContent: string;
+  }) => Promise<void>;
+  onDiscardPencilDraft: () => void;
 }
 
 interface FlipAnimationState {
@@ -44,19 +57,25 @@ interface FlipAnimationState {
 function SheetFace({
   side,
   page,
+  isPencil = false,
 }: {
   side: 'left' | 'right';
   page: NotebookPageData | null;
+  isPencil?: boolean;
 }) {
   return (
-    <div className={`sheet sheet-${side}`}>
+    <div className={`sheet sheet-${side}${isPencil ? ' sheet-pencil' : ''}`}>
       <div className="sheet-header">
         <span className="sheet-section-pill">
           {page ? `${page.section}/` : ''}
         </span>
-        <span className="sheet-filename" title={page?.filename}>
-          {page?.filename ?? ''}
-        </span>
+        {isPencil ? (
+          <span className="pencil-badge">rascunho a lápis — não salvo</span>
+        ) : (
+          <span className="sheet-filename" title={page?.filename}>
+            {page?.filename ?? ''}
+          </span>
+        )}
       </div>
 
       <div className="sheet-body" data-testid={`sheet-body-${side}`}>
@@ -75,9 +94,6 @@ function SheetFace({
   );
 }
 
-/**
- * Estimates block height in JSDOM / initial render before DOM measurement completes.
- */
 function fallbackMeasureBlock(block: PageBlock, sheetWidth: number): number {
   const charsPerLine = Math.max(28, Math.floor((sheetWidth - 60) / 7.4));
   switch (block.type) {
@@ -86,7 +102,9 @@ function fallbackMeasureBlock(block: PageBlock, sheetWidth: number): number {
     case 'hr':
       return 14;
     case 'code': {
-      const lines = block.text.split('\n').reduce((acc, l) => acc + Math.max(1, Math.ceil(l.length / 44)), 0);
+      const lines = block.text
+        .split('\n')
+        .reduce((acc, l) => acc + Math.max(1, Math.ceil(l.length / 44)), 0);
       return lines * 16 + 22;
     }
     default: {
@@ -100,8 +118,16 @@ export function NotebookSpread({
   coverColor,
   documents,
   activeSection,
+  pencilDraft,
+  isBusy,
+  statusMessage,
+  errorMessage,
   onSelectSection,
   onCloseNotebook,
+  onRequestEntryDraft,
+  onRequestWeeklyReview,
+  onConfirmPencilDraft,
+  onDiscardPencilDraft,
 }: NotebookSpreadProps) {
   const theme = COVER_THEMES.find((t) => t.id === coverColor) ?? COVER_THEMES[0];
   const spreadRef = useRef<HTMLDivElement | null>(null);
@@ -112,26 +138,50 @@ export function NotebookSpread({
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [flipState, setFlipState] = useState<FlipAnimationState | null>(null);
 
-  // Track pointer drag on edges for physical swipe-to-flip
+  // Free-text writing mode on the sheet (MVP-06)
+  const [isWritingMode, setIsWritingMode] = useState(false);
+  const [freeText, setFreeText] = useState('');
+
+  // Editable fields for the active "rascunho a lápis" before confirming to ink
+  const [draftFilename, setDraftFilename] = useState('');
+  const [draftMarkdown, setDraftMarkdown] = useState('');
+  const [isEditingPencilSource, setIsEditingPencilSource] = useState(false);
+
   const dragStartXRef = useRef<number | null>(null);
-  const dragSideRef = useRef<'next' | 'prev' | null>(null);
 
-  const sectionDocs = useMemo(
-    () => documents.filter((doc) => doc.section === activeSection),
-    [documents, activeSection]
-  );
+  useEffect(() => {
+    if (pencilDraft) {
+      setDraftFilename(pencilDraft.suggestedFilename);
+      setDraftMarkdown(pencilDraft.markdownContent);
+      setIsEditingPencilSource(false);
+      setIsWritingMode(false);
+      setSpreadIndex(0);
+    }
+  }, [pencilDraft]);
 
-  // Parsed blocks for all documents in the active section
+  const activeDocs = useMemo(() => {
+    if (pencilDraft) {
+      return [
+        {
+          section: pencilDraft.section,
+          filename: draftFilename || pencilDraft.suggestedFilename,
+          title: pencilDraft.title,
+          markdown: draftMarkdown || pencilDraft.markdownContent,
+        },
+      ];
+    }
+    return documents.filter((doc) => doc.section === activeSection);
+  }, [documents, activeSection, pencilDraft, draftFilename, draftMarkdown]);
+
   const parsedDocs = useMemo(
     () =>
-      sectionDocs.map((doc) => ({
+      activeDocs.map((doc) => ({
         ...doc,
         blocks: parseMarkdownToBlocks(doc.markdown),
       })),
-    [sectionDocs]
+    [activeDocs]
   );
 
-  // Observe spread dimensions so pagination adapts cleanly on window resize
   useEffect(() => {
     const el = spreadRef.current;
     if (!el) return;
@@ -139,9 +189,8 @@ export function NotebookSpread({
     const updateSize = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width <= 0 || rect.height <= 0) return;
-      // Each sheet is half the spread width; subtract horizontal/vertical paddings + header/footer
       const usableWidth = Math.max(200, Math.floor(rect.width / 2 - 60));
-      const usableHeight = Math.max(200, Math.floor(rect.height - 102));
+      const usableHeight = Math.max(200, Math.floor(rect.height - 108));
       setSheetMetrics((prev) =>
         Math.abs(prev.width - usableWidth) > 4 || Math.abs(prev.height - usableHeight) > 4
           ? { width: usableWidth, height: usableHeight }
@@ -163,7 +212,6 @@ export function NotebookSpread({
     };
   }, []);
 
-  // Measure actual rendered block heights in offscreen twin container and paginate deterministically
   useLayoutEffect(() => {
     const measurer = measurerRef.current;
     const heightMap = new Map<string, number>();
@@ -182,7 +230,6 @@ export function NotebookSpread({
     const measure = (block: PageBlock): number => {
       const measured = heightMap.get(block.id);
       if (measured && measured > 0) return measured;
-      // For split blocks (id-a / id-b), scale proportionally if parent was measured
       const baseId = block.id.replace(/-[ab]+$/, '');
       const baseMeasured = heightMap.get(baseId);
       if (baseMeasured && baseMeasured > 0) {
@@ -229,12 +276,13 @@ export function NotebookSpread({
   }, [parsedDocs, activeSection, sheetMetrics]);
 
   const totalSpreads = Math.max(1, Math.ceil(pages.length / 2));
-  const canGoPrev = spreadIndex > 0 && !flipState;
-  const canGoNext = spreadIndex < totalSpreads - 1 && !flipState;
+  const canGoPrev = spreadIndex > 0 && !flipState && !isWritingMode && !isEditingPencilSource;
+  const canGoNext =
+    spreadIndex < totalSpreads - 1 && !flipState && !isWritingMode && !isEditingPencilSource;
 
   const triggerFlip = useCallback(
     (direction: 'next' | 'prev') => {
-      if (flipState) return;
+      if (flipState || isWritingMode || isEditingPencilSource) return;
       const target = direction === 'next' ? spreadIndex + 1 : spreadIndex - 1;
       if (target < 0 || target >= totalSpreads) return;
 
@@ -250,14 +298,17 @@ export function NotebookSpread({
         setFlipState(null);
       }, 610);
     },
-    [flipState, spreadIndex, totalSpreads]
+    [flipState, spreadIndex, totalSpreads, isWritingMode, isEditingPencilSource]
   );
 
-  // Keyboard navigation (ArrowRight / ArrowLeft) when not typing
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target as HTMLElement | null)?.isContentEditable) {
+      if (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        (e.target as HTMLElement | null)?.isContentEditable
+      ) {
         return;
       }
       if (e.key === 'ArrowRight') {
@@ -272,12 +323,8 @@ export function NotebookSpread({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [triggerFlip]);
 
-  const handleEdgePointerDown = (
-    side: 'next' | 'prev',
-    e: ReactPointerEvent<HTMLButtonElement>
-  ) => {
+  const handleEdgePointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     dragStartXRef.current = e.clientX;
-    dragSideRef.current = side;
   };
 
   const handleEdgePointerUp = (
@@ -286,14 +333,11 @@ export function NotebookSpread({
   ) => {
     const startX = dragStartXRef.current;
     dragStartXRef.current = null;
-    dragSideRef.current = null;
-
     if (startX === null) {
       triggerFlip(side);
       return;
     }
     const dx = e.clientX - startX;
-    // Accept either a simple click (|dx| < 12) or a directional drag across the edge
     if (Math.abs(dx) < 12) {
       triggerFlip(side);
     } else if (side === 'next' && dx < -18) {
@@ -303,7 +347,6 @@ export function NotebookSpread({
     }
   };
 
-  // Determine which pages sit underneath during a 3D flip
   const activeLeftIdx =
     flipState?.direction === 'prev' ? flipState.toSpread * 2 : spreadIndex * 2;
   const activeRightIdx =
@@ -312,7 +355,6 @@ export function NotebookSpread({
   const leftPage = pages[activeLeftIdx] ?? null;
   const rightPage = pages[activeRightIdx] ?? null;
 
-  // Front and back faces of the flipping leaf
   const flipFrontPage =
     flipState?.direction === 'next'
       ? pages[flipState.fromSpread * 2 + 1] ?? null
@@ -327,14 +369,12 @@ export function NotebookSpread({
         ? pages[flipState.toSpread * 2 + 1] ?? null
         : null;
 
-  const shellVars = {
-    '--cover-base': theme.base,
-  } as CSSProperties;
+  const shellVars = { '--cover-base': theme.base } as CSSProperties;
 
   return (
     <div className="open-scene">
       <div className="notebook-shell" style={shellVars}>
-        {/* 5 physical section tabs on the right edge (MVP-05) */}
+        {/* 5 physical section tabs mapped to the 5 real repo directories (MVP-05) */}
         <nav className="section-tabs" aria-label="Seções do caderno">
           {SECTION_TABS.map((tab) => (
             <button
@@ -342,9 +382,11 @@ export function NotebookSpread({
               type="button"
               className="section-tab"
               style={{ '--tab-accent': tab.accent } as CSSProperties}
-              aria-selected={tab.id === activeSection}
+              aria-selected={tab.id === (pencilDraft?.section ?? activeSection)}
               title={tab.label}
               onClick={() => {
+                if (pencilDraft) return;
+                setIsWritingMode(false);
                 if (tab.id !== activeSection) {
                   setSpreadIndex(0);
                   onSelectSection(tab.id);
@@ -357,17 +399,94 @@ export function NotebookSpread({
         </nav>
 
         <div className="spread-pages" ref={spreadRef}>
-          <SheetFace side="left" page={leftPage} />
-          <SheetFace side="right" page={rightPage} />
+          {/* Left sheet */}
+          {isEditingPencilSource && pencilDraft ? (
+            <div className="sheet sheet-left sheet-pencil">
+              <div className="sheet-header">
+                <span className="sheet-section-pill">{pencilDraft.section}/</span>
+                <input
+                  type="text"
+                  className="pencil-filename-input"
+                  value={draftFilename}
+                  onChange={(e) => setDraftFilename(e.target.value)}
+                  aria-label="Nome do arquivo Markdown"
+                />
+              </div>
+              <div className="sheet-body">
+                <textarea
+                  className="pencil-edit-area"
+                  value={draftMarkdown}
+                  onChange={(e) => setDraftMarkdown(e.target.value)}
+                  aria-label="Editar rascunho a lápis"
+                />
+              </div>
+              <div className="sheet-footer">
+                <button
+                  type="button"
+                  className="paper-action-btn"
+                  onClick={() => setIsEditingPencilSource(false)}
+                >
+                  ver na folha
+                </button>
+              </div>
+            </div>
+          ) : (
+            <SheetFace side="left" page={leftPage} isPencil={Boolean(pencilDraft)} />
+          )}
+
+          {/* Right sheet: Writing sheet OR paginated content / pencil draft */}
+          {isWritingMode && !pencilDraft ? (
+            <div className="sheet sheet-right">
+              <div className="sheet-header">
+                <span className="sheet-section-pill">{activeSection}/</span>
+                <span>escrever livremente na folha</span>
+              </div>
+              <div className="sheet-body">
+                <textarea
+                  className="writing-area"
+                  placeholder="Digite ou cole aqui o que você está estudando, testando ou pensando… O agente vai estruturar como rascunho a lápis antes de gravar no disco."
+                  value={freeText}
+                  onChange={(e) => setFreeText(e.target.value)}
+                  autoFocus
+                  aria-label="Texto livre na folha"
+                />
+              </div>
+              <div className="sheet-footer">
+                <div className="sheet-action-row">
+                  <button
+                    type="button"
+                    className="paper-action-btn paper-action-ink"
+                    disabled={isBusy || freeText.trim().length < 3}
+                    onClick={async () => {
+                      await onRequestEntryDraft(freeText, activeSection);
+                    }}
+                  >
+                    {isBusy ? 'rascunhando…' : '✎ rascunhar a lápis'}
+                  </button>
+                  <button
+                    type="button"
+                    className="paper-action-btn"
+                    disabled={isBusy}
+                    onClick={() => setIsWritingMode(false)}
+                  >
+                    voltar
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <SheetFace side="right" page={rightPage} isPencil={Boolean(pencilDraft)} />
+          )}
+
           <div className="spine-seam" aria-hidden="true" />
 
-          {/* Interactive edge zones for click or drag page-flip */}
+          {/* Edge triggers for click or drag page-flip */}
           <button
             type="button"
             className="flip-edge-trigger flip-edge-prev"
             disabled={!canGoPrev}
             aria-label="Página anterior"
-            onPointerDown={(e) => handleEdgePointerDown('prev', e)}
+            onPointerDown={handleEdgePointerDown}
             onPointerUp={(e) => handleEdgePointerUp('prev', e)}
           />
           <button
@@ -375,7 +494,7 @@ export function NotebookSpread({
             className="flip-edge-trigger flip-edge-next"
             disabled={!canGoNext}
             aria-label="Próxima página"
-            onPointerDown={(e) => handleEdgePointerDown('next', e)}
+            onPointerDown={handleEdgePointerDown}
             onPointerUp={(e) => handleEdgePointerUp('next', e)}
           />
 
@@ -389,12 +508,14 @@ export function NotebookSpread({
                 <SheetFace
                   side={flipState.direction === 'next' ? 'right' : 'left'}
                   page={flipFrontPage}
+                  isPencil={Boolean(pencilDraft)}
                 />
               </div>
               <div className="flip-face flip-face-back">
                 <SheetFace
                   side={flipState.direction === 'next' ? 'left' : 'right'}
                   page={flipBackPage}
+                  isPencil={Boolean(pencilDraft)}
                 />
               </div>
             </div>
@@ -402,38 +523,100 @@ export function NotebookSpread({
         </div>
       </div>
 
-      {/* Discreet desk-level navigation whisper (not a SaaS toolbar) */}
-      <div className="desk-whisper-bar">
-        <button
-          type="button"
-          className="desk-whisper-btn"
-          onClick={onCloseNotebook}
-        >
-          ← fechar capa
-        </button>
-        <span>
-          folha {spreadIndex + 1} de {totalSpreads} ({pages.length}{' '}
-          {pages.length === 1 ? 'página' : 'páginas'})
-        </span>
-        <button
-          type="button"
-          className="desk-whisper-btn"
-          disabled={!canGoPrev}
-          onClick={() => triggerFlip('prev')}
-        >
-          ‹ anterior
-        </button>
-        <button
-          type="button"
-          className="desk-whisper-btn"
-          disabled={!canGoNext}
-          onClick={() => triggerFlip('next')}
-        >
-          próxima ›
-        </button>
-      </div>
+      {/* Discreet desk-level strip: Pencil Draft confirmation OR subtle notebook actions */}
+      {pencilDraft ? (
+        <div className="desk-whisper-bar" role="region" aria-label="Ações do rascunho a lápis">
+          <span className="pencil-badge">
+            lápis → {pencilDraft.section}/{draftFilename}
+          </span>
+          <button
+            type="button"
+            className="paper-action-btn paper-action-ink"
+            disabled={isBusy}
+            onClick={async () => {
+              await onConfirmPencilDraft({
+                section: pencilDraft.section,
+                filename: draftFilename.trim(),
+                markdownContent: draftMarkdown,
+              });
+              setFreeText('');
+            }}
+          >
+            {isBusy ? 'gravando…' : '✓ confirmar (passar a tinta)'}
+          </button>
+          <button
+            type="button"
+            className="paper-action-btn"
+            disabled={isBusy}
+            onClick={() => setIsEditingPencilSource((v) => !v)}
+          >
+            {isEditingPencilSource ? 'ver folhas' : 'ajustar lápis'}
+          </button>
+          <button
+            type="button"
+            className="paper-action-btn"
+            disabled={isBusy}
+            onClick={onDiscardPencilDraft}
+          >
+            ✕ descartar
+          </button>
+        </div>
+      ) : (
+        <div className="desk-whisper-bar">
+          <button
+            type="button"
+            className="desk-whisper-btn"
+            onClick={onCloseNotebook}
+          >
+            ← fechar capa
+          </button>
+          <span>
+            folha {spreadIndex + 1} de {totalSpreads} ({pages.length}{' '}
+            {pages.length === 1 ? 'página' : 'páginas'})
+          </span>
+          <button
+            type="button"
+            className="desk-whisper-btn"
+            disabled={!canGoPrev}
+            onClick={() => triggerFlip('prev')}
+          >
+            ‹ anterior
+          </button>
+          <button
+            type="button"
+            className="desk-whisper-btn"
+            disabled={!canGoNext}
+            onClick={() => triggerFlip('next')}
+          >
+            próxima ›
+          </button>
+          <button
+            type="button"
+            className="paper-action-btn"
+            disabled={isBusy}
+            onClick={() => setIsWritingMode((v) => !v)}
+          >
+            {isWritingMode ? 'fechar escrita' : '✎ escrever na folha'}
+          </button>
+          <button
+            type="button"
+            className="paper-action-btn"
+            disabled={isBusy}
+            onClick={onRequestWeeklyReview}
+          >
+            {isBusy ? 'sintetizando…' : '✦ revisão semanal (lápis)'}
+          </button>
+        </div>
+      )}
 
-      {/* Hidden offscreen twin container for exact DOM height measurement */}
+      {statusMessage && <div className="ink-toast">{statusMessage}</div>}
+      {errorMessage && (
+        <div className="pencil-error" role="alert">
+          {errorMessage}
+        </div>
+      )}
+
+      {/* Hidden offscreen twin container for deterministic DOM height measurement */}
       <div
         ref={measurerRef}
         className="paginator-measurer"
