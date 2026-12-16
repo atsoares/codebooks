@@ -38,8 +38,19 @@ export async function analyzeGitHubRepository(options: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(options),
   });
-  const data = (await res.json()) as { book?: StoryBook } & AnalyzeErrorResult;
-  if (!res.ok || !data.book) {
+  const rawText = await res.text();
+  let data: ({ book?: StoryBook } & AnalyzeErrorResult) | null = null;
+  try {
+    data = JSON.parse(rawText) as { book?: StoryBook } & AnalyzeErrorResult;
+  } catch {
+    return {
+      failure: {
+        error: `Local API returned an unexpected response (${res.status}). Make sure you restarted "npm run dev" in this worktree.`,
+        code: 'API_ERROR',
+      },
+    };
+  }
+  if (!res.ok || !data?.book) {
     return {
       failure: {
         error: data.error ?? 'Unable to analyze repository.',

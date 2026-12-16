@@ -336,7 +336,7 @@ const isDirectExecution =
   process.argv[1]?.endsWith('index.ts') || process.argv[1]?.endsWith('index.js');
 
 if (isDirectExecution) {
-  const port = Number(process.env.PORT ?? 3001);
+  const port = Number(process.env.PORT ?? 3002);
   const app = createApp();
   serve(
     {
