@@ -2,12 +2,15 @@ import 'dotenv/config';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { GeminiDraftService, type LlmDraftService } from './llmAgent';
 import {
   ALLOWED_SECTIONS,
   RepoAccessService,
   RepoSecurityError,
 } from './repoAccess';
+import {
+  buildLocalEntryDraft,
+  buildLocalWeeklyReviewDraft,
+} from './templateDrafts';
 
 const EntryDraftRequestSchema = z.object({
   rawText: z
@@ -40,7 +43,6 @@ const LOCAL_ORIGIN_REGEX = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
 
 export interface CreateAppOptions {
   repoPath?: string;
-  llmService?: LlmDraftService;
 }
 
 export function createApp(options?: CreateAppOptions) {
@@ -66,24 +68,15 @@ export function createApp(options?: CreateAppOptions) {
     return new RepoAccessService(repoPath);
   };
 
-  const resolveLlm = (): LlmDraftService => {
-    if (options?.llmService) return options.llmService;
-    return new GeminiDraftService({
-      apiKey: process.env.GEMINI_API_KEY,
-      model: process.env.GEMINI_MODEL,
-    });
-  };
-
   app.get('/api/health', (c) => {
     const repoPathConfigured = Boolean(
       (options?.repoPath ?? process.env.JOURNAL_REPO_PATH)?.trim()
     );
-    const llmConfigured = Boolean(options?.llmService || process.env.GEMINI_API_KEY?.trim());
     return c.json({
       status: 'ok',
       host: '127.0.0.1',
+      mode: 'local-only',
       repoPathConfigured,
-      llmConfigured,
     });
   });
 
@@ -93,7 +86,6 @@ export function createApp(options?: CreateAppOptions) {
       const entries = repo.listEntries();
       return c.json({
         repoConfigured: true,
-        llmConfigured: Boolean(options?.llmService || process.env.GEMINI_API_KEY?.trim()),
         entries,
       });
     } catch (err) {
@@ -104,7 +96,6 @@ export function createApp(options?: CreateAppOptions) {
       return c.json(
         {
           repoConfigured: false,
-          llmConfigured: Boolean(options?.llmService || process.env.GEMINI_API_KEY?.trim()),
           entries: [],
           error: message,
         },
@@ -113,7 +104,7 @@ export function createApp(options?: CreateAppOptions) {
     }
   });
 
-  // In-memory ONLY: never writes to disk (MVP-06)
+  // In-memory ONLY: never writes to disk (100% local template structurer)
   app.post('/api/drafts/entry', async (c) => {
     try {
       const body = await c.req.json();
@@ -124,22 +115,19 @@ export function createApp(options?: CreateAppOptions) {
 
       const repo = resolveRepo();
       const templates = repo.readTemplates();
-      const llm = resolveLlm();
-
-      const proposal = await llm.generateEntryDraft({
+      const proposal = buildLocalEntryDraft({
         rawText: parsed.data.rawText,
         targetSection: parsed.data.targetSection,
         templates,
       });
 
       return c.json(proposal);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Erro ao gerar rascunho.';
-      return c.json({ error: message }, 500);
+    } catch {
+      return c.json({ error: 'Erro ao montar rascunho local.' }, 500);
     }
   });
 
-  // In-memory ONLY: never writes to disk (MVP-07)
+  // In-memory ONLY: never writes to disk (100% local weekly review template)
   app.post('/api/drafts/weekly-review', async (c) => {
     try {
       const body = await c.req.json().catch(() => ({}));
@@ -151,19 +139,15 @@ export function createApp(options?: CreateAppOptions) {
       const repo = resolveRepo();
       const reviewTemplate = repo.readTemplate('reviews');
       const entries = repo.listEntries();
-      const llm = resolveLlm();
-
-      const proposal = await llm.generateWeeklyReviewDraft({
+      const proposal = buildLocalWeeklyReviewDraft({
         weekId: parsed.data.weekId,
         entries,
         reviewTemplate,
       });
 
       return c.json(proposal);
-    } catch (err) {
-      const message =
-        err instanceof Error ? err.message : 'Erro ao gerar revisão semanal.';
-      return c.json({ error: message }, 500);
+    } catch {
+      return c.json({ error: 'Erro ao montar revisão semanal local.' }, 500);
     }
   });
 
@@ -191,8 +175,7 @@ export function createApp(options?: CreateAppOptions) {
       if (err instanceof RepoSecurityError) {
         return c.json({ error: err.message }, 403);
       }
-      const message = err instanceof Error ? err.message : 'Erro ao gravar arquivo.';
-      return c.json({ error: message }, 500);
+      return c.json({ error: 'Erro ao gravar arquivo.' }, 500);
     }
   });
 

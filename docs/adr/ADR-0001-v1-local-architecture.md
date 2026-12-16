@@ -87,3 +87,10 @@ A V1 transforma o repositório local `brainstorm-engineer-journal` em um caderno
 ## 5. Riscos e Rollback
 - **Reversibilidade:** Alta. Como não há banco de dados nem deploy em nuvem na V1, trocar a biblioteca de page-flip ou o provedor de LLM exige alteração isolada em um único módulo (`PageFlipBook` ou `LlmProvider`).
 - **Risco principal:** escrita indevida no repositório Git pessoal — mitigado pela separação física dos endpoints de rascunho vs. commit, allowlist das 5 pastas e testes automatizados antes da Fase 4.
+
+---
+
+## 6. Adendo do Fundador (2026-12-16) — Modo 100% Local Sem IA Externa
+- **Decisão:** O Fundador optou por **não usar IA externa (`GEMINI_API_KEY` / `@google/genai`) neste momento**, priorizando um frontend tátil 100% local e offline para visualizar e navegar os arquivos de `C:\engineering-journal`.
+- **Impacto:** Removida a dependência `@google/genai` e qualquer exigência de API key. Os endpoints `/api/drafts/*` operam exclusivamente com montagem local determinística a partir de `C:\engineering-journal\templates\`, preservando o fluxo "rascunho a lápis" → confirmação "a tinta" sem nenhuma chamada externa.
+
