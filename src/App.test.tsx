@@ -1,8 +1,11 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { listCuratedFallbackBooks } from '../server/github/curatedFallbacks';
 import { App } from './App';
 
-describe('Brainstorm Engineer Journal — End-to-End UI Flow (MVP-01 to MVP-07)', () => {
+describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
+  const sampleBooks = listCuratedFallbackBooks();
+
   beforeEach(() => {
     window.localStorage.clear();
     Object.defineProperty(window, 'matchMedia', {
@@ -19,55 +22,35 @@ describe('Brainstorm Engineer Journal — End-to-End UI Flow (MVP-01 to MVP-07)'
       'fetch',
       vi.fn(async (input: RequestInfo | URL) => {
         const url = String(input);
-        if (url === '/api/journal') {
+        if (url === '/api/books') {
           return new Response(
             JSON.stringify({
-              repoConfigured: true,
-              llmConfigured: false,
-              entries: [
-                {
-                  section: 'studies',
-                  filename: '2026-12-15-real-note.md',
-                  title: 'Study Note — Real Note',
-                  markdown:
-                    '# Study Note — Real Note\n\n' +
-                    Array.from({ length: 12 }, (_, i) => `Parágrafo real ${i + 1} do repositório.`).join(
-                      '\n\n'
-                    ),
-                  updatedAt: '2026-12-15T20:00:00.000Z',
-                },
-              ],
+              books: sampleBooks.map((b) => ({
+                id: b.id,
+                owner: b.owner,
+                repo: b.repo,
+                repoUrl: b.repoUrl,
+                title: b.title,
+                subtitle: b.subtitle,
+                description: b.description,
+                period: b.period,
+                updatedAt: b.updatedAt,
+                primaryLanguage: b.primaryLanguage,
+                provenance: b.provenance,
+                visual: b.visual,
+                userRelationship: b.userRelationship,
+                userContributionsLabel: b.userContributionsLabel,
+                contributorsCount: b.contributorsCount,
+              })),
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           );
         }
-        if (url === '/api/drafts/entry') {
-          return new Response(
-            JSON.stringify({
-              draftId: 'draft-1',
-              section: 'studies',
-              suggestedFilename: '2026-12-15-nova-ideia.md',
-              title: 'Nova Ideia',
-              markdownContent: '# Study Note — Nova Ideia\n\nRascunho estruturado.',
-              mode: 'entry',
-              providerUsed: 'local-template',
-            }),
-            { status: 200, headers: { 'Content-Type': 'application/json' } }
-          );
-        }
-        if (url === '/api/entries/commit') {
-          return new Response(
-            JSON.stringify({
-              entry: {
-                section: 'studies',
-                filename: '2026-12-15-nova-ideia.md',
-                title: 'Nova Ideia',
-                markdown: '# Study Note — Nova Ideia\n\nRascunho estruturado.',
-                updatedAt: '2026-12-15T21:00:00.000Z',
-              },
-            }),
-            { status: 201, headers: { 'Content-Type': 'application/json' } }
-          );
+        if (url === '/api/books/reactjs/rfcs') {
+          return new Response(JSON.stringify({ book: sampleBooks[0] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          });
         }
         return new Response(JSON.stringify({ error: 'Not found' }), { status: 404 });
       })
@@ -78,66 +61,46 @@ describe('Brainstorm Engineer Journal — End-to-End UI Flow (MVP-01 to MVP-07)'
     vi.unstubAllGlobals();
   });
 
-  it('renders Closed Cover with cover color selector and persists choice (MVP-01)', () => {
-    render(<App />);
-    expect(screen.getByText('Brainstorm Engineer Journal')).toBeInTheDocument();
-
-    const burgundyBtn = screen.getByRole('button', { name: 'Capa Bordô Terracota' });
-    fireEvent.click(burgundyBtn);
-
-    expect(burgundyBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(window.localStorage.getItem('brainstorm-gba:cover-color')).toBe('burgundy');
-  });
-
-  it('opens notebook, loads real repo entries, drafts in pencil, and commits only on confirmation (MVP-02 to MVP-06)', async () => {
-    vi.useFakeTimers();
+  it('navigates cleanly across Developer Library -> Book Cover -> Flipbook + Perspectives -> My Footprint', async () => {
     render(<App />);
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Abrir caderno Brainstorm Engineer Journal' })
+    // Screen 01: Developer Library with 3 distinct project books & Dark Gallery theme
+    expect(screen.getByText('A lifetime in repositories.')).toBeInTheDocument();
+    const reactBookBtn = await screen.findByRole('button', {
+      name: /Open The Evolution of React/i,
+    });
+    expect(screen.getByRole('button', { name: /Open Inside the Editor/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Open Sound, Open Source & Community/i })
+    ).toBeInTheDocument();
+
+    // Screen 02: Project Book Cover (clean coffee-table cover, zero elastic)
+    fireEvent.click(reactBookBtn);
+    expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
+    expect(screen.getByText('Source & Credibility:')).toBeInTheDocument();
+
+    // Screen 03: Flipbook Reading Experience + Perspective Switch
+    fireEvent.click(screen.getByRole('button', { name: 'Open Book →' }));
+    expect(await screen.findByRole('tab', { name: 'Developer' })).toHaveAttribute(
+      'aria-selected',
+      'true'
     );
-    act(() => {
-      vi.advanceTimersByTime(50);
-    });
-    vi.useRealTimers();
 
-    // 5 section tabs present + real entry loaded on the visible sheet
-    const leftSheet = await screen.findByTestId('sheet-body-left');
-    expect(await within(leftSheet).findByText('Study Note — Real Note')).toBeInTheDocument();
-    expect(screen.getByText('studies')).toBeInTheDocument();
-    expect(screen.getByText('reviews')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Product / Business' }));
+    expect(screen.getByRole('tab', { name: 'Product / Business' })).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
 
-    // Write free text on sheet -> request pencil draft
-    fireEvent.click(screen.getByRole('button', { name: '✎ escrever na folha' }));
-    const textarea = screen.getByRole('textbox', { name: 'Texto livre na folha' });
-    fireEvent.change(textarea, { target: { value: 'Minha anotação livre de arquitetura.' } });
-    fireEvent.click(screen.getByRole('button', { name: '✎ rascunhar a lápis' }));
-
-    // Pencil draft state appears before any disk commit
+    // Screen 04: My Footprint
+    fireEvent.click(screen.getByRole('button', { name: 'My Footprint' }));
     expect(
-      await screen.findByRole('button', { name: '✓ confirmar (passar a tinta)' })
+      await screen.findByText('Your contribution to this story.')
     ).toBeInTheDocument();
-    expect(
-      within(screen.getByTestId('sheet-body-left')).getByText('Study Note — Nova Ideia')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Contribution Timeline')).toBeInTheDocument();
 
-    // Explicit confirmation triggers commit to disk ("a tinta")
-    fireEvent.click(screen.getByRole('button', { name: '✓ confirmar (passar a tinta)' }));
-    expect(
-      await screen.findByText(/Gravado a tinta em studies\/2026-12-15-nova-ideia\.md/)
-    ).toBeInTheDocument();
-
-    // Closing the notebook plays the close transition and returns to the Closed Cover
-    vi.useFakeTimers();
-    fireEvent.click(screen.getByRole('button', { name: '← fechar capa' }));
-    act(() => {
-      vi.advanceTimersByTime(50);
-    });
-    vi.useRealTimers();
-    expect(
-      await screen.findByRole('button', {
-        name: 'Abrir caderno Brainstorm Engineer Journal',
-      })
-    ).toBeInTheDocument();
+    // Return to Developer Library
+    fireEvent.click(screen.getByRole('button', { name: 'Developer Library' }));
+    expect(await screen.findByText('A lifetime in repositories.')).toBeInTheDocument();
   });
 });

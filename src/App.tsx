@@ -1,177 +1,230 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ClosedCover } from './components/ClosedCover';
-import { NotebookSpread, type NotebookDocumentInput } from './components/NotebookSpread';
+import { DeveloperLibrary } from './components/DeveloperLibrary';
+import { MyFootprintView } from './components/MyFootprintView';
+import { ProjectBookCover } from './components/ProjectBookCover';
+import { StoryFlipBook } from './components/StoryFlipBook';
 import {
-  commitConfirmedDraft,
-  fetchJournalSnapshot,
-  requestEntryDraft,
-  requestWeeklyReviewDraft,
-  type PencilDraftProposal,
-} from './lib/api';
-import { COVER_THEMES, type CoverColorId, type JournalSection } from './types/notebook';
+  analyzeGitHubRepository,
+  fetchLibraryBooks,
+  fetchStoryBook,
+  type AnalyzeErrorResult,
+} from './lib/storybookApi';
+import {
+  DEFAULT_LIBRARY_THEME,
+  LIBRARY_THEMES,
+  LIBRARY_THEME_STORAGE_KEY,
+  type LibraryThemeId,
+} from './types/libraryTheme';
+import type {
+  LibraryBookSummary,
+  ReadingPerspective,
+  StoryBook,
+} from './types/storybook';
 
-const COVER_STORAGE_KEY = 'brainstorm-gba:cover-color';
+type ScreenState = 'library' | 'cover' | 'reader' | 'footprint';
 
-export type BookLifecycleState = 'closed' | 'opening' | 'open' | 'closing';
-
-function loadSavedCoverColor(): CoverColorId {
+function loadSavedLibraryTheme(): LibraryThemeId {
   try {
-    const saved = window.localStorage.getItem(COVER_STORAGE_KEY);
-    if (saved && COVER_THEMES.some((theme) => theme.id === saved)) {
-      return saved as CoverColorId;
+    const saved = window.localStorage.getItem(LIBRARY_THEME_STORAGE_KEY);
+    if (saved && LIBRARY_THEMES.some((t) => t.id === saved && t.implemented)) {
+      return saved as LibraryThemeId;
     }
   } catch {
     // Ignore storage access errors
   }
-  return 'obsidian';
+  return DEFAULT_LIBRARY_THEME;
+}
+
+async function copyShareUrl(url: string): Promise<string> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      return `Shareable link copied: ${url}`;
+    }
+  } catch {
+    // Fallback below
+  }
+  return `Shareable link ready: ${url}`;
 }
 
 export function App() {
-  const [coverColor, setCoverColor] = useState<CoverColorId>(loadSavedCoverColor);
-  const [bookState, setBookState] = useState<BookLifecycleState>('closed');
-  const [justClosed, setJustClosed] = useState(false);
-  const [activeSection, setActiveSection] = useState<JournalSection>('studies');
-  const [documents, setDocuments] = useState<NotebookDocumentInput[]>([]);
-  const [pencilDraft, setPencilDraft] = useState<PencilDraftProposal | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [libraryTheme, setLibraryTheme] = useState<LibraryThemeId>(loadSavedLibraryTheme);
+  const [screen, setScreen] = useState<ScreenState>('library');
+  const [books, setBooks] = useState<LibraryBookSummary[]>([]);
+  const [activeBook, setActiveBook] = useState<StoryBook | null>(null);
+  const [perspective, setPerspective] = useState<ReadingPerspective>('developer');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzeFailure, setAnalyzeFailure] = useState<AnalyzeErrorResult | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
 
   useEffect(() => {
     try {
-      window.localStorage.setItem(COVER_STORAGE_KEY, coverColor);
+      window.localStorage.setItem(LIBRARY_THEME_STORAGE_KEY, libraryTheme);
     } catch {
-      // Ignore storage access errors
+      // Ignore storage errors
     }
-  }, [coverColor]);
+  }, [libraryTheme]);
 
-  const loadJournal = useCallback(async () => {
+  const showShareToast = useCallback((msg: string) => {
+    setShareFeedback(msg);
+    window.setTimeout(() => {
+      setShareFeedback((prev) => (prev === msg ? null : prev));
+    }, 3600);
+  }, []);
+
+  const refreshLibrary = useCallback(async () => {
     try {
-      const snapshot = await fetchJournalSnapshot();
-      setDocuments(snapshot.entries);
-      if (snapshot.error) {
-        setErrorMessage(snapshot.error);
-      } else {
-        setErrorMessage(null);
-      }
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Não foi possível conectar ao servidor local.'
-      );
+      const list = await fetchLibraryBooks();
+      setBooks(list);
+    } catch {
+      // Handled gracefully if backend is still starting
     }
   }, []);
 
-  // Preload real repository entries immediately so pages already have their text when the cover opens
   useEffect(() => {
-    void loadJournal();
-  }, [loadJournal]);
+    void refreshLibrary();
+  }, [refreshLibrary]);
 
-  const handleOpenComplete = useCallback(() => {
-    setBookState('open');
+  // Support opening shared book URLs (?book=owner/repo&section=footprint)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const sharedBook = params.get('book');
+    const sharedSection = params.get('section');
+    if (!sharedBook || !sharedBook.includes('/')) return;
+
+    const [owner, repo] = sharedBook.split('/');
+    if (!owner || !repo) return;
+
+    void fetchStoryBook(owner, repo)
+      .then((book) => {
+        setActiveBook(book);
+        setScreen(sharedSection === 'footprint' ? 'footprint' : 'cover');
+      })
+      .catch(() => {
+        // Stay on library if book isn't cached yet
+      });
   }, []);
 
-  const handleCloseComplete = useCallback(() => {
-    setJustClosed(true);
-    setBookState('closed');
-  }, []);
-
-  const handleRequestEntryDraft = async (rawText: string, section: JournalSection) => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
+  const handleSelectBook = async (summary: LibraryBookSummary) => {
+    setAnalyzeFailure(null);
     try {
-      const proposal = await requestEntryDraft(rawText, section);
-      setPencilDraft(proposal);
-      setStatusMessage(
-        'Rascunho a lápis montado no template local. Revise e confirme para gravar.'
-      );
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar rascunho.');
-    } finally {
-      setIsBusy(false);
+      const fullBook = await fetchStoryBook(summary.owner, summary.repo);
+      setActiveBook(fullBook);
+      setPerspective('developer');
+      setScreen('cover');
+    } catch {
+      // If not cached, trigger live analysis
+      await handleAnalyzeRepo(`${summary.owner}/${summary.repo}`);
     }
   };
 
-  const handleRequestWeeklyReview = async () => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
+  const handleAnalyzeRepo = async (
+    url: string,
+    useIllustrativeFallback = false,
+    forceRefresh = false
+  ) => {
+    setIsAnalyzing(true);
+    setAnalyzeFailure(null);
     try {
-      const proposal = await requestWeeklyReviewDraft();
-      setActiveSection('reviews');
-      setPencilDraft(proposal);
-      setStatusMessage(
-        'Rascunho de revisão semanal pronto a lápis. Ajuste e confirme para gravar em reviews/.'
-      );
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar revisão semanal.');
+      const { book, failure } = await analyzeGitHubRepository({
+        url,
+        useIllustrativeFallback,
+        forceRefresh,
+      });
+
+      if (book) {
+        setActiveBook(book);
+        setPerspective('developer');
+        setScreen('cover');
+        await refreshLibrary();
+      } else if (failure) {
+        setAnalyzeFailure(failure);
+      }
+    } catch {
+      setAnalyzeFailure({
+        error: 'Could not reach the local analysis server.',
+        code: 'NETWORK_ERROR',
+      });
     } finally {
-      setIsBusy(false);
+      setIsAnalyzing(false);
     }
   };
 
-  const handleConfirmPencilDraft = async (payload: {
-    section: JournalSection;
-    filename: string;
-    markdownContent: string;
-  }) => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    try {
-      const saved = await commitConfirmedDraft(payload);
-      setPencilDraft(null);
-      setActiveSection(saved.section);
-      setStatusMessage(`Gravado a tinta em ${saved.section}/${saved.filename}`);
-      await loadJournal();
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gravar no disco.');
-    } finally {
-      setIsBusy(false);
-    }
+  const handleShareLibrary = async () => {
+    const msg = await copyShareUrl(window.location.origin);
+    showShareToast(msg);
   };
 
-  const handleDiscardPencilDraft = () => {
-    setPencilDraft(null);
-    setErrorMessage(null);
-    setStatusMessage('Rascunho a lápis descartado (nenhum arquivo alterado no disco).');
+  const handleShareBook = async () => {
+    if (!activeBook) return;
+    const url = `${window.location.origin}/?book=${activeBook.owner}/${activeBook.repo}`;
+    const msg = await copyShareUrl(url);
+    showShareToast(msg);
   };
+
+  const handleShareFootprint = async () => {
+    if (!activeBook) return;
+    const url = `${window.location.origin}/?book=${activeBook.owner}/${activeBook.repo}&section=footprint`;
+    const msg = await copyShareUrl(url);
+    showShareToast(msg);
+  };
+
+  if (screen === 'cover' && activeBook) {
+    return (
+      <ProjectBookCover
+        book={activeBook}
+        isRefreshingLive={isAnalyzing}
+        shareFeedback={shareFeedback}
+        onOpenBook={() => setScreen('reader')}
+        onRefreshFromGitHub={() =>
+          handleAnalyzeRepo(`${activeBook.owner}/${activeBook.repo}`, false, true)
+        }
+        onShareBook={() => void handleShareBook()}
+        onBackToLibrary={() => setScreen('library')}
+      />
+    );
+  }
+
+  if (screen === 'reader' && activeBook) {
+    return (
+      <StoryFlipBook
+        book={activeBook}
+        perspective={perspective}
+        shareFeedback={shareFeedback}
+        onChangePerspective={setPerspective}
+        onOpenFootprint={() => setScreen('footprint')}
+        onShareBook={() => void handleShareBook()}
+        onBackToCover={() => setScreen('cover')}
+        onBackToLibrary={() => setScreen('library')}
+      />
+    );
+  }
+
+  if (screen === 'footprint' && activeBook) {
+    return (
+      <MyFootprintView
+        book={activeBook}
+        shareFeedback={shareFeedback}
+        onShareBook={() => void handleShareBook()}
+        onShareFootprint={() => void handleShareFootprint()}
+        onBackToBook={() => setScreen('reader')}
+        onBackToLibrary={() => setScreen('library')}
+      />
+    );
+  }
 
   return (
-    <main className="desk-stage">
-      {bookState === 'closed' ? (
-        <ClosedCover
-          selectedColor={coverColor}
-          justClosed={justClosed}
-          onSelectColor={setCoverColor}
-          onOpenNotebook={() => {
-            setJustClosed(false);
-            setBookState('opening');
-          }}
-        />
-      ) : (
-        <NotebookSpread
-          bookState={bookState}
-          coverColor={coverColor}
-          documents={documents}
-          activeSection={activeSection}
-          pencilDraft={pencilDraft}
-          isBusy={isBusy}
-          statusMessage={statusMessage}
-          errorMessage={errorMessage}
-          onSelectSection={setActiveSection}
-          onCloseNotebook={() => {
-            setPencilDraft(null);
-            setBookState('closing');
-          }}
-          onOpenTransitionComplete={handleOpenComplete}
-          onCloseTransitionComplete={handleCloseComplete}
-          onRequestEntryDraft={handleRequestEntryDraft}
-          onRequestWeeklyReview={handleRequestWeeklyReview}
-          onConfirmPencilDraft={handleConfirmPencilDraft}
-          onDiscardPencilDraft={handleDiscardPencilDraft}
-        />
-      )}
-    </main>
+    <DeveloperLibrary
+      books={books}
+      libraryTheme={libraryTheme}
+      isAnalyzing={isAnalyzing}
+      analyzeFailure={analyzeFailure}
+      shareFeedback={shareFeedback}
+      onChangeTheme={setLibraryTheme}
+      onSelectBook={(b) => void handleSelectBook(b)}
+      onAnalyzeRepo={(url, fallback) => handleAnalyzeRepo(url, fallback)}
+      onShareLibrary={() => void handleShareLibrary()}
+    />
   );
 }
 

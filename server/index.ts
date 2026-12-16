@@ -2,6 +2,15 @@ import 'dotenv/config';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import type { LibraryBookSummary, StoryBook } from '../src/types/storybook';
+import { generateStoryBookFromLiveGitHub } from './github/bookGenerator';
+import { BookCacheStore } from './github/cacheStore';
+import {
+  getCuratedFallbackBook,
+  listCuratedFallbackBooks,
+} from './github/curatedFallbacks';
+import { fetchLiveGitHubDataset, GitHubApiError } from './github/githubClient';
+import { parseGitHubRepoUrl } from './github/urlParser';
 import {
   ALLOWED_SECTIONS,
   RepoAccessService,
@@ -11,6 +20,32 @@ import {
   buildLocalEntryDraft,
   buildLocalWeeklyReviewDraft,
 } from './templateDrafts';
+
+const AnalyzeRepoRequestSchema = z.object({
+  url: z.string().trim().min(3).max(300),
+  forceRefresh: z.boolean().optional(),
+  useIllustrativeFallback: z.boolean().optional(),
+});
+
+function toLibrarySummary(book: StoryBook): LibraryBookSummary {
+  return {
+    id: book.id,
+    owner: book.owner,
+    repo: book.repo,
+    repoUrl: book.repoUrl,
+    title: book.title,
+    subtitle: book.subtitle,
+    description: book.description,
+    period: book.period,
+    updatedAt: book.updatedAt,
+    primaryLanguage: book.primaryLanguage,
+    provenance: book.provenance,
+    visual: book.visual,
+    userRelationship: book.userRelationship,
+    userContributionsLabel: book.userContributionsLabel,
+    contributorsCount: book.contributorsCount,
+  };
+}
 
 const EntryDraftRequestSchema = z.object({
   rawText: z
@@ -43,10 +78,12 @@ const LOCAL_ORIGIN_REGEX = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
 
 export interface CreateAppOptions {
   repoPath?: string;
+  cacheDir?: string;
 }
 
 export function createApp(options?: CreateAppOptions) {
   const app = new Hono();
+  const bookCache = new BookCacheStore(options?.cacheDir);
 
   // Localhost CSRF protection: reject cross-origin requests and non-JSON POSTs
   app.use('/api/*', async (c, next) => {
@@ -75,9 +112,122 @@ export function createApp(options?: CreateAppOptions) {
     return c.json({
       status: 'ok',
       host: '127.0.0.1',
-      mode: 'local-only',
+      mode: 'github-storybook-hybrid',
       repoPathConfigured,
+      githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN?.trim()),
     });
+  });
+
+  // =========================================================================
+  // GitHub Project Storybook API (ADR-0002 — Hybrid Live GitHub + Cache)
+  // =========================================================================
+  app.get('/api/books', (c) => {
+    const cachedBooks = bookCache.listAll();
+    const byId = new Map<string, StoryBook>();
+
+    for (const demo of listCuratedFallbackBooks()) {
+      byId.set(demo.id, demo);
+    }
+    // Cached live GitHub analyses take precedence over illustrative previews
+    for (const live of cachedBooks) {
+      byId.set(live.id, live);
+    }
+
+    const books = Array.from(byId.values()).map(toLibrarySummary);
+    return c.json({ books });
+  });
+
+  app.get('/api/books/:owner/:repo', (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+
+    const cached = bookCache.get(owner, repo);
+    if (cached) {
+      return c.json({ book: cached });
+    }
+
+    const curated = getCuratedFallbackBook(owner, repo);
+    if (curated) {
+      return c.json({ book: curated });
+    }
+
+    return c.json({ error: 'Book not found in local cache.' }, 404);
+  });
+
+  app.post('/api/books/analyze', async (c) => {
+    try {
+      const body = await c.req.json();
+      const parsedBody = AnalyzeRepoRequestSchema.safeParse(body);
+      if (!parsedBody.success) {
+        return c.json(
+          { error: parsedBody.error.issues[0]?.message ?? 'Invalid repository URL.' },
+          400
+        );
+      }
+
+      let target;
+      try {
+        target = parseGitHubRepoUrl(parsedBody.data.url);
+      } catch (err) {
+        return c.json(
+          { error: err instanceof Error ? err.message : 'Invalid GitHub URL.' },
+          400
+        );
+      }
+
+      // Explicit user opt-in to curated illustrative fallback
+      if (parsedBody.data.useIllustrativeFallback) {
+        const curated = getCuratedFallbackBook(target.owner, target.repo);
+        if (curated) {
+          return c.json({ book: curated });
+        }
+        return c.json(
+          { error: `No curated illustrative dataset exists for ${target.owner}/${target.repo}.` },
+          404
+        );
+      }
+
+      if (!parsedBody.data.forceRefresh) {
+        const cached = bookCache.get(target.owner, target.repo);
+        if (cached) {
+          return c.json({ book: cached });
+        }
+      }
+
+      try {
+        const dataset = await fetchLiveGitHubDataset(target.owner, target.repo);
+        const book = generateStoryBookFromLiveGitHub(dataset);
+        bookCache.set(target.owner, target.repo, book);
+        return c.json({ book });
+      } catch (err) {
+        const hasFallback = Boolean(getCuratedFallbackBook(target.owner, target.repo));
+        if (err instanceof GitHubApiError) {
+          const status = err.code === 'NOT_FOUND' ? 404 : err.code === 'RATE_LIMITED' ? 429 : 503;
+          return c.json(
+            {
+              error: err.message,
+              code: err.code,
+              owner: target.owner,
+              repo: target.repo,
+              hasIllustrativeFallback: hasFallback,
+            },
+            status
+          );
+        }
+        return c.json(
+          {
+            error: 'Unable to analyze repository from GitHub right now.',
+            code: 'NETWORK_ERROR',
+            owner: target.owner,
+            repo: target.repo,
+            hasIllustrativeFallback: hasFallback,
+          },
+          503
+        );
+      }
+    } catch {
+      return c.json({ error: 'Invalid request payload.' }, 400);
+    }
   });
 
   app.get('/api/journal', (c) => {

@@ -1,6 +1,6 @@
 # ADR-0002: GitHub Project Storybook — Hybrid Live GitHub Pipeline, Multilingual Model & Four Core Experiences
 
-- **Status:** `PROPOSED` *(Aguardando confirmação final do Fundador para iniciar implementação)*
+- **Status:** `APPROVED` *(Aprovado pelo Fundador em 2026-12-16)*
 - **Data:** 2026-12-16
 - **Branch / Fork:** `brainstorm-gba-fork-20261216-2159-aa4e1398`
 - **Escopo:** Evolução do Flipbook existente em uma **Developer Library & GitHub Project Storybook** focada exclusivamente em repositórios GitHub, preservando a engine de Flipbook/3D existente para compatibilidade com futuros merges da outra branch.
