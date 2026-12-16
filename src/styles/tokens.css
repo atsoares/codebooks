@@ -1,0 +1,58 @@
+:root {
+  /* Desk & ambient surface */
+  --desk-bg-center: #e5ddd0;
+  --desk-bg-edge: #cfc4b2;
+  --desk-shadow: rgba(41, 31, 20, 0.28);
+
+  /* Tactile cream grid paper (inspired by docs/images/image.jpg) */
+  --paper-cream: #f5eee0;
+  --paper-cream-warm: #efe5d1;
+  --paper-edge: #dfd4be;
+  --paper-grid-line: rgba(138, 124, 102, 0.16);
+  --paper-grid-size: 20px;
+
+  /* Ink vs. Pencil graphite vs. Burgundy annotation */
+  --ink-primary: #22201d;
+  --ink-secondary: #4a463f;
+  --ink-muted: #7a7367;
+  --pencil-graphite: #68645c;
+  --accent-burgundy: #7c3531;
+  --accent-burgundy-soft: rgba(124, 53, 49, 0.14);
+
+  /* Typography */
+  --font-editorial: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-hand: 'Patrick Hand', 'Caveat', Georgia, serif;
+  --font-script: 'Caveat', cursive;
+  --font-mono: 'IBM Plex Mono', Consolas, monospace;
+
+  /* Notebook physical geometry (exact 1:2 closed-to-open physical proportions) */
+  --spread-width: min(92vw, 940px);
+  --spread-height: min(80vh, 610px);
+  --cover-width: calc(var(--spread-width) / 2);
+  --cover-height: var(--spread-height);
+  --flip-duration: 620ms;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: var(--font-editorial);
+  color: var(--ink-primary);
+  background: radial-gradient(
+    ellipse at 50% 42%,
+    var(--desk-bg-center) 0%,
+    var(--desk-bg-edge) 100%
+  );
+  -webkit-font-smoothing: antialiased;
+}

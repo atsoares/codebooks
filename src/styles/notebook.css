@@ -1,0 +1,803 @@
+/* ==========================================================================
+   Desk Stage — Zero SaaS Chrome, Pure Physical Object Focus
+   ========================================================================== */
+.desk-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  user-select: none;
+}
+
+/* ==========================================================================
+   STATE 1: Closed Tactile Hardcover Notebook (MVP-01)
+   ========================================================================== */
+.closed-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  perspective: 1800px;
+}
+
+.closed-book-container {
+  position: relative;
+  width: var(--cover-width);
+  height: var(--cover-height);
+}
+
+/* Interactive curved elastic band overlay on right edge of closed hardcover */
+.elastic-hit-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -40px;
+  width: 110px;
+  cursor: grab;
+  touch-action: none;
+  z-index: 6;
+}
+
+.elastic-hit-zone.is-dragging {
+  cursor: grabbing;
+}
+
+.elastic-svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.closed-book-wrapper {
+  position: relative;
+  width: var(--cover-width);
+  height: var(--cover-height);
+  cursor: pointer;
+  border: none;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.closed-book-wrapper:hover {
+  transform: translateY(-4px) rotateY(-4deg);
+}
+
+.closed-book-wrapper:focus-visible {
+  outline: 2px solid var(--accent-burgundy);
+  outline-offset: 8px;
+  border-radius: 16px;
+}
+
+.closed-book-wrapper.is-opening {
+  transform: rotateY(-28deg) scale(1.04);
+  opacity: 0;
+  transition: transform 460ms cubic-bezier(0.4, 0, 0.2, 1), opacity 380ms ease;
+}
+
+/* Subtle cream page block peeking on right edge of closed notebook */
+.closed-book-pages {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  right: -7px;
+  width: 12px;
+  border-radius: 0 6px 6px 0;
+  background: repeating-linear-gradient(
+    to right,
+    #f2ead9 0px,
+    #f2ead9 1px,
+    #dfd4be 1px,
+    #dfd4be 2px
+  );
+  box-shadow: 4px 10px 24px rgba(32, 23, 14, 0.24);
+}
+
+.closed-book-cover {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 5px 16px 16px 5px;
+  background-color: var(--cover-base);
+  background-image:
+    radial-gradient(circle at 25% 20%, rgba(255, 255, 255, 0.07), transparent 60%),
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.015) 0px,
+      rgba(255, 255, 255, 0.015) 1px,
+      transparent 1px,
+      transparent 3px
+    );
+  box-shadow:
+    inset 14px 0 20px -10px rgba(0, 0, 0, 0.45),
+    inset -2px 0 4px rgba(255, 255, 255, 0.08),
+    inset 0 1px 2px rgba(255, 255, 255, 0.12),
+    12px 22px 42px rgba(28, 20, 12, 0.36),
+    3px 6px 12px rgba(28, 20, 12, 0.2);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 44px 44px 36px 50px;
+  color: var(--cover-text);
+  overflow: hidden;
+}
+
+/* Spine crease groove on the left of the hardcover */
+.closed-book-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 20px;
+  width: 3px;
+  background: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.38),
+    rgba(255, 255, 255, 0.09)
+  );
+}
+
+/* Moleskine-style vertical elastic closure band */
+.closed-book-elastic {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 26px;
+  width: 12px;
+  background: var(--cover-band);
+  box-shadow:
+    -2px 0 4px rgba(0, 0, 0, 0.35),
+    2px 0 4px rgba(0, 0, 0, 0.25),
+    inset 1px 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.cover-header {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 20px;
+}
+
+.cover-repo-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.62;
+}
+
+.cover-title {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-weight: 500;
+  font-size: 29px;
+  line-height: 1.18;
+  letter-spacing: -0.01em;
+  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.42);
+}
+
+.cover-subtitle {
+  margin: 4px 0 0;
+  font-family: var(--font-hand);
+  font-size: 16px;
+  opacity: 0.72;
+  letter-spacing: 0.02em;
+}
+
+.cover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-right: 22px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  opacity: 0.65;
+}
+
+.cover-open-hint {
+  border-bottom: 1px dashed currentColor;
+  padding-bottom: 2px;
+}
+
+/* Tactile cover color swatches anchored below the centered notebook (zero vertical shift) */
+.cover-swatch-bar {
+  position: absolute;
+  top: calc(100% + 22px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(245, 238, 224, 0.55);
+  box-shadow: 0 2px 10px rgba(40, 30, 20, 0.08);
+}
+
+.cover-swatch-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-right: 4px;
+}
+
+.cover-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 180ms ease, border-color 180ms ease;
+  box-shadow: inset 0 1px 2px rgba(255, 255, 255, 0.25), 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.cover-swatch:hover {
+  transform: scale(1.14);
+}
+
+.cover-swatch[aria-pressed='true'] {
+  border-color: var(--paper-cream);
+  box-shadow: 0 0 0 2px var(--ink-primary), 0 2px 5px rgba(0, 0, 0, 0.25);
+  transform: scale(1.12);
+}
+
+/* ==========================================================================
+   Three.js WebGL 3D Hardcover Open / Close Stage
+   ========================================================================== */
+.three-cover-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+}
+
+.three-cover-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ==========================================================================
+   STATE 2: Open Notebook Spread (MVP-02, MVP-03)
+   ========================================================================== */
+.open-scene {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.notebook-shell {
+  position: relative;
+  width: var(--spread-width);
+  height: var(--spread-height);
+  display: flex;
+  align-items: stretch;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background-color: var(--cover-base);
+  background-image: linear-gradient(
+    to right,
+    rgba(0, 0, 0, 0.12) 0%,
+    transparent 6%,
+    transparent 48%,
+    rgba(0, 0, 0, 0.35) 50%,
+    transparent 52%,
+    transparent 94%,
+    rgba(0, 0, 0, 0.12) 100%
+  );
+  box-shadow:
+    0 24px 54px rgba(34, 24, 14, 0.36),
+    0 6px 16px rgba(34, 24, 14, 0.2),
+    inset 0 1px 1px rgba(255, 255, 255, 0.14);
+}
+
+/* Discreet ink-only archival section index on the desk (zero side tabs on the book) */
+.desk-section-index {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.desk-section-link {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  font-family: inherit;
+  font-size: inherit;
+  letter-spacing: inherit;
+  color: var(--ink-muted);
+  cursor: pointer;
+  border-bottom: 1.5px solid transparent;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+
+.desk-section-link:hover:not(:disabled) {
+  color: var(--ink-primary);
+}
+
+.desk-section-link[aria-selected='true'] {
+  color: var(--accent-burgundy);
+  border-bottom-color: var(--accent-burgundy);
+  font-weight: 500;
+}
+
+.desk-section-link:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Spread container hosting StPageFlip or writing overlay */
+.spread-pages {
+  position: relative;
+  flex: 1;
+  display: flex;
+  border-radius: 8px;
+  background: var(--paper-edge);
+  /* Subtle stacked-sheet thickness on outer edges */
+  box-shadow:
+    -3px 0 0 #e6dcc8,
+    -5px 0 0 #d9ceb7,
+    3px 0 0 #e6dcc8,
+    5px 0 0 #d9ceb7;
+}
+
+.flipbook-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.flipbook-staging {
+  display: none;
+}
+
+.spread-overlay-grid,
+.spread-static-fallback {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+
+/* StPageFlip page container styling */
+.stf-book-root,
+.stf__parent,
+.stf__wrapper,
+.stf__block {
+  width: 100%;
+  height: 100%;
+}
+
+.stf-page-source {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.stf__item.--left .sheet {
+  border-radius: 10px 0 0 10px;
+  padding-right: 32px;
+  box-shadow:
+    inset -28px 0 30px -18px rgba(56, 43, 26, 0.24),
+    inset -2px 0 3px rgba(56, 43, 26, 0.14);
+}
+
+.stf__item.--right .sheet {
+  border-radius: 0 10px 10px 0;
+  padding-left: 32px;
+  box-shadow:
+    inset 28px 0 30px -18px rgba(56, 43, 26, 0.24),
+    inset 2px 0 3px rgba(56, 43, 26, 0.14);
+}
+
+/* Individual sheet: cream paper + subtle fine grid + ZERO internal scroll */
+.sheet {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden; /* Hard invariant: zero internal scroll */
+  background-color: var(--paper-cream);
+  background-image:
+    linear-gradient(to right, var(--paper-grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--paper-grid-line) 1px, transparent 1px);
+  background-size: var(--paper-grid-size) var(--paper-grid-size);
+  background-position: 10px 10px;
+  display: flex;
+  flex-direction: column;
+  padding: 22px 28px 18px;
+  user-select: text;
+}
+
+.sheet-left {
+  border-radius: 10px 0 0 10px;
+  padding-right: 32px;
+  box-shadow:
+    inset -28px 0 30px -18px rgba(56, 43, 26, 0.24),
+    inset -2px 0 3px rgba(56, 43, 26, 0.14);
+}
+
+.sheet-right {
+  border-radius: 0 10px 10px 0;
+  padding-left: 32px;
+  box-shadow:
+    inset 28px 0 30px -18px rgba(56, 43, 26, 0.24),
+    inset 2px 0 3px rgba(56, 43, 26, 0.14);
+}
+
+.sheet-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  height: 22px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid rgba(138, 124, 102, 0.24);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.sheet-section-pill {
+  color: var(--accent-burgundy);
+  font-weight: 500;
+  letter-spacing: 0.04em;
+}
+
+.sheet-filename {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden; /* Enforces zero internal scroll */
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sheet-footer {
+  height: 20px;
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+/* ==========================================================================
+   Typography Inside Sheets (Editorial + Handwritten Warmth)
+   ========================================================================== */
+.md-h1 {
+  margin: 0 0 4px;
+  font-family: var(--font-editorial);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.24;
+  color: var(--ink-primary);
+}
+
+.md-h2 {
+  margin: 6px 0 2px;
+  font-family: var(--font-editorial);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--accent-burgundy);
+}
+
+.md-h3,
+.md-h4 {
+  margin: 4px 0 2px;
+  font-family: var(--font-editorial);
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink-secondary);
+}
+
+.md-p {
+  margin: 0;
+  font-family: var(--font-editorial);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-primary);
+}
+
+.md-list-item {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-family: var(--font-editorial);
+  font-size: 13.2px;
+  line-height: 1.46;
+  color: var(--ink-primary);
+  padding-left: 2px;
+}
+
+.md-list-marker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--accent-burgundy);
+  flex-shrink: 0;
+}
+
+.md-blockquote {
+  margin: 2px 0;
+  padding: 5px 10px;
+  border-left: 2px solid var(--accent-burgundy);
+  background: var(--accent-burgundy-soft);
+  font-family: var(--font-hand);
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--ink-secondary);
+  border-radius: 0 4px 4px 0;
+}
+
+.md-code {
+  margin: 2px 0;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: rgba(54, 45, 34, 0.06);
+  border: 1px solid rgba(138, 124, 102, 0.24);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.42;
+  color: var(--ink-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow: hidden;
+}
+
+.md-inline-code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+  background: rgba(54, 45, 34, 0.07);
+  padding: 0 4px;
+  border-radius: 3px;
+  color: var(--ink-secondary);
+}
+
+.md-hr {
+  border: none;
+  border-top: 1px dashed rgba(138, 124, 102, 0.45);
+  margin: 6px 0;
+}
+
+.sheet-empty-note {
+  margin: auto 0;
+  text-align: center;
+  font-family: var(--font-hand);
+  font-size: 16px;
+  color: var(--ink-muted);
+  opacity: 0.72;
+}
+
+/* ==========================================================================
+   STATE 3: Free-Text Writing Sheet & "Rascunho a Lápis" vs "Tinta" (MVP-06/07)
+   ========================================================================== */
+.sheet-pencil {
+  background-color: #f6f0e4;
+}
+
+.sheet-pencil .sheet-body {
+  border-left: 2px dashed rgba(104, 100, 92, 0.42);
+  padding-left: 10px;
+}
+
+.sheet-pencil .md-h1,
+.sheet-pencil .md-h2,
+.sheet-pencil .md-h3,
+.sheet-pencil .md-h4,
+.sheet-pencil .md-p,
+.sheet-pencil .md-list-item,
+.sheet-pencil .md-blockquote,
+.sheet-pencil .md-code {
+  color: var(--pencil-graphite);
+  font-family: var(--font-hand);
+  letter-spacing: 0.015em;
+  opacity: 0.92;
+}
+
+.sheet-pencil .md-h1 {
+  font-size: 21px;
+  font-weight: 500;
+}
+
+.sheet-pencil .md-h2 {
+  font-size: 17px;
+  color: #6b5d56;
+}
+
+.sheet-pencil .md-p,
+.sheet-pencil .md-list-item {
+  font-size: 15px;
+  line-height: 1.44;
+}
+
+.pencil-badge {
+  font-family: var(--font-hand);
+  font-size: 13px;
+  color: var(--pencil-graphite);
+  border-bottom: 1px dashed rgba(104, 100, 92, 0.55);
+}
+
+.ink-toast {
+  font-family: var(--font-hand);
+  font-size: 14px;
+  color: var(--accent-burgundy);
+}
+
+.writing-area {
+  flex: 1;
+  width: 100%;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  font-family: var(--font-hand);
+  font-size: 16px;
+  line-height: var(--paper-grid-size);
+  color: var(--ink-primary);
+  padding: 2px 0;
+  overflow: hidden;
+}
+
+.writing-area::placeholder {
+  color: var(--ink-muted);
+  opacity: 0.65;
+}
+
+.pencil-edit-area {
+  flex: 1;
+  width: 100%;
+  border: 1px dashed rgba(104, 100, 92, 0.4);
+  border-radius: 4px;
+  outline: none;
+  resize: none;
+  background: rgba(245, 238, 224, 0.5);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--pencil-graphite);
+  padding: 8px;
+}
+
+.sheet-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.paper-action-btn {
+  border: 1px dashed rgba(104, 100, 92, 0.55);
+  background: rgba(245, 238, 224, 0.72);
+  color: var(--ink-secondary);
+  font-family: var(--font-hand);
+  font-size: 14px;
+  padding: 2px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease;
+}
+
+.paper-action-btn:hover:not(:disabled) {
+  background: rgba(236, 226, 206, 0.95);
+  color: var(--ink-primary);
+  border-color: var(--ink-primary);
+}
+
+.paper-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.paper-action-ink {
+  border-style: solid;
+  border-color: var(--accent-burgundy);
+  color: var(--accent-burgundy);
+  font-weight: 600;
+}
+
+.paper-action-ink:hover:not(:disabled) {
+  background: var(--accent-burgundy);
+  color: var(--paper-cream);
+}
+
+.pencil-filename-input {
+  border: none;
+  border-bottom: 1px dashed rgba(104, 100, 92, 0.55);
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--pencil-graphite);
+  width: 210px;
+  outline: none;
+}
+
+.pencil-error {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--accent-burgundy);
+}
+
+/* Page-Flip styling handled by StPageFlip (.stf__outerShadow / .stf__innerShadow) */
+
+/* Discreet desk-level strip (not a SaaS navbar — just close book & page indicator) */
+.desk-whisper-bar {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.desk-whisper-btn {
+  border: none;
+  background: transparent;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-secondary);
+  cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 6px;
+  transition: background 160ms ease, color 160ms ease;
+}
+
+.desk-whisper-btn:hover:not(:disabled) {
+  background: rgba(245, 238, 224, 0.65);
+  color: var(--ink-primary);
+}
+
+.desk-whisper-btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* Offscreen twin measurer for deterministic no-scroll pagination */
+.paginator-measurer {
+  position: fixed;
+  top: -9999px;
+  left: -9999px;
+  visibility: hidden;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* Accessibility: respect prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  .flip-leaf-next,
+  .flip-leaf-prev {
+    animation-duration: 1ms;
+  }
+  .closed-book-wrapper,
+  .closed-book-wrapper.is-opening {
+    transition-duration: 1ms;
+  }
+}
