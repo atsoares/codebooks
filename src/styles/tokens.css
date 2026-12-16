@@ -25,11 +25,11 @@
   --font-script: 'Caveat', cursive;
   --font-mono: 'IBM Plex Mono', Consolas, monospace;
 
-  /* Notebook physical geometry (compact Moleskine-like spread) */
+  /* Notebook physical geometry (exact 1:2 closed-to-open physical proportions) */
   --spread-width: min(92vw, 940px);
-  --spread-height: min(82vh, 620px);
-  --cover-width: min(78vw, 370px);
-  --cover-height: min(76vh, 530px);
+  --spread-height: min(80vh, 610px);
+  --cover-width: calc(var(--spread-width) / 2);
+  --cover-height: var(--spread-height);
   --flip-duration: 620ms;
 }
 

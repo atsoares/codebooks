@@ -12,6 +12,8 @@ import { COVER_THEMES, type CoverColorId, type JournalSection } from './types/no
 
 const COVER_STORAGE_KEY = 'brainstorm-gba:cover-color';
 
+export type BookLifecycleState = 'closed' | 'opening' | 'open' | 'closing';
+
 function loadSavedCoverColor(): CoverColorId {
   try {
     const saved = window.localStorage.getItem(COVER_STORAGE_KEY);
@@ -26,7 +28,8 @@ function loadSavedCoverColor(): CoverColorId {
 
 export function App() {
   const [coverColor, setCoverColor] = useState<CoverColorId>(loadSavedCoverColor);
-  const [isOpen, setIsOpen] = useState(false);
+  const [bookState, setBookState] = useState<BookLifecycleState>('closed');
+  const [justClosed, setJustClosed] = useState(false);
   const [activeSection, setActiveSection] = useState<JournalSection>('studies');
   const [documents, setDocuments] = useState<NotebookDocumentInput[]>([]);
   const [pencilDraft, setPencilDraft] = useState<PencilDraftProposal | null>(null);
@@ -58,11 +61,19 @@ export function App() {
     }
   }, []);
 
+  // Preload real repository entries immediately so pages already have their text when the cover opens
   useEffect(() => {
-    if (isOpen) {
-      void loadJournal();
-    }
-  }, [isOpen, loadJournal]);
+    void loadJournal();
+  }, [loadJournal]);
+
+  const handleOpenComplete = useCallback(() => {
+    setBookState('open');
+  }, []);
+
+  const handleCloseComplete = useCallback(() => {
+    setJustClosed(true);
+    setBookState('closed');
+  }, []);
 
   const handleRequestEntryDraft = async (rawText: string, section: JournalSection) => {
     setIsBusy(true);
@@ -72,7 +83,7 @@ export function App() {
       const proposal = await requestEntryDraft(rawText, section);
       setPencilDraft(proposal);
       setStatusMessage(
-        `Rascunho a lápis pronto (${proposal.providerUsed}). Revise e confirme para gravar.`
+        'Rascunho a lápis montado no template local. Revise e confirme para gravar.'
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar rascunho.');
@@ -90,7 +101,7 @@ export function App() {
       setActiveSection('reviews');
       setPencilDraft(proposal);
       setStatusMessage(
-        `Revisão semanal a lápis pronta (${proposal.providerUsed}). Confirme para gravar em reviews/.`
+        'Rascunho de revisão semanal pronto a lápis. Ajuste e confirme para gravar em reviews/.'
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar revisão semanal.');
@@ -127,14 +138,19 @@ export function App() {
 
   return (
     <main className="desk-stage">
-      {!isOpen ? (
+      {bookState === 'closed' ? (
         <ClosedCover
           selectedColor={coverColor}
+          justClosed={justClosed}
           onSelectColor={setCoverColor}
-          onOpenNotebook={() => setIsOpen(true)}
+          onOpenNotebook={() => {
+            setJustClosed(false);
+            setBookState('opening');
+          }}
         />
       ) : (
         <NotebookSpread
+          bookState={bookState}
           coverColor={coverColor}
           documents={documents}
           activeSection={activeSection}
@@ -143,7 +159,12 @@ export function App() {
           statusMessage={statusMessage}
           errorMessage={errorMessage}
           onSelectSection={setActiveSection}
-          onCloseNotebook={() => setIsOpen(false)}
+          onCloseNotebook={() => {
+            setPencilDraft(null);
+            setBookState('closing');
+          }}
+          onOpenTransitionComplete={handleOpenComplete}
+          onCloseTransitionComplete={handleCloseComplete}
           onRequestEntryDraft={handleRequestEntryDraft}
           onRequestWeeklyReview={handleRequestWeeklyReview}
           onConfirmPencilDraft={handleConfirmPencilDraft}

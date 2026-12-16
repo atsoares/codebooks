@@ -10,7 +10,6 @@ export interface JournalEntryDto {
 
 export interface JournalSnapshotResponse {
   repoConfigured: boolean;
-  llmConfigured: boolean;
   entries: JournalEntryDto[];
   error?: string;
 }

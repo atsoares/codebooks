@@ -50,7 +50,7 @@ describe('Brainstorm Engineer Journal — End-to-End UI Flow (MVP-01 to MVP-07)'
               title: 'Nova Ideia',
               markdownContent: '# Study Note — Nova Ideia\n\nRascunho estruturado.',
               mode: 'entry',
-              providerUsed: 'gemini:gemini-2.5-flash',
+              providerUsed: 'local-template',
             }),
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           );
@@ -125,6 +125,19 @@ describe('Brainstorm Engineer Journal — End-to-End UI Flow (MVP-01 to MVP-07)'
     fireEvent.click(screen.getByRole('button', { name: '✓ confirmar (passar a tinta)' }));
     expect(
       await screen.findByText(/Gravado a tinta em studies\/2026-12-15-nova-ideia\.md/)
+    ).toBeInTheDocument();
+
+    // Closing the notebook plays the close transition and returns to the Closed Cover
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: '← fechar capa' }));
+    act(() => {
+      vi.advanceTimersByTime(50);
+    });
+    vi.useRealTimers();
+    expect(
+      await screen.findByRole('button', {
+        name: 'Abrir caderno Brainstorm Engineer Journal',
+      })
     ).toBeInTheDocument();
   });
 });
