@@ -20,6 +20,34 @@ import {
   type StoryPage,
 } from '../types/storybook';
 import { EditorialPageView } from './EditorialPageView';
+import {
+  PerspectivePostIt,
+  type PerspectiveNoteContent,
+} from './PerspectivePostIt';
+
+function extractNoteFromPage(
+  page: StoryPage | null | undefined,
+  lang: string
+): PerspectiveNoteContent | null {
+  if (!page) return null;
+  const eyebrow = page.eyebrow ? resolveLocalizedText(page.eyebrow, lang) : '';
+  const headline = resolveLocalizedText(page.headline, lang);
+  const lead = page.lead ? resolveLocalizedText(page.lead, lang) : '';
+  const body =
+    lead ||
+    (page.evolution ? resolveLocalizedText(page.evolution.afterText, lang) : '') ||
+    (page.decision?.alternatives[0]
+      ? resolveLocalizedText(page.decision.alternatives[0], lang)
+      : '') ||
+    (page.body?.[0] ? resolveLocalizedText(page.body[0], lang) : '') ||
+    (page.timelineEvents?.[0]
+      ? `${resolveLocalizedText(page.timelineEvents[0].title, lang)} — ${resolveLocalizedText(page.timelineEvents[0].detail, lang)}`
+      : '') ||
+    headline;
+
+  if (!body) return null;
+  return { eyebrow, headline, body };
+}
 
 interface StoryFlipBookProps {
   book: StoryBook;
@@ -49,11 +77,12 @@ export function StoryFlipBook({
   onBackToCover,
   onBackToLibrary,
 }: StoryFlipBookProps) {
-  const [renderedPerspective, setRenderedPerspective] = useState<ReadingPerspective>(perspective);
-  const [inkPhase, setInkPhase] = useState<'idle' | 'fading-out' | 'fading-in'>('idle');
   const lastBookIdRef = useRef(book.id);
 
-  const edition = book.editions[renderedPerspective];
+  // Permanent printed pages stay anchored to the canonical developer edition inside StPageFlip;
+  // perspective switching animates ONLY the physical Post-It margin note where insights differ.
+  const edition = book.editions.developer;
+  const productEdition = book.editions.product;
   const stageRef = useRef<HTMLDivElement | null>(null);
   const sourceRef = useRef<HTMLDivElement | null>(null);
   const spreadContainerRef = useRef<HTMLDivElement | null>(null);
@@ -192,38 +221,8 @@ export function StoryFlipBook({
     navigateToPage(2);
   }, [navigateToPage]);
 
-  // Smooth ink-dissolve crossfade when switching Developer <-> Product / Business
-  useEffect(() => {
-    if (perspective === renderedPerspective) return;
-    const reducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-    if (reducedMotion) {
-      setRenderedPerspective(perspective);
-      setInkPhase('idle');
-      return;
-    }
-
-    setInkPhase('fading-out');
-    let fadeInTimer: number | null = null;
-    const swapTimer = window.setTimeout(() => {
-      setRenderedPerspective(perspective);
-      setInkPhase('fading-in');
-      fadeInTimer = window.setTimeout(() => {
-        setInkPhase('idle');
-      }, 320);
-    }, 170);
-
-    return () => {
-      window.clearTimeout(swapTimer);
-      if (fadeInTimer !== null) {
-        window.clearTimeout(fadeInTimer);
-      }
-    };
-  }, [perspective, renderedPerspective]);
-
-  // Mount StPageFlip cleanly on desktop/tablet while preserving the active spread across perspective switches
-  const signature = `${book.id}|${renderedPerspective}|${evenPages.length}`;
+  // Mount StPageFlip cleanly once per book (never tears down when switching perspective)
+  const signature = `${book.id}|${evenPages.length}`;
   useEffect(() => {
     const isBookChanged = lastBookIdRef.current !== book.id;
     lastBookIdRef.current = book.id;
@@ -403,6 +402,60 @@ export function StoryFlipBook({
     ? mobilePageIndex < edition.pages.length - 1
     : spreadIndex < totalSpreads - 1;
 
+  // Compare Developer vs. Product/Business perspective for the currently visible spread;
+  // render the physical Post-It ONLY when either page on the active spread has distinct perspective insights.
+  const activePerspectiveNotes = useMemo(() => {
+    const candidates: Array<{ page: StoryPage | null; index: number }> = isMobile
+      ? [{ page: edition.pages[mobilePageIndex] ?? null, index: mobilePageIndex }]
+      : [
+          { page: evenPages[spreadIndex * 2 + 1] ?? null, index: spreadIndex * 2 + 1 },
+          { page: evenPages[spreadIndex * 2] ?? null, index: spreadIndex * 2 },
+        ];
+
+    for (const { page: devPage, index } of candidates) {
+      if (!devPage) continue;
+
+      let matchedProd: StoryPage | null = null;
+      if (devPage.chapterId) {
+        matchedProd =
+          productEdition.pages.find(
+            (p) => p.chapterId === devPage.chapterId && p.layout === devPage.layout
+          ) ??
+          productEdition.pages.find(
+            (p) => p.chapterId === devPage.chapterId && p.layout !== 'chapter-opening'
+          ) ??
+          productEdition.pages.find((p) => p.chapterId === devPage.chapterId) ??
+          null;
+      }
+      if (!matchedProd) {
+        matchedProd = productEdition.pages[index] ?? null;
+      }
+
+      const devNote = extractNoteFromPage(devPage, readingLanguage);
+      const prodNote = extractNoteFromPage(matchedProd, readingLanguage);
+      if (!devNote || !prodNote) continue;
+
+      if (devNote.eyebrow !== prodNote.eyebrow || devNote.body !== prodNote.body) {
+        return {
+          developerNote: devNote,
+          productNote: prodNote,
+          spreadKey: `${book.id}-${isMobile ? mobilePageIndex : spreadIndex}`,
+        };
+      }
+    }
+
+    return null;
+  }, [
+    isMobile,
+    evenPages,
+    spreadIndex,
+    edition.pages,
+    mobilePageIndex,
+    productEdition.pages,
+    readingLanguage,
+    book.id,
+  ]);
+
   return (
     <div className="reader-screen">
       {/* Minimal editorial top bar */}
@@ -476,11 +529,7 @@ export function StoryFlipBook({
 
       {/* Central Flipbook Protagonist */}
       {isMobile ? (
-        <div
-          className="mobile-single-book"
-          style={shellVars}
-          data-ink-phase={inkPhase}
-        >
+        <div className="mobile-single-book" style={shellVars}>
           <EditorialPageView
             page={edition.pages[mobilePageIndex] ?? null}
             visual={book.visual}
@@ -489,13 +538,18 @@ export function StoryFlipBook({
             includeTestId
             onNavigateToPage={navigateToPage}
           />
+          {activePerspectiveNotes && (
+            <PerspectivePostIt
+              perspective={perspective}
+              developerNote={activePerspectiveNotes.developerNote}
+              productNote={activePerspectiveNotes.productNote}
+              spreadKey={activePerspectiveNotes.spreadKey}
+              onTogglePerspective={onChangePerspective}
+            />
+          )}
         </div>
       ) : (
-        <div
-          className="notebook-shell story-book-shell"
-          style={shellVars}
-          data-ink-phase={inkPhase}
-        >
+        <div className="notebook-shell story-book-shell" style={shellVars}>
           <div className="spread-pages" ref={spreadContainerRef}>
             <div
               ref={stageRef}
@@ -542,6 +596,16 @@ export function StoryFlipBook({
             </div>
 
             <div className="spine-seam" aria-hidden="true" />
+
+            {activePerspectiveNotes && (
+              <PerspectivePostIt
+                perspective={perspective}
+                developerNote={activePerspectiveNotes.developerNote}
+                productNote={activePerspectiveNotes.productNote}
+                spreadKey={activePerspectiveNotes.spreadKey}
+                onTogglePerspective={onChangePerspective}
+              />
+            )}
           </div>
         </div>
       )}

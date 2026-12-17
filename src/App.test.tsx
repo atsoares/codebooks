@@ -86,10 +86,10 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
       'true'
     );
 
-    // Clicking a chapter link in Table of Contents navigates to its spread
+    // Clicking Chapter 02 in Table of Contents navigates to its spread (where Developer & Product differ)
     const tocButtons = await screen.findAllByRole('button', { name: /Go to Chapter/i });
     expect(tocButtons.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(tocButtons[tocButtons.length - 1]);
+    fireEvent.click(tocButtons[1]);
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Product / Business' }));
@@ -97,8 +97,11 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
       'aria-selected',
       'true'
     );
-    // Switching perspective preserves the currently open spread instead of resetting to Spread 1
+    // Switching perspective preserves the currently open spread & updates the Post-It note
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
+    expect(screen.getByTestId('perspective-postit')).toHaveTextContent(
+      /Product \/ Business Lens/i
+    );
 
     // Close book with closing animation -> returns to Project Book Cover
     fireEvent.click(screen.getByRole('button', { name: /Close book and return to cover/i }));

@@ -1366,25 +1366,25 @@ body,
 
 /* Technical Code Figure */
 .ed-code-figure {
-  margin: 6px 0 0;
+  margin: 4px 0 0;
 }
 
 .ed-code-caption {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 9.5px;
   color: #6b6459;
-  margin-bottom: 4px;
+  margin-bottom: 3px;
 }
 
 .ed-code-block {
   margin: 0;
-  padding: 10px 12px;
+  padding: 7px 10px;
   border-radius: 5px;
-  background: rgba(34, 32, 29, 0.06);
-  border: 1px solid rgba(120, 108, 92, 0.24);
+  background: rgba(34, 32, 29, 0.055);
+  border: 1px solid rgba(120, 108, 92, 0.22);
   font-family: var(--font-mono);
-  font-size: 10.5px;
-  line-height: 1.48;
+  font-size: 10px;
+  line-height: 1.4;
   white-space: pre-wrap;
   word-break: break-word;
 }
@@ -1770,50 +1770,201 @@ body,
   }
 }
 
-/* Natural ink-refocus crossfade when switching Developer <-> Product / Business */
-.story-book-shell .ed-sheet-header,
-.story-book-shell .ed-sheet-body,
-.story-book-shell .ed-evidence-strip,
-.mobile-single-book .ed-sheet-header,
-.mobile-single-book .ed-sheet-body,
-.mobile-single-book .ed-evidence-strip {
-  transition:
-    opacity 170ms cubic-bezier(0.4, 0, 0.2, 1),
-    filter 170ms cubic-bezier(0.4, 0, 0.2, 1),
-    transform 170ms cubic-bezier(0.4, 0, 0.2, 1);
+/* ==========================================================================
+   PHYSICAL EDITORIAL POST-IT (PERSPECTIVE MARGIN NOTE)
+   ========================================================================== */
+.perspective-postit {
+  position: absolute;
+  left: 34px;
+  bottom: 52px;
+  width: min(300px, 38%);
+  z-index: 25;
+  padding: 13px 15px 14px;
+  border-radius: 2px 2px 10px 2px;
+  transform-origin: top left;
+  transform: rotate(-1.3deg);
+  box-shadow:
+    0 10px 24px rgba(34, 26, 16, 0.16),
+    0 2px 5px rgba(34, 26, 16, 0.1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+  pointer-events: auto;
 }
 
-.story-book-shell[data-ink-phase='fading-out'] .ed-sheet-header,
-.story-book-shell[data-ink-phase='fading-out'] .ed-sheet-body,
-.story-book-shell[data-ink-phase='fading-out'] .ed-evidence-strip,
-.mobile-single-book[data-ink-phase='fading-out'] .ed-sheet-header,
-.mobile-single-book[data-ink-phase='fading-out'] .ed-sheet-body,
-.mobile-single-book[data-ink-phase='fading-out'] .ed-evidence-strip {
-  opacity: 0.08;
-  filter: blur(1.4px);
-  transform: translateY(3px);
+.perspective-postit:hover {
+  transform: rotate(-0.5deg) translateY(-2px);
+  box-shadow:
+    0 14px 28px rgba(34, 26, 16, 0.2),
+    0 3px 6px rgba(34, 26, 16, 0.12);
 }
 
-@keyframes perspectiveInkIn {
-  from {
-    opacity: 0.08;
-    filter: blur(1.4px);
-    transform: translateY(-2px);
+.perspective-postit-developer {
+  background: linear-gradient(155deg, #edf4fa 0%, #e1ecf6 100%);
+  border: 1px solid rgba(56, 98, 134, 0.24);
+  color: #1c3144;
+}
+
+.perspective-postit-product {
+  background: linear-gradient(155deg, #fdf5cf 0%, #f6e7a8 100%);
+  border: 1px solid rgba(154, 118, 36, 0.28);
+  color: #3d2e0c;
+}
+
+.postit-tape {
+  position: absolute;
+  top: -7px;
+  left: 50%;
+  width: 54px;
+  height: 14px;
+  transform: translateX(-50%) rotate(1.5deg);
+  background: rgba(255, 252, 244, 0.58);
+  border: 1px solid rgba(120, 108, 92, 0.16);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  pointer-events: none;
+}
+
+.postit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.postit-badge {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.78;
+}
+
+.postit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.postit-mini-btn {
+  border: 1px solid currentColor;
+  background: rgba(255, 255, 255, 0.36);
+  color: inherit;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+  opacity: 0.78;
+  transition: opacity 150ms ease, background 150ms ease;
+}
+
+.postit-mini-btn:hover {
+  opacity: 1;
+  background: rgba(255, 255, 255, 0.68);
+}
+
+.postit-eyebrow {
+  font-family: var(--font-editorial);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-bottom: 4px;
+}
+
+.postit-body {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.44;
+  opacity: 0.92;
+}
+
+.postit-extra {
+  margin: 6px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  opacity: 0.76;
+}
+
+.postit-corner-curl {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  background: linear-gradient(
+    315deg,
+    rgba(255, 255, 255, 0.55) 45%,
+    rgba(0, 0, 0, 0.09) 50%,
+    transparent 55%
+  );
+  border-radius: 0 0 10px 0;
+  pointer-events: none;
+}
+
+@keyframes postItPeelSwitch {
+  0% {
+    transform: perspective(700px) rotate(-1.3deg) rotateX(0deg) translateY(0);
+    box-shadow: 0 10px 24px rgba(34, 26, 16, 0.16);
   }
-  to {
-    opacity: 1;
-    filter: blur(0);
-    transform: translateY(0);
+  38% {
+    transform: perspective(700px) rotate(-3.5deg) rotateX(42deg) translateY(-10px) scale(1.03);
+    box-shadow: 0 24px 36px rgba(34, 26, 16, 0.28);
+  }
+  75% {
+    transform: perspective(700px) rotate(-0.6deg) rotateX(-6deg) translateY(1px);
+    box-shadow: 0 8px 18px rgba(34, 26, 16, 0.14);
+  }
+  100% {
+    transform: perspective(700px) rotate(-1.3deg) rotateX(0deg) translateY(0);
+    box-shadow: 0 10px 24px rgba(34, 26, 16, 0.16);
   }
 }
 
-.story-book-shell[data-ink-phase='fading-in'] .ed-sheet-header,
-.story-book-shell[data-ink-phase='fading-in'] .ed-sheet-body,
-.story-book-shell[data-ink-phase='fading-in'] .ed-evidence-strip,
-.mobile-single-book[data-ink-phase='fading-in'] .ed-sheet-header,
-.mobile-single-book[data-ink-phase='fading-in'] .ed-sheet-body,
-.mobile-single-book[data-ink-phase='fading-in'] .ed-evidence-strip {
-  animation: perspectiveInkIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.perspective-postit.is-peeling {
+  animation: postItPeelSwitch 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Folded Margin Tab (when reader tucks the Post-It aside) */
+.perspective-postit-tab {
+  position: absolute;
+  left: 14px;
+  bottom: 56px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 4px 10px 10px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(34, 26, 16, 0.16);
+  transition: transform 160ms ease;
+}
+
+.perspective-postit-tab:hover {
+  transform: translateX(3px);
+}
+
+.postit-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.mobile-single-book {
+  position: relative;
+}
+
+.mobile-single-book .perspective-postit {
+  left: auto;
+  right: 14px;
+  bottom: 48px;
+  width: min(260px, 84%);
 }
 
 .reader-top-bar,
@@ -1824,9 +1975,7 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .reader-top-bar,
   .reader-bottom-bar,
-  .story-book-shell[data-ink-phase='fading-in'] .ed-sheet-header,
-  .story-book-shell[data-ink-phase='fading-in'] .ed-sheet-body,
-  .story-book-shell[data-ink-phase='fading-in'] .ed-evidence-strip {
+  .perspective-postit.is-peeling {
     animation: none;
     transition: none;
   }

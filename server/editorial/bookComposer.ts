@@ -16,6 +16,11 @@ import type { RawGitHubDataset } from '../github/githubClient';
 
 const lt = (text: string): LocalizedText => ({ default: text });
 
+function trimFit(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
 function toEvidenceRefs(discovery: DiscoveryItem): EvidenceReference[] {
   return discovery.evidence.slice(0, 4).map((ev) => ({
     id: ev.id,
@@ -79,8 +84,8 @@ function composeChapterPages(
       lead: lt(angle),
       timelineEvents: discovery.evidence.slice(0, 4).map((ev) => ({
         date: ev.date ?? period,
-        title: lt(ev.identifier),
-        detail: lt(ev.summary),
+        title: lt(trimFit(ev.identifier, 48)),
+        detail: lt(trimFit(ev.summary, 118)),
         classification: ev.role === 'direct' ? 'verified_fact' : 'evidence_interpretation',
       })),
       evidence: refs,
@@ -193,18 +198,25 @@ function composeChapterPages(
       chapterNumber,
       layout: isDev ? 'technical' : 'narrative',
       eyebrow: lt(isDev ? 'Verified Technical Evidence' : 'Editorial Investigation'),
-      headline: lt(discovery.chapterPotential.readerTakeaway),
-      lead: lt(angle),
+      headline: lt(trimFit(discovery.chapterPotential.readerTakeaway, 96)),
+      lead: lt(trimFit(angle, 130)),
       body: [
-        lt(discovery.whyItMatters),
+        lt(trimFit(discovery.whyItMatters, 155)),
         lt(
-          `Direct Evidence: ${discovery.evidence
-            .slice(0, 3)
-            .map((e) => `${e.identifier} — ${e.summary}`)
-            .join('; ')}.`
+          `Direct Evidence: ${trimFit(
+            discovery.evidence
+              .slice(0, 2)
+              .map((e) => `${e.identifier} — ${trimFit(e.summary, 105)}`)
+              .join('; '),
+            210
+          )}`
         ),
         lt(
-          `What Remains Unknown: ${discovery.evidenceLimitations[0] ?? 'Deeper commit forensics would clarify exact causal sequence.'}`
+          `What Remains Unknown: ${trimFit(
+            discovery.evidenceLimitations[0] ??
+              'Deeper commit forensics would clarify exact causal sequence.',
+            125
+          )}`
         ),
       ],
       codeSnippet: isDev
@@ -212,7 +224,8 @@ function composeChapterPages(
             caption: lt('Evidence & Investigation Outline'),
             language: 'text',
             code: discovery.chapterPotential.outline
-              .map((line, i) => `${i + 1}. ${line}`)
+              .slice(0, 3)
+              .map((line, i) => `${i + 1}. ${trimFit(line, 54)}`)
               .join('\n'),
           }
         : undefined,
