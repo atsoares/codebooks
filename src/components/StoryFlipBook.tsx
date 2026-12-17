@@ -28,7 +28,7 @@ interface StoryFlipBookProps {
   onChangePerspective: (perspective: ReadingPerspective) => void;
   onOpenFootprint: () => void;
   onShareBook: () => void;
-  onBackToCover: () => void;
+  onBackToCover: (leftPage: StoryPage | null, rightPage: StoryPage | null) => void;
   onBackToLibrary: () => void;
 }
 
@@ -313,8 +313,21 @@ export function StoryFlipBook({
       {/* Minimal editorial top bar */}
       <header className="reader-top-bar">
         <div className="reader-nav-group">
-          <button type="button" className="editorial-link-btn" onClick={onBackToCover}>
-            ← Cover
+          <button
+            type="button"
+            className="editorial-link-btn"
+            aria-label="Close book and return to cover"
+            onClick={() => {
+              const left = isMobile
+                ? (edition.pages[mobilePageIndex] ?? null)
+                : (evenPages[spreadIndex * 2] ?? null);
+              const right = isMobile
+                ? (edition.pages[mobilePageIndex + 1] ?? null)
+                : (evenPages[spreadIndex * 2 + 1] ?? null);
+              onBackToCover(left, right);
+            }}
+          >
+            ← Close Book
           </button>
           <button type="button" className="editorial-link-btn" onClick={onBackToLibrary}>
             Library

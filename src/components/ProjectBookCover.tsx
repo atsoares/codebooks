@@ -1,12 +1,13 @@
-import type { CSSProperties } from 'react';
+import { useRef, type CSSProperties } from 'react';
 import { resolveLocalizedText, type StoryBook } from '../types/storybook';
+import type { BookOriginRect } from './BookOpenCloseStage';
 import { CoverArtwork } from './CoverArtwork';
 
 interface ProjectBookCoverProps {
   book: StoryBook;
   isRefreshingLive: boolean;
   shareFeedback: string | null;
-  onOpenBook: () => void;
+  onOpenBook: (originRect?: BookOriginRect | null) => void;
   onRefreshFromGitHub: () => Promise<void>;
   onShareBook: () => void;
   onBackToLibrary: () => void;
@@ -21,6 +22,16 @@ export function ProjectBookCover({
   onShareBook,
   onBackToLibrary,
 }: ProjectBookCoverProps) {
+  const bookButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  const handleTriggerOpen = () => {
+    const rect = bookButtonRef.current?.getBoundingClientRect();
+    onOpenBook(
+      rect
+        ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+        : null
+    );
+  };
   const coverVars = {
     '--book-cover': book.visual.coverColor,
     '--book-spine': book.visual.spineColor,
@@ -58,10 +69,11 @@ export function ProjectBookCover({
         {/* Clean Physical Coffee-Table Hardcover (NO elastic band per Founder decision) */}
         <div className="cover-object-column">
           <button
+            ref={bookButtonRef}
             type="button"
             className="coffee-table-book"
             style={coverVars}
-            onClick={onOpenBook}
+            onClick={handleTriggerOpen}
             aria-label={`Open ${resolveLocalizedText(book.title)}`}
           >
             <div className="coffee-table-pages" aria-hidden="true" />
@@ -142,7 +154,7 @@ export function ProjectBookCover({
           </dl>
 
           <div className="colophon-actions">
-            <button type="button" className="editorial-primary-btn" onClick={onOpenBook}>
+            <button type="button" className="editorial-primary-btn" onClick={handleTriggerOpen}>
               Open Book →
             </button>
             <button

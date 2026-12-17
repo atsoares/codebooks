@@ -92,6 +92,14 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
       'true'
     );
 
+    // Close book with closing animation -> returns to Project Book Cover
+    fireEvent.click(screen.getByRole('button', { name: /Close book and return to cover/i }));
+    expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
+
+    // Re-open book -> navigate to My Footprint
+    fireEvent.click(screen.getByRole('button', { name: 'Open Book →' }));
+    expect(await screen.findByRole('button', { name: 'My Footprint' })).toBeInTheDocument();
+
     // Screen 04: My Footprint
     fireEvent.click(screen.getByRole('button', { name: 'My Footprint' }));
     expect(

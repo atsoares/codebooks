@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BookOpenCloseStage, type BookOriginRect } from './components/BookOpenCloseStage';
 import { DeveloperLibrary } from './components/DeveloperLibrary';
 import { MyFootprintView } from './components/MyFootprintView';
 import { ProjectBookCover } from './components/ProjectBookCover';
@@ -19,9 +20,10 @@ import type {
   LibraryBookSummary,
   ReadingPerspective,
   StoryBook,
+  StoryPage,
 } from './types/storybook';
 
-type ScreenState = 'library' | 'cover' | 'reader' | 'footprint';
+type ScreenState = 'library' | 'cover' | 'opening' | 'reader' | 'closing' | 'footprint';
 
 function loadSavedLibraryTheme(): LibraryThemeId {
   try {
@@ -56,6 +58,19 @@ export function App() {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analyzeFailure, setAnalyzeFailure] = useState<AnalyzeErrorResult | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [openOriginRect, setOpenOriginRect] = useState<BookOriginRect | null>(null);
+  const [closingSpread, setClosingSpread] = useState<{
+    left: StoryPage | null;
+    right: StoryPage | null;
+  }>({ left: null, right: null });
+
+  const handleOpenComplete = useCallback(() => {
+    setScreen('reader');
+  }, []);
+
+  const handleCloseComplete = useCallback(() => {
+    setScreen('cover');
+  }, []);
 
   useEffect(() => {
     try {
@@ -169,13 +184,42 @@ export function App() {
     showShareToast(msg);
   };
 
+  if (screen === 'opening' && activeBook) {
+    const edition = activeBook.editions[perspective];
+    return (
+      <BookOpenCloseStage
+        mode="opening"
+        book={activeBook}
+        leftPage={edition.pages[0] ?? null}
+        rightPage={edition.pages[1] ?? null}
+        originRect={openOriginRect}
+        onComplete={handleOpenComplete}
+      />
+    );
+  }
+
+  if (screen === 'closing' && activeBook) {
+    return (
+      <BookOpenCloseStage
+        mode="closing"
+        book={activeBook}
+        leftPage={closingSpread.left}
+        rightPage={closingSpread.right}
+        onComplete={handleCloseComplete}
+      />
+    );
+  }
+
   if (screen === 'cover' && activeBook) {
     return (
       <ProjectBookCover
         book={activeBook}
         isRefreshingLive={isAnalyzing}
         shareFeedback={shareFeedback}
-        onOpenBook={() => setScreen('reader')}
+        onOpenBook={(rect) => {
+          setOpenOriginRect(rect ?? null);
+          setScreen('opening');
+        }}
         onRefreshFromGitHub={() =>
           handleAnalyzeRepo(`${activeBook.owner}/${activeBook.repo}`, false, true)
         }
@@ -194,7 +238,10 @@ export function App() {
         onChangePerspective={setPerspective}
         onOpenFootprint={() => setScreen('footprint')}
         onShareBook={() => void handleShareBook()}
-        onBackToCover={() => setScreen('cover')}
+        onBackToCover={(left, right) => {
+          setClosingSpread({ left, right });
+          setScreen('closing');
+        }}
         onBackToLibrary={() => setScreen('library')}
       />
     );
