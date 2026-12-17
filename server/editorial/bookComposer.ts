@@ -172,18 +172,26 @@ function composeChapterPages(
       eyebrow: lt(isDev ? 'Engineering Investigation' : 'Product Decision Analysis'),
       headline: lt(discovery.chapterPotential.readerTakeaway),
       decision: {
-        question: lt(discovery.editorialHypothesis),
+        question: lt(trimFit(discovery.editorialHypothesis, 145)),
         context: lt(
-          discovery.evidence
-            .slice(0, 2)
-            .map((e) => `${e.identifier} (${e.date ?? 'undated'}): ${e.summary}`)
-            .join(' | ')
+          trimFit(
+            discovery.evidence
+              .slice(0, 2)
+              .map((e) => `${e.identifier} (${e.date ?? 'undated'}): ${trimFit(e.summary, 78)}`)
+              .join(' | '),
+            165
+          )
         ),
         alternatives: [
-          lt(`Angle (${isDev ? 'Developer' : 'Product'}): ${angle}`),
-          lt(`What Remains Unknown: ${discovery.evidenceLimitations[0] ?? 'Deeper review comments not yet inspected.'}`),
+          lt(trimFit(`Angle (${isDev ? 'Developer' : 'Product'}): ${angle}`, 115)),
+          lt(
+            trimFit(
+              `What Remains Unknown: ${discovery.evidenceLimitations[0] ?? 'Deeper review comments not yet inspected.'}`,
+              110
+            )
+          ),
         ],
-        outcome: lt(discovery.whyItMatters),
+        outcome: lt(trimFit(discovery.whyItMatters, 125)),
         classification: 'evidence_interpretation',
       },
       evidence: refs,

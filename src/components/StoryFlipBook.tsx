@@ -19,16 +19,16 @@ import {
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
-import { EditorialPageView } from './EditorialPageView';
 import {
-  PerspectivePostIt,
-  type PerspectiveNoteContent,
-} from './PerspectivePostIt';
+  EditorialPageView,
+  type PagePostItData,
+  type PagePostItNote,
+} from './EditorialPageView';
 
 function extractNoteFromPage(
   page: StoryPage | null | undefined,
   lang: string
-): PerspectiveNoteContent | null {
+): PagePostItNote | null {
   if (!page) return null;
   const eyebrow = page.eyebrow ? resolveLocalizedText(page.eyebrow, lang) : '';
   const headline = resolveLocalizedText(page.headline, lang);
@@ -46,7 +46,7 @@ function extractNoteFromPage(
     headline;
 
   if (!body) return null;
-  return { eyebrow, headline, body };
+  return { eyebrow: eyebrow || headline, body };
 }
 
 interface StoryFlipBookProps {
@@ -93,6 +93,9 @@ export function StoryFlipBook({
   const inFlightDeltaRef = useRef(0);
   const currentSpreadRef = useRef(0);
   const drainTimerRef = useRef<number | null>(null);
+  const prevPerspectiveRef = useRef<ReadingPerspective>(perspective);
+  const onChangePerspectiveRef = useRef(onChangePerspective);
+  onChangePerspectiveRef.current = onChangePerspective;
 
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [mobilePageIndex, setMobilePageIndex] = useState(0);
@@ -112,6 +115,98 @@ export function StoryFlipBook({
   }, [edition.pages]);
 
   const totalSpreads = Math.max(1, evenPages.length / 2);
+
+  // Precompute per-page physical Post-Its (stuck directly onto each sheet with varied organic slots)
+  const postItsByPageIndex = useMemo(() => {
+    const map = new Map<number, PagePostItData>();
+    const findMatchingProduct = (devPage: StoryPage, index: number): StoryPage | null => {
+      if (devPage.chapterId) {
+        return (
+          productEdition.pages.find(
+            (p) => p.chapterId === devPage.chapterId && p.layout === devPage.layout
+          ) ??
+          productEdition.pages.find(
+            (p) => p.chapterId === devPage.chapterId && p.layout !== 'chapter-opening'
+          ) ??
+          productEdition.pages.find((p) => p.chapterId === devPage.chapterId) ??
+          null
+        );
+      }
+      return productEdition.pages[index] ?? null;
+    };
+
+    let postItOrdinal = 0;
+    for (let s = 0; s < totalSpreads; s++) {
+      const leftIdx = s * 2;
+      const rightIdx = s * 2 + 1;
+      const leftPage = evenPages[leftIdx] ?? null;
+      const rightPage = evenPages[rightIdx] ?? null;
+
+      // Prefer checking rightPage first (body evidence), then leftPage
+      const candidates: Array<{ page: StoryPage | null; idx: number }> = [
+        { page: rightPage, idx: rightIdx },
+        { page: leftPage, idx: leftIdx },
+      ];
+
+      for (const { page: devPage, idx } of candidates) {
+        if (!devPage) continue;
+        const matchedProd = findMatchingProduct(devPage, idx);
+        const devNote = extractNoteFromPage(devPage, readingLanguage);
+        const prodNote = extractNoteFromPage(matchedProd, readingLanguage);
+        if (!devNote || !prodNote) continue;
+        if (devNote.eyebrow === prodNote.eyebrow && devNote.body === prodNote.body) continue;
+
+        // Place the sticky note on the Chapter Opening (left page) when available so it rests
+        // in generous archival whitespace and curls naturally with that sheet; vary slot per page.
+        const targetIdx =
+          leftPage && leftPage.layout === 'chapter-opening' ? leftIdx : idx;
+        const slot = (postItOrdinal % 4) as 0 | 1 | 2 | 3;
+        postItOrdinal += 1;
+        map.set(targetIdx, {
+          slot,
+          developer: devNote,
+          product: prodNote,
+        });
+        break;
+      }
+    }
+    return map;
+  }, [evenPages, totalSpreads, productEdition.pages, readingLanguage]);
+
+  // Sync perspective attribute onto cloned StPageFlip Post-Its without remounting the book
+  useEffect(() => {
+    const stage = stageRef.current;
+    const perspectiveChanged = prevPerspectiveRef.current !== perspective;
+    prevPerspectiveRef.current = perspective;
+    if (!stage) return;
+
+    const allPostIts = stage.querySelectorAll<HTMLElement>('.page-postit');
+    allPostIts.forEach((el) => {
+      el.setAttribute('data-perspective', perspective);
+    });
+
+    if (!perspectiveChanged) return;
+
+    // Peel open ONLY the Post-It on the currently visible spread (if one exists)
+    const visibleLeftNum = evenPages[currentSpreadRef.current * 2]?.pageNumber;
+    const visibleRightNum = evenPages[currentSpreadRef.current * 2 + 1]?.pageNumber;
+    const reducedMotion = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+
+    allPostIts.forEach((el) => {
+      const pageNum = Number(el.getAttribute('data-postit-page'));
+      if (pageNum === visibleLeftNum || pageNum === visibleRightNum) {
+        el.setAttribute('data-expanded', 'true');
+        if (!reducedMotion) {
+          el.classList.remove('is-peeling');
+          void el.offsetWidth;
+          el.classList.add('is-peeling');
+          window.setTimeout(() => el.classList.remove('is-peeling'), 520);
+        }
+      }
+    });
+  }, [perspective, evenPages]);
 
   useEffect(() => {
     const onResize = () => {
@@ -303,6 +398,10 @@ export function StoryFlipBook({
         const nextSpread = Math.floor(pageIdx / 2);
         currentSpreadRef.current = nextSpread;
         setSpreadIndex(nextSpread);
+        // Keep Post-Its closed by default when arriving on a new page
+        stage
+          .querySelectorAll<HTMLElement>('.page-postit[data-expanded="true"]')
+          .forEach((el) => el.setAttribute('data-expanded', 'false'));
       });
 
       instance.on('changeState', (e) => {
@@ -334,14 +433,36 @@ export function StoryFlipBook({
 
     const onStagePointerDown = (e: Event) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-toc-page]')) {
-        // Prevent StPageFlip from hijacking TOC chapter link clicks as a page-drag gesture
+      if (target?.closest('[data-toc-page]') || target?.closest('.page-postit')) {
+        // Prevent StPageFlip from hijacking TOC or Post-It clicks as a page-drag gesture
         e.stopPropagation();
       }
     };
 
     const onStageClick = (e: Event) => {
       const target = e.target as HTMLElement | null;
+      const postItActionBtn = target?.closest<HTMLElement>('[data-postit-action]');
+      if (postItActionBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const action = postItActionBtn.getAttribute('data-postit-action');
+        const postItEl = postItActionBtn.closest<HTMLElement>('.page-postit');
+        if (action === 'open' && postItEl) {
+          postItEl.setAttribute('data-expanded', 'true');
+          postItEl.classList.remove('is-peeling');
+          void postItEl.offsetWidth;
+          postItEl.classList.add('is-peeling');
+          window.setTimeout(() => postItEl.classList.remove('is-peeling'), 520);
+        } else if (action === 'close' && postItEl) {
+          postItEl.setAttribute('data-expanded', 'false');
+        } else if (action === 'switch-to-product') {
+          onChangePerspectiveRef.current('product');
+        } else if (action === 'switch-to-developer') {
+          onChangePerspectiveRef.current('developer');
+        }
+        return;
+      }
+
       const tocButton = target?.closest<HTMLElement>('[data-toc-page]');
       if (!tocButton) return;
       const pageNum = Number(tocButton.getAttribute('data-toc-page'));
@@ -401,60 +522,6 @@ export function StoryFlipBook({
   const canNext = isMobile
     ? mobilePageIndex < edition.pages.length - 1
     : spreadIndex < totalSpreads - 1;
-
-  // Compare Developer vs. Product/Business perspective for the currently visible spread;
-  // render the physical Post-It ONLY when either page on the active spread has distinct perspective insights.
-  const activePerspectiveNotes = useMemo(() => {
-    const candidates: Array<{ page: StoryPage | null; index: number }> = isMobile
-      ? [{ page: edition.pages[mobilePageIndex] ?? null, index: mobilePageIndex }]
-      : [
-          { page: evenPages[spreadIndex * 2 + 1] ?? null, index: spreadIndex * 2 + 1 },
-          { page: evenPages[spreadIndex * 2] ?? null, index: spreadIndex * 2 },
-        ];
-
-    for (const { page: devPage, index } of candidates) {
-      if (!devPage) continue;
-
-      let matchedProd: StoryPage | null = null;
-      if (devPage.chapterId) {
-        matchedProd =
-          productEdition.pages.find(
-            (p) => p.chapterId === devPage.chapterId && p.layout === devPage.layout
-          ) ??
-          productEdition.pages.find(
-            (p) => p.chapterId === devPage.chapterId && p.layout !== 'chapter-opening'
-          ) ??
-          productEdition.pages.find((p) => p.chapterId === devPage.chapterId) ??
-          null;
-      }
-      if (!matchedProd) {
-        matchedProd = productEdition.pages[index] ?? null;
-      }
-
-      const devNote = extractNoteFromPage(devPage, readingLanguage);
-      const prodNote = extractNoteFromPage(matchedProd, readingLanguage);
-      if (!devNote || !prodNote) continue;
-
-      if (devNote.eyebrow !== prodNote.eyebrow || devNote.body !== prodNote.body) {
-        return {
-          developerNote: devNote,
-          productNote: prodNote,
-          spreadKey: `${book.id}-${isMobile ? mobilePageIndex : spreadIndex}`,
-        };
-      }
-    }
-
-    return null;
-  }, [
-    isMobile,
-    evenPages,
-    spreadIndex,
-    edition.pages,
-    mobilePageIndex,
-    productEdition.pages,
-    readingLanguage,
-    book.id,
-  ]);
 
   return (
     <div className="reader-screen">
@@ -537,16 +604,10 @@ export function StoryFlipBook({
             readingLanguage={readingLanguage}
             includeTestId
             onNavigateToPage={navigateToPage}
+            postIt={postItsByPageIndex.get(mobilePageIndex) ?? null}
+            activePerspective={perspective}
+            onTogglePerspective={onChangePerspective}
           />
-          {activePerspectiveNotes && (
-            <PerspectivePostIt
-              perspective={perspective}
-              developerNote={activePerspectiveNotes.developerNote}
-              productNote={activePerspectiveNotes.productNote}
-              spreadKey={activePerspectiveNotes.spreadKey}
-              onTogglePerspective={onChangePerspective}
-            />
-          )}
         </div>
       ) : (
         <div className="notebook-shell story-book-shell" style={shellVars}>
@@ -566,6 +627,9 @@ export function StoryFlipBook({
                   readingLanguage={readingLanguage}
                   includeTestId
                   onNavigateToPage={navigateToPage}
+                  postIt={postItsByPageIndex.get(spreadIndex * 2) ?? null}
+                  activePerspective={perspective}
+                  onTogglePerspective={onChangePerspective}
                 />
                 <EditorialPageView
                   page={evenPages[spreadIndex * 2 + 1] ?? null}
@@ -574,6 +638,9 @@ export function StoryFlipBook({
                   readingLanguage={readingLanguage}
                   includeTestId
                   onNavigateToPage={navigateToPage}
+                  postIt={postItsByPageIndex.get(spreadIndex * 2 + 1) ?? null}
+                  activePerspective={perspective}
+                  onTogglePerspective={onChangePerspective}
                 />
               </div>
             )}
@@ -590,22 +657,14 @@ export function StoryFlipBook({
                     visual={book.visual}
                     side={idx % 2 === 0 ? 'left' : 'right'}
                     readingLanguage={readingLanguage}
+                    postIt={postItsByPageIndex.get(idx) ?? null}
+                    activePerspective={perspective}
                   />
                 </div>
               ))}
             </div>
 
             <div className="spine-seam" aria-hidden="true" />
-
-            {activePerspectiveNotes && (
-              <PerspectivePostIt
-                perspective={perspective}
-                developerNote={activePerspectiveNotes.developerNote}
-                productNote={activePerspectiveNotes.productNote}
-                spreadKey={activePerspectiveNotes.spreadKey}
-                onTogglePerspective={onChangePerspective}
-              />
-            )}
           </div>
         </div>
       )}

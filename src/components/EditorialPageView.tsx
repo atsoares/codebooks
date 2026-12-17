@@ -1,10 +1,22 @@
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
 import {
   resolveLocalizedText,
   type BookVisualIdentity,
   type EvidenceClassification,
+  type ReadingPerspective,
   type StoryPage,
 } from '../types/storybook';
+
+export interface PagePostItNote {
+  eyebrow: string;
+  body: string;
+}
+
+export interface PagePostItData {
+  slot: 0 | 1 | 2 | 3;
+  developer: PagePostItNote;
+  product: PagePostItNote;
+}
 
 interface EditorialPageViewProps {
   page: StoryPage | null;
@@ -13,6 +25,9 @@ interface EditorialPageViewProps {
   readingLanguage?: string;
   includeTestId?: boolean;
   onNavigateToPage?: (pageNumber: number) => void;
+  postIt?: PagePostItData | null;
+  activePerspective?: ReadingPerspective;
+  onTogglePerspective?: (next: ReadingPerspective) => void;
 }
 
 function classificationTag(c: EvidenceClassification): string {
@@ -39,7 +54,12 @@ export function EditorialPageView({
   readingLanguage = 'en',
   includeTestId = false,
   onNavigateToPage,
+  postIt = null,
+  activePerspective = 'developer',
+  onTogglePerspective,
 }: EditorialPageViewProps) {
+  const [localExpanded, setLocalExpanded] = useState(false);
+
   const accentVars = {
     '--page-accent': visual.accentInk,
     '--cover-accent': visual.coverAccent,
@@ -317,6 +337,82 @@ export function EditorialPageView({
           </div>
         )}
       </div>
+
+      {/* Physical Post-It Margin Note stuck directly onto this page (curls & flips with the sheet) */}
+      {postIt && (
+        <aside
+          className={`page-postit page-postit-${side} page-postit-slot-${postIt.slot}`}
+          data-postit-page={page.pageNumber}
+          data-perspective={activePerspective}
+          data-expanded={localExpanded ? 'true' : 'false'}
+          data-testid={includeTestId ? 'perspective-postit' : undefined}
+          aria-label="Perspective margin note"
+        >
+          {/* Collapsed discreet sticky tab (default state) */}
+          <button
+            type="button"
+            className="page-postit-tab"
+            data-postit-action="open"
+            onClick={() => setLocalExpanded(true)}
+            aria-label="Expand perspective margin note"
+          >
+            <span className="page-postit-tab-fold" aria-hidden="true" />
+            <span className="page-postit-tab-label page-postit-for-developer">Dev Note</span>
+            <span className="page-postit-tab-label page-postit-for-product">Product Note</span>
+          </button>
+
+          {/* Expanded sticky note card */}
+          <div className="page-postit-card">
+            <div className="postit-tape" aria-hidden="true" />
+            <div className="postit-header">
+              <span className="postit-badge page-postit-for-developer">Developer Lens</span>
+              <span className="postit-badge page-postit-for-product">Product / Business Lens</span>
+              <div className="postit-actions">
+                <button
+                  type="button"
+                  className="postit-mini-btn page-postit-for-developer"
+                  data-postit-action="switch-to-product"
+                  onClick={() => onTogglePerspective?.('product')}
+                  title="Flip note to Product / Business lens"
+                >
+                  Product ↻
+                </button>
+                <button
+                  type="button"
+                  className="postit-mini-btn page-postit-for-product"
+                  data-postit-action="switch-to-developer"
+                  onClick={() => onTogglePerspective?.('developer')}
+                  title="Flip note to Developer lens"
+                >
+                  Dev ↻
+                </button>
+                <button
+                  type="button"
+                  className="postit-mini-btn"
+                  data-postit-action="close"
+                  onClick={() => setLocalExpanded(false)}
+                  aria-label="Close perspective margin note"
+                  title="Fold note back to tab"
+                >
+                  –
+                </button>
+              </div>
+            </div>
+
+            <div className="page-postit-for-developer">
+              <div className="postit-eyebrow">{postIt.developer.eyebrow}</div>
+              <p className="postit-body">{postIt.developer.body}</p>
+            </div>
+
+            <div className="page-postit-for-product">
+              <div className="postit-eyebrow">{postIt.product.eyebrow}</div>
+              <p className="postit-body">{postIt.product.body}</p>
+            </div>
+
+            <div className="postit-corner-curl" aria-hidden="true" />
+          </div>
+        </aside>
+      )}
 
       {/* Footer: Source Evidence Links + Page Number */}
       <footer className="ed-sheet-footer">

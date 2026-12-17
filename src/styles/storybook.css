@@ -1771,52 +1771,170 @@ body,
 }
 
 /* ==========================================================================
-   PHYSICAL EDITORIAL POST-IT (PERSPECTIVE MARGIN NOTE)
+   PHYSICAL IN-PAGE POST-IT (STUCK TO EACH SHEET, CURLS WITH PAGE FLIP)
    ========================================================================== */
-.perspective-postit {
+.page-postit {
   position: absolute;
-  left: 34px;
-  bottom: 52px;
-  width: min(300px, 38%);
-  z-index: 25;
-  padding: 13px 15px 14px;
-  border-radius: 2px 2px 10px 2px;
-  transform-origin: top left;
-  transform: rotate(-1.3deg);
-  box-shadow:
-    0 10px 24px rgba(34, 26, 16, 0.16),
-    0 2px 5px rgba(34, 26, 16, 0.1);
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease;
+  z-index: 12;
   pointer-events: auto;
+  transform-origin: top left;
 }
 
-.perspective-postit:hover {
-  transform: rotate(-0.5deg) translateY(-2px);
+/* Varied, organic hand-placed margin slots on LEFT pages (e.g. Chapter Openings) */
+.page-postit-left.page-postit-slot-0 {
+  left: 26px;
+  bottom: 48px;
+  --postit-tilt: -1.8deg;
+}
+
+.page-postit-left.page-postit-slot-1 {
+  right: 34px;
+  bottom: 62px;
+  --postit-tilt: 1.5deg;
+  transform-origin: top right;
+}
+
+.page-postit-left.page-postit-slot-2 {
+  right: 32px;
+  top: 56px;
+  --postit-tilt: 2.1deg;
+  transform-origin: top right;
+}
+
+.page-postit-left.page-postit-slot-3 {
+  left: 38px;
+  bottom: 84px;
+  --postit-tilt: -1.1deg;
+}
+
+/* Varied, organic hand-placed margin slots on RIGHT pages */
+.page-postit-right.page-postit-slot-0 {
+  right: 22px;
+  bottom: 46px;
+  --postit-tilt: 1.6deg;
+  transform-origin: top right;
+}
+
+.page-postit-right.page-postit-slot-1 {
+  right: 22px;
+  top: 44px;
+  --postit-tilt: -1.4deg;
+  transform-origin: top right;
+}
+
+.page-postit-right.page-postit-slot-2 {
+  left: 26px;
+  bottom: 46px;
+  --postit-tilt: -1.7deg;
+}
+
+.page-postit-right.page-postit-slot-3 {
+  right: 34px;
+  bottom: 64px;
+  --postit-tilt: 1.2deg;
+  transform-origin: top right;
+}
+
+/* Show only the active perspective's label/body inside the sticky note */
+.page-postit[data-perspective='developer'] .page-postit-for-product {
+  display: none;
+}
+
+.page-postit[data-perspective='product'] .page-postit-for-developer {
+  display: none;
+}
+
+/* Toggle collapsed sticky tab vs. expanded note card */
+.page-postit[data-expanded='false'] .page-postit-card {
+  display: none;
+}
+
+.page-postit[data-expanded='true'] .page-postit-tab {
+  display: none;
+}
+
+/* Collapsed discreet sticky tab (default closed state) */
+.page-postit-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px 5px 9px;
+  border-radius: 2px 2px 7px 2px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transform: rotate(var(--postit-tilt, -1.4deg));
   box-shadow:
-    0 14px 28px rgba(34, 26, 16, 0.2),
-    0 3px 6px rgba(34, 26, 16, 0.12);
+    0 4px 10px rgba(34, 26, 16, 0.14),
+    0 1px 2px rgba(34, 26, 16, 0.1);
+  transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 170ms ease;
 }
 
-.perspective-postit-developer {
+.page-postit[data-perspective='developer'] .page-postit-tab {
+  background: linear-gradient(150deg, #eaf2f9 0%, #dce9f5 100%);
+  border: 1px solid rgba(56, 98, 134, 0.3);
+  color: #1e374d;
+}
+
+.page-postit[data-perspective='product'] .page-postit-tab {
+  background: linear-gradient(150deg, #fdf4cb 0%, #f5e59e 100%);
+  border: 1px solid rgba(154, 118, 36, 0.34);
+  color: #42310c;
+}
+
+.page-postit-tab:hover {
+  transform: rotate(0deg) translateY(-2px);
+  box-shadow:
+    0 7px 15px rgba(34, 26, 16, 0.2),
+    0 2px 4px rgba(34, 26, 16, 0.12);
+}
+
+.page-postit-tab-fold {
+  width: 7px;
+  height: 7px;
+  border-radius: 1px;
+  background: currentColor;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+/* Expanded sticky note card (unfolded on demand) */
+.page-postit-card {
+  position: relative;
+  width: 248px;
+  max-width: 78vw;
+  padding: 11px 13px 12px;
+  border-radius: 2px 2px 10px 2px;
+  transform: rotate(var(--postit-tilt, -1.3deg));
+  box-shadow:
+    0 10px 22px rgba(34, 26, 16, 0.18),
+    0 2px 5px rgba(34, 26, 16, 0.11);
+}
+
+.page-postit[data-perspective='developer'] .page-postit-card {
   background: linear-gradient(155deg, #edf4fa 0%, #e1ecf6 100%);
-  border: 1px solid rgba(56, 98, 134, 0.24);
+  border: 1px solid rgba(56, 98, 134, 0.28);
   color: #1c3144;
 }
 
-.perspective-postit-product {
+.page-postit[data-perspective='product'] .page-postit-card {
   background: linear-gradient(155deg, #fdf5cf 0%, #f6e7a8 100%);
-  border: 1px solid rgba(154, 118, 36, 0.28);
+  border: 1px solid rgba(154, 118, 36, 0.32);
   color: #3d2e0c;
 }
 
 .postit-tape {
   position: absolute;
-  top: -7px;
+  top: -6px;
   left: 50%;
-  width: 54px;
-  height: 14px;
-  transform: translateX(-50%) rotate(1.5deg);
-  background: rgba(255, 252, 244, 0.58);
+  width: 46px;
+  height: 12px;
+  transform: translateX(-50%) rotate(1.4deg);
+  background: rgba(255, 252, 244, 0.62);
   border: 1px solid rgba(120, 108, 92, 0.16);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
   pointer-events: none;
@@ -1826,15 +1944,15 @@ body,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 6px;
+  gap: 6px;
+  margin-bottom: 5px;
 }
 
 .postit-badge {
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
   opacity: 0.78;
 }
@@ -1850,47 +1968,40 @@ body,
   background: rgba(255, 255, 255, 0.36);
   color: inherit;
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  padding: 2px 6px;
+  font-size: 9px;
+  padding: 1.5px 5px;
   border-radius: 4px;
   cursor: pointer;
-  opacity: 0.78;
+  opacity: 0.8;
   transition: opacity 150ms ease, background 150ms ease;
 }
 
 .postit-mini-btn:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, 0.68);
+  background: rgba(255, 255, 255, 0.72);
 }
 
 .postit-eyebrow {
   font-family: var(--font-editorial);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  line-height: 1.25;
+  line-height: 1.24;
   margin-bottom: 4px;
 }
 
 .postit-body {
   margin: 0;
-  font-size: 12px;
-  line-height: 1.44;
+  font-size: 11.5px;
+  line-height: 1.42;
   opacity: 0.92;
-}
-
-.postit-extra {
-  margin: 6px 0 0;
-  font-size: 11px;
-  line-height: 1.4;
-  opacity: 0.76;
 }
 
 .postit-corner-curl {
   position: absolute;
   right: 0;
   bottom: 0;
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   background: linear-gradient(
     315deg,
     rgba(255, 255, 255, 0.55) 45%,
@@ -1901,70 +2012,27 @@ body,
   pointer-events: none;
 }
 
-@keyframes postItPeelSwitch {
+@keyframes postItPeelOpen {
   0% {
-    transform: perspective(700px) rotate(-1.3deg) rotateX(0deg) translateY(0);
-    box-shadow: 0 10px 24px rgba(34, 26, 16, 0.16);
+    transform: perspective(650px) rotate(var(--postit-tilt, -1.3deg)) rotateX(48deg) translateY(-6px) scale(0.92);
+    opacity: 0.72;
   }
-  38% {
-    transform: perspective(700px) rotate(-3.5deg) rotateX(42deg) translateY(-10px) scale(1.03);
-    box-shadow: 0 24px 36px rgba(34, 26, 16, 0.28);
-  }
-  75% {
-    transform: perspective(700px) rotate(-0.6deg) rotateX(-6deg) translateY(1px);
-    box-shadow: 0 8px 18px rgba(34, 26, 16, 0.14);
+  65% {
+    transform: perspective(650px) rotate(var(--postit-tilt, -1.3deg)) rotateX(-5deg) translateY(1px) scale(1.01);
+    opacity: 1;
   }
   100% {
-    transform: perspective(700px) rotate(-1.3deg) rotateX(0deg) translateY(0);
-    box-shadow: 0 10px 24px rgba(34, 26, 16, 0.16);
+    transform: perspective(650px) rotate(var(--postit-tilt, -1.3deg)) rotateX(0deg) translateY(0) scale(1);
+    opacity: 1;
   }
 }
 
-.perspective-postit.is-peeling {
-  animation: postItPeelSwitch 520ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* Folded Margin Tab (when reader tucks the Post-It aside) */
-.perspective-postit-tab {
-  position: absolute;
-  left: 14px;
-  bottom: 56px;
-  z-index: 25;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 11px;
-  border-radius: 4px 10px 10px 4px;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  box-shadow: 0 4px 12px rgba(34, 26, 16, 0.16);
-  transition: transform 160ms ease;
-}
-
-.perspective-postit-tab:hover {
-  transform: translateX(3px);
-}
-
-.postit-tab-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.7;
+.page-postit.is-peeling .page-postit-card {
+  animation: postItPeelOpen 440ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .mobile-single-book {
   position: relative;
-}
-
-.mobile-single-book .perspective-postit {
-  left: auto;
-  right: 14px;
-  bottom: 48px;
-  width: min(260px, 84%);
 }
 
 .reader-top-bar,
@@ -1975,7 +2043,7 @@ body,
 @media (prefers-reduced-motion: reduce) {
   .reader-top-bar,
   .reader-bottom-bar,
-  .perspective-postit.is-peeling {
+  .page-postit.is-peeling .page-postit-card {
     animation: none;
     transition: none;
   }

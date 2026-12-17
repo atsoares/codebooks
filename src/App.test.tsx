@@ -92,16 +92,20 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     fireEvent.click(tocButtons[1]);
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
+    // Post-It starts closed (collapsed tab) by default and expands on click
+    const postIt = screen.getByTestId('perspective-postit');
+    expect(postIt).toHaveAttribute('data-expanded', 'false');
+    fireEvent.click(screen.getByRole('button', { name: /Expand perspective margin note/i }));
+    expect(postIt).toHaveAttribute('data-expanded', 'true');
+
     fireEvent.click(screen.getByRole('tab', { name: 'Product / Business' }));
     expect(screen.getByRole('tab', { name: 'Product / Business' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
-    // Switching perspective preserves the currently open spread & updates the Post-It note
+    // Switching perspective preserves the currently open spread & updates the in-page Post-It
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
-    expect(screen.getByTestId('perspective-postit')).toHaveTextContent(
-      /Product \/ Business Lens/i
-    );
+    expect(postIt).toHaveAttribute('data-perspective', 'product');
 
     // Close book with closing animation -> returns to Project Book Cover
     fireEvent.click(screen.getByRole('button', { name: /Close book and return to cover/i }));
