@@ -25,6 +25,11 @@ function makeDataset(overrides?: Partial<RawGitHubDataset>): RawGitHubDataset {
       open_issues_count: 42,
       default_branch: 'main',
     },
+    readmeExcerpt: 'RFCs for substantial changes to React before implementation.',
+    topLevelEntries: [
+      { name: 'text', path: 'text', type: 'dir' },
+      { name: 'README.md', path: 'README.md', type: 'file' },
+    ],
     languages: ['Markdown'],
     pulls: [
       {
@@ -111,10 +116,9 @@ describe('generateStoryBookFromLiveGitHub — Story Discovery & Multilingual Mod
     expect(rfcBook.provenance).toBe('live_github');
     expect(rfcBook.sourceLanguage).toBe('en');
     expect(rfcBook.bookLanguage).toBe('en');
-    const rfcChapterIds = rfcBook.editions.developer.chapters.map((c) => c.id);
-    expect(rfcChapterIds).toContain('ch-decisions');
-    expect(rfcChapterIds).toContain('ch-unshipped');
-    expect(rfcChapterIds).not.toContain('ch-releases');
+    const rfcChapterTitles = rfcBook.editions.developer.chapters.map((c) => c.title.default);
+    expect(rfcChapterTitles.length).toBeGreaterThanOrEqual(2);
+    expect(rfcChapterTitles.some((t) => t.includes('Problem Space'))).toBe(true);
 
     // 2. Tiny repo with zero PRs, zero issues, zero releases -> smaller honest book!
     const tinyBook = generateStoryBookFromLiveGitHub(
@@ -133,7 +137,7 @@ describe('generateStoryBookFromLiveGitHub — Story Discovery & Multilingual Mod
         contributors: [],
       })
     );
-    expect(tinyBook.editions.developer.chapters.map((c) => c.id)).toEqual(['ch-origin']);
+    expect(tinyBook.editions.developer.chapters.length).toBe(1);
     expect(tinyBook.editions.developer.pages.length).toBeLessThan(
       rfcBook.editions.developer.pages.length
     );
@@ -144,8 +148,8 @@ describe('generateStoryBookFromLiveGitHub — Story Discovery & Multilingual Mod
     expect(book.editions.developer.subtitle.default).not.toBe(
       book.editions.product.subtitle.default
     );
-    expect(book.editions.developer.pages[0].body?.[0].default).not.toBe(
-      book.editions.product.pages[0].body?.[0].default
+    expect(book.editions.developer.editorialNote.default).not.toBe(
+      book.editions.product.editorialNote.default
     );
   });
 });

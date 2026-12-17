@@ -1,0 +1,721 @@
+import type {
+  ChapterFormat,
+  DiscoveryCategory,
+  DiscoveryEvidenceItem,
+  DiscoveryItem,
+  DiscoveryStatus,
+  EditorialClassificationTier,
+  EditorialDiscoveryCatalog,
+  EditorialScorecard,
+  NarrativeRelation,
+  PlacementRecommendation,
+  RepositoryUnderstanding,
+} from '../../src/types/editorial';
+import type { RawGitHubDataset } from '../github/githubClient';
+
+const BOT_OR_TRIVIAL_REGEX =
+  /^(chore|ci|build|deps|bump|dependabot|renovate|update readme|typo|merge branch|revert)/i;
+
+function shortDate(iso: string | null | undefined): string | undefined {
+  return iso ? iso.slice(0, 10) : undefined;
+}
+
+function yearOf(iso: string | null | undefined): string {
+  return iso ? iso.slice(0, 4) : 'Present';
+}
+
+function cleanExcerpt(text: string | null | undefined, max = 260): string {
+  if (!text) return '';
+  const cleaned = text
+    .replace(/\r\n/g, '\n')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // strip markdown images/badges
+    .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '')
+    .replace(/<[^>]+>/g, ' ') // strip HTML tags
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[#>*_`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned.length > max ? `${cleaned.slice(0, max - 1)}…` : cleaned;
+}
+
+function extractReadmePurpose(readme: string | null, fallbackDescription: string | null): string {
+  if (readme) {
+    const paragraphs = readme
+      .replace(/\r\n/g, '\n')
+      .split(/\n\s*\n/)
+      .map((p) => cleanExcerpt(p, 340))
+      .filter((p) => p.length > 55 && !/^https?:\/\//i.test(p));
+    if (paragraphs.length > 0) {
+      return paragraphs[0];
+    }
+  }
+  return (
+    fallbackDescription?.trim() ||
+    'No formal project mission statement was found in the repository README or description.'
+  );
+}
+
+function classifyScore(total: number, evidenceStrength: number): EditorialClassificationTier {
+  // Hard editorial rule (§6): high score must NEVER compensate for weak evidence
+  if (evidenceStrength <= 1 || total <= 12) return 'Reject';
+  if (evidenceStrength === 2) return total >= 19 ? 'Promising' : 'Weak';
+  if (total >= 30 && evidenceStrength >= 4) return 'Exceptional';
+  if (total >= 25) return 'Strong';
+  if (total >= 19) return 'Promising';
+  if (total >= 13) return 'Weak';
+  return 'Reject';
+}
+
+function deriveLifecycleStatus(
+  scores: EditorialScorecard,
+  rejectionReason?: string
+): DiscoveryStatus {
+  if (rejectionReason || scores.classification === 'Reject') return 'rejected';
+  if (scores.evidenceStrength <= 1) return 'candidate';
+  if (scores.evidenceStrength === 2 || scores.classification === 'Weak') return 'investigating';
+  if (scores.classification === 'Promising') return 'evidence_verified';
+  if (scores.classification === 'Strong') return 'editorial_approved';
+  return 'chapter_ready';
+}
+
+function derivePlacement(
+  _scores: EditorialScorecard,
+  status: DiscoveryStatus
+): PlacementRecommendation {
+  if (status === 'chapter_ready') return 'standalone-chapter';
+  if (status === 'editorial_approved') return 'standalone-chapter';
+  if (status === 'evidence_verified') return 'chapter-section';
+  return 'needs-more-research';
+}
+
+function buildScorecard(raw: Omit<EditorialScorecard, 'total' | 'classification'>): EditorialScorecard {
+  const clamp = (n: number) => Math.max(0, Math.min(5, Math.round(n)));
+  const s = {
+    historicalSignificance: clamp(raw.historicalSignificance),
+    technicalOrProductDepth: clamp(raw.technicalOrProductDepth),
+    evidenceStrength: clamp(raw.evidenceStrength),
+    narrativePotential: clamp(raw.narrativePotential),
+    readerValue: clamp(raw.readerValue),
+    originality: clamp(raw.originality),
+    researchPotential: clamp(raw.researchPotential),
+  };
+  const total =
+    s.historicalSignificance +
+    s.technicalOrProductDepth +
+    s.evidenceStrength +
+    s.narrativePotential +
+    s.readerValue +
+    s.originality +
+    s.researchPotential;
+  return {
+    ...s,
+    total,
+    classification: classifyScore(total, s.evidenceStrength),
+  };
+}
+
+interface TechnicalThemePattern {
+  id: string;
+  label: string;
+  category: DiscoveryCategory;
+  format: ChapterFormat;
+  regex: RegExp;
+  devAngle: string;
+  productAngle: string;
+  whyTemplate: string;
+}
+
+const INVESTIGATIVE_PATTERNS: TechnicalThemePattern[] = [
+  {
+    id: 'extensibility-boundaries',
+    label: 'Extensibility, Plugins & Isolation Boundaries',
+    category: 'architectural_evolution',
+    format: 'architectural-investigation',
+    regex: /\b(extension|plugin|addon|api|protocol|lsp|ipc|host|sandbox|module|workbench)\b/i,
+    devAngle: 'How core responsibilities are separated from external extensions, IPC/API contracts, and isolation boundaries.',
+    productAngle: 'How extensibility expands user workflows while introducing compatibility and stability trade-offs.',
+    whyTemplate: 'Extensibility constraints frequently shape process boundaries, public APIs, and long-term backward compatibility.',
+  },
+  {
+    id: 'concurrency-memory-perf',
+    label: 'Performance, Memory & Concurrency Engineering',
+    category: 'engineering_challenges',
+    format: 'engineering-case-study',
+    regex: /\b(performance|latency|memory|leak|crash|deadlock|race|thread|async|concurrent|scheduler|fiber|persistence|aof|rdb|cluster|replication)\b/i,
+    devAngle: 'Low-level bottlenecks, memory/concurrency invariants, scheduling trade-offs, and reliability under load.',
+    productAngle: 'How responsiveness, reliability, and resource efficiency directly affect real-world adoption at scale.',
+    whyTemplate: 'Recurring performance and memory issues often expose the deepest structural constraints of a system.',
+  },
+  {
+    id: 'rendering-compiler-runtime',
+    label: 'Core Runtime, Compiler & Rendering Semantics',
+    category: 'architectural_evolution',
+    format: 'technical-deep-dive',
+    regex: /\b(render|hydration|ssr|rsc|server component|compiler|hook|reconcil|suspense|transition|dom|effect|state)\b/i,
+    devAngle: 'Internal execution model, compiler/runtime boundaries, and invariants governing state and rendering.',
+    productAngle: 'How runtime semantics shape developer ergonomics, application UX, and ecosystem migration paths.',
+    whyTemplate: 'Changes to core runtime semantics ripple through every downstream application and library.',
+  },
+  {
+    id: 'rfc-governance-api-design',
+    label: 'API Design Debates & Specification Governance',
+    category: 'technical_decisions',
+    format: 'decision-analysis',
+    regex: /\b(rfc|proposal|deprecat|breaking|spec|design|syntax|semantics|standard|migration)\b/i,
+    devAngle: 'How breaking changes, deprecations, and API semantics are debated and evaluated before implementation.',
+    productAngle: 'How transparent design processes balance innovation against ecosystem stability and migration cost.',
+    whyTemplate: 'Public API debates preserve the reasoning behind compromises that code alone rarely explains.',
+  },
+  {
+    id: 'security-compatibility-dx',
+    label: 'Compatibility, Security & Platform Constraints',
+    category: 'engineering_challenges',
+    format: 'problem-solution',
+    regex: /\b(security|cve|auth|windows|macos|linux|wayland|accessibility|a11y|compat|regression|protocol|tls|acl)\b/i,
+    devAngle: 'Cross-platform constraints, security hardening, and regression boundaries across operating environments.',
+    productAngle: 'How platform support, accessibility, and security expectations shape product trust and reach.',
+    whyTemplate: 'Platform and security constraints force pragmatic engineering trade-offs that define mature software.',
+  },
+];
+
+function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnderstanding {
+  const { repo, readmeExcerpt, topLevelEntries, languages, pulls, issues, commits, releases } =
+    dataset;
+
+  const topDirs = topLevelEntries
+    .filter((e) => e.type === 'dir' && !e.name.startsWith('.'))
+    .map((e) => e.name)
+    .slice(0, 14);
+
+  const documentedPurpose = extractReadmePurpose(readmeExcerpt, repo.description);
+  const period = `${yearOf(repo.created_at)}–${yearOf(repo.pushed_at || repo.updated_at)}`;
+
+  const technicalNature = [
+    repo.language ? `Primary language: ${repo.language}` : 'Documentation / specification repository',
+    languages.length > 1 ? `Additional languages: ${languages.slice(1, 5).join(', ')}` : null,
+    topDirs.length > 0 ? `Top-level modules: ${topDirs.slice(0, 8).join(', ')}` : null,
+  ]
+    .filter(Boolean)
+    .join('. ');
+
+  const historicalCoverage =
+    `Public REST archive spanning ${period} (${pulls.length} high-signal PRs, ${issues.length} high-discussion issues, ${releases.length} releases, ${commits.length} recent commits sampled).`;
+
+  return {
+    fullName: repo.full_name,
+    whatItDoes: repo.description?.trim() || documentedPurpose,
+    documentedPurpose,
+    technicalNature,
+    topLevelModules: topDirs,
+    historicalCoverage,
+    researchLimitations: [...dataset.limitations],
+  };
+}
+
+/**
+ * Editorial Discovery & Evaluation Engine (Level 2 Intelligence).
+ * Investigates a repository archive, detects cross-source patterns, scores each discovery
+ * on 7 dimensions (0-35), applies strict rejection & evidence gates, and assigns lifecycle status.
+ */
+export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDiscoveryCatalog {
+  const { repo, readmeExcerpt, topLevelEntries, pulls, issues, commits, releases, contributors } =
+    dataset;
+
+  const understanding = buildRepositoryUnderstanding(dataset);
+  const discoveries: DiscoveryItem[] = [];
+  let seq = 1;
+  const nextId = () => `D-${String(seq++).padStart(2, '0')}`;
+
+  const substantivePulls = pulls.filter((p) => !BOT_OR_TRIVIAL_REGEX.test(p.title.trim()));
+  const substantiveIssues = issues.filter((i) => !BOT_OR_TRIVIAL_REGEX.test(i.title.trim()));
+
+  // 1. Cross-source Hidden Pattern & Subsystem Investigation
+  for (const pattern of INVESTIGATIVE_PATTERNS) {
+    const matchedIssues = substantiveIssues.filter(
+      (i) => pattern.regex.test(i.title) || pattern.regex.test(i.body ?? '')
+    );
+    const matchedPulls = substantivePulls.filter(
+      (p) => pattern.regex.test(p.title) || pattern.regex.test(p.body ?? '')
+    );
+    const matchedCommits = commits.filter((c) => pattern.regex.test(c.commit.message));
+    const matchedDirs = topLevelEntries.filter(
+      (e) => e.type === 'dir' && pattern.regex.test(e.name)
+    );
+
+    const sourceTypesCount =
+      (matchedIssues.length > 0 ? 1 : 0) +
+      (matchedPulls.length > 0 ? 1 : 0) +
+      (matchedCommits.length > 0 ? 1 : 0) +
+      (matchedDirs.length > 0 ? 1 : 0);
+
+    const totalMatches =
+      matchedIssues.length + matchedPulls.length + matchedCommits.length + matchedDirs.length;
+
+    if (totalMatches < 2) continue;
+
+    const evidence: DiscoveryEvidenceItem[] = [];
+    for (const iss of matchedIssues.slice(0, 3)) {
+      evidence.push({
+        id: `ev-iss-${iss.number}`,
+        sourceType: 'issue',
+        identifier: `Issue #${iss.number}`,
+        url: iss.html_url,
+        date: shortDate(iss.created_at),
+        author: iss.user?.login,
+        summary: `${iss.title} (${iss.comments} comments, ${iss.state})`,
+        role: 'direct',
+        proves: `Documented public issue #${iss.number} received ${iss.comments} comments around this theme.`,
+        doesNotProve: 'Does not by itself prove internal team priorities or unrecorded design debates.',
+      });
+    }
+    for (const pr of matchedPulls.slice(0, 3)) {
+      evidence.push({
+        id: `ev-pr-${pr.number}`,
+        sourceType: 'pull_request',
+        identifier: `PR #${pr.number}`,
+        url: pr.html_url,
+        date: shortDate(pr.merged_at ?? pr.created_at),
+        author: pr.user?.login,
+        summary: `${pr.title} (${pr.merged_at ? 'merged' : pr.state})`,
+        role: 'direct',
+        proves: `Concrete code/proposal change in PR #${pr.number} touching this technical domain.`,
+        doesNotProve: 'Does not establish full downstream adoption impact without release/usage evidence.',
+      });
+    }
+    for (const dir of matchedDirs.slice(0, 2)) {
+      evidence.push({
+        id: `ev-dir-${dir.name}`,
+        sourceType: 'directory',
+        identifier: `${dir.path}/`,
+        url: `${repo.html_url}/tree/${repo.default_branch}/${dir.path}`,
+        summary: `Dedicated top-level directory "${dir.path}/" in repository layout.`,
+        role: 'supporting',
+        proves: `Repository organizes code or specs into a dedicated "${dir.path}/" subsystem.`,
+        doesNotProve: 'Does not prove when the directory was introduced without git blame/log.',
+      });
+    }
+
+    const directCount = evidence.filter((e) => e.role === 'direct').length;
+    const topCommentCount = matchedIssues[0]?.comments ?? 0;
+    const evidenceStrength =
+      directCount === 0
+        ? 1
+        : directCount === 1
+          ? 2
+          : Math.min(
+              5,
+              (directCount >= 3 ? 3 : 2) +
+                (sourceTypesCount >= 2 ? 1 : 0) +
+                (topCommentCount >= 20 ? 1 : 0)
+            );
+
+    const scores = buildScorecard({
+      historicalSignificance: topCommentCount >= 30 || matchedPulls.length >= 3 ? 5 : 4,
+      technicalOrProductDepth: sourceTypesCount >= 2 ? 5 : 4,
+      evidenceStrength,
+      narrativePotential: evidence.length >= 3 ? 5 : 4,
+      readerValue: 4 + (sourceTypesCount >= 3 ? 1 : 0),
+      originality: matchedDirs.length > 0 || topCommentCount >= 25 ? 4 : 3,
+      researchPotential: 4,
+    });
+
+    const status = deriveLifecycleStatus(scores);
+    const id = nextId();
+
+    discoveries.push({
+      id,
+      title: `${pattern.label} in ${repo.name}`,
+      category: pattern.category,
+      status,
+      editorialHypothesis: `Across ${matchedIssues.length} high-discussion issues, ${matchedPulls.length} pull requests${matchedDirs.length > 0 ? `, and dedicated module structure (${matchedDirs.map((d) => `${d.name}/`).join(', ')})` : ''}, ${repo.full_name} reveals how ${pattern.label.toLowerCase()} shaped recurring engineering decisions and system boundaries.`,
+      discoverySummary: `Connected ${evidence.length} repository artifacts around ${pattern.label.toLowerCase()}, led by ${evidence[0]?.identifier ?? 'public changes'}.`,
+      whyItMatters: pattern.whyTemplate,
+      evidence,
+      evidenceLimitations: [
+        'Public REST sample captures highest-engagement issues and PRs rather than the entire multi-year commit graph.',
+        'Causal links between separate issues and pull requests require reading full thread discussions before claiming direct causation.',
+      ],
+      scores,
+      perspectiveRelevance: {
+        developer: { relevant: true, angle: pattern.devAngle, score: 5 },
+        product: { relevant: true, angle: pattern.productAngle, score: 4 },
+      },
+      researchGaps: [
+        'Inspect linked PR review comments to confirm which alternative designs were rejected.',
+        'Trace earliest commit introducing the subsystem to verify exact origin date.',
+      ],
+      recommendedResearch: [
+        `Read full discussion threads on ${evidence.slice(0, 2).map((e) => e.identifier).join(' and ')}.`,
+      ],
+      chapterPotential: {
+        format: pattern.format,
+        placement: derivePlacement(scores, status),
+        outline: [
+          'The structural problem that surfaced across issues and PRs',
+          'How the codebase separated responsibilities to contain complexity',
+          'Key trade-offs documented in pull requests and discussions',
+          'Long-term consequences visible in the current architecture',
+        ],
+        readerTakeaway: `How ${repo.name} navigated ${pattern.label.toLowerCase()} through concrete, traceable engineering compromises.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // 2. Major Release Arcs & Product Turning Points (only if >= 2 real releases exist)
+  if (releases.length >= 2) {
+    const oldest = releases[releases.length - 1];
+    const newest = releases[0];
+    const relEvidence: DiscoveryEvidenceItem[] = releases.slice(0, 5).map((r) => ({
+      id: `ev-rel-${r.id}`,
+      sourceType: 'release',
+      identifier: r.tag_name,
+      url: r.html_url,
+      date: shortDate(r.published_at ?? r.created_at),
+      summary: `${r.name?.trim() || r.tag_name}: ${cleanExcerpt(r.body, 140) || 'Published release milestone.'}`,
+      role: 'direct',
+      proves: `Release ${r.tag_name} was published on ${shortDate(r.published_at ?? r.created_at) ?? 'unknown date'}.`,
+      doesNotProve: 'Release notes alone do not capture internal debates prior to release.',
+    }));
+
+    const hasDetailedNotes = releases.some((r) => (r.body?.length ?? 0) > 120);
+    const scores = buildScorecard({
+      historicalSignificance: releases.length >= 5 ? 5 : 4,
+      technicalOrProductDepth: hasDetailedNotes ? 4 : 3,
+      evidenceStrength: releases.length >= 4 && hasDetailedNotes ? 5 : 4,
+      narrativePotential: 4,
+      readerValue: 4,
+      originality: hasDetailedNotes ? 4 : 3,
+      researchPotential: 4,
+    });
+    const status = deriveLifecycleStatus(scores);
+
+    discoveries.push({
+      id: nextId(),
+      title: `Release Milestones & Product Turning Points (${oldest.tag_name} → ${newest.tag_name})`,
+      category: 'product_evolution',
+      status,
+      editorialHypothesis: `Comparing ${releases.length} published releases from ${oldest.tag_name} to ${newest.tag_name} traces how ${repo.name} paced new capabilities, stabilization cycles, and ecosystem compatibility.`,
+      discoverySummary: `Documented release checkpoints spanning ${shortDate(oldest.published_at ?? oldest.created_at) ?? '?'} to ${shortDate(newest.published_at ?? newest.created_at) ?? '?'}.`,
+      whyItMatters: 'Release checkpoints anchor abstract code changes to the exact moments users and downstream teams experienced them.',
+      evidence: relEvidence,
+      evidenceLimitations: [
+        `Sample covers the ${releases.length} most recent GitHub Releases; earlier pre-GitHub-Releases history may exist only in git tags or changelogs.`,
+      ],
+      scores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: 'Versioning discipline, breaking changes, and stabilization cycles across releases.',
+          score: 4,
+        },
+        product: {
+          relevant: true,
+          angle: 'How user-facing capabilities rolled out across major milestones.',
+          score: 5,
+        },
+      },
+      researchGaps: [
+        'Cross-link major release tags with the pull requests that introduced headline capabilities.',
+      ],
+      recommendedResearch: [
+        `Inspect full changelog entries between ${oldest.tag_name} and ${newest.tag_name}.`,
+      ],
+      chapterPotential: {
+        format: 'timeline',
+        placement: derivePlacement(scores, status),
+        outline: [
+          `Baseline state at ${oldest.tag_name}`,
+          'Major capability shifts across intermediate releases',
+          `Current maturity reflected in ${newest.tag_name}`,
+        ],
+        readerTakeaway: `How ${repo.name}'s release cadence translated engineering work into concrete product eras.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // 3. Paths Explored & Unshipped Proposals (closed unmerged PRs)
+  const closedUnmerged = substantivePulls.filter((p) => p.state === 'closed' && !p.merged_at);
+  if (closedUnmerged.length >= 2) {
+    const unshippedEv: DiscoveryEvidenceItem[] = closedUnmerged.slice(0, 4).map((pr) => ({
+      id: `ev-unshipped-${pr.number}`,
+      sourceType: 'pull_request',
+      identifier: `PR #${pr.number} (closed unmerged)`,
+      url: pr.html_url,
+      date: shortDate(pr.updated_at),
+      author: pr.user?.login,
+      summary: pr.title,
+      role: 'direct',
+      proves: `PR #${pr.number} was proposed and closed without merging.`,
+      doesNotProve: 'Does not prove whether the idea was rejected, superseded by another PR, or abandoned by the author.',
+    }));
+
+    const scores = buildScorecard({
+      historicalSignificance: 4,
+      technicalOrProductDepth: 4,
+      evidenceStrength: closedUnmerged.length >= 3 ? 4 : 3,
+      narrativePotential: 4,
+      readerValue: 5,
+      originality: 5,
+      researchPotential: 5,
+    });
+    const status = deriveLifecycleStatus(scores);
+
+    discoveries.push({
+      id: nextId(),
+      title: `Paths Explored & Proposals That Never Shipped`,
+      category: 'technical_decisions',
+      status,
+      editorialHypothesis: `${closedUnmerged.length} substantive pull requests in ${repo.full_name} were closed without merging — offering rare evidence of alternative designs that were explored, split, or set aside.`,
+      discoverySummary: `Identified ${closedUnmerged.length} closed unmerged pull requests including ${closedUnmerged.slice(0, 2).map((p) => `#${p.number}`).join(' and ')}.`,
+      whyItMatters: 'Understanding what a project chose NOT to merge often teaches more about its architectural taste than reading merged code.',
+      evidence: unshippedEv,
+      evidenceLimitations: [
+        'PR closure status alone does not distinguish rejected proposals from superseded implementations; review comments must be inspected.',
+      ],
+      scores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: 'Architectural boundaries and rejected implementation trade-offs.',
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle: 'Scope discipline — which proposed features or directions were declined.',
+          score: 4,
+        },
+      },
+      researchGaps: [
+        'Verify whether any closed PR was superseded by a later merged PR.',
+      ],
+      recommendedResearch: [
+        `Inspect closing comments on ${closedUnmerged.slice(0, 2).map((p) => `PR #${p.number}`).join(' and ')}.`,
+      ],
+      chapterPotential: {
+        format: 'comparative-evolution',
+        placement: derivePlacement(scores, status),
+        outline: [
+          'Why unmerged work is essential institutional memory',
+          'Notable proposals that were closed without merging',
+          'What remains unknown without full review-thread forensics',
+        ],
+        readerTakeaway: 'Every mature codebase is defined as much by what it declined to adopt as by what it shipped.',
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // 4. Documented Origins & Architectural Identity (always grounded in README + repo structure)
+  const originEvidence: DiscoveryEvidenceItem[] = [];
+  if (readmeExcerpt) {
+    originEvidence.push({
+      id: 'ev-origin-readme',
+      sourceType: 'readme',
+      identifier: `${repo.full_name}#readme`,
+      url: `${repo.html_url}#readme`,
+      date: shortDate(repo.created_at),
+      summary: understanding.documentedPurpose,
+      role: 'direct',
+      proves: `Documented purpose and framing presented by the project maintainers in README.`,
+      doesNotProve: 'README reflects current framing and may differ from original day-one intent.',
+    });
+  }
+  if (understanding.topLevelModules.length > 0) {
+    originEvidence.push({
+      id: 'ev-origin-modules',
+      sourceType: 'directory',
+      identifier: `Root modules (${understanding.topLevelModules.slice(0, 5).join(', ')})`,
+      url: repo.html_url,
+      summary: `Top-level codebase organization across ${understanding.topLevelModules.length} directories.`,
+      role: 'supporting',
+      proves: 'Current top-level structural separation of the repository.',
+      doesNotProve: 'Does not prove how early versions were structured.',
+    });
+  }
+
+  const originScores = buildScorecard({
+    historicalSignificance: 4,
+    technicalOrProductDepth: readmeExcerpt ? 4 : 2,
+    evidenceStrength: originEvidence.length >= 2 ? 4 : originEvidence.length === 1 ? 3 : 1,
+    narrativePotential: 4,
+    readerValue: 4,
+    originality: 3,
+    researchPotential: 4,
+  });
+  const originStatus = deriveLifecycleStatus(originScores);
+
+  discoveries.push({
+    id: nextId(),
+    title: `The Problem Space & Structural Identity of ${repo.name}`,
+    category: 'origins',
+    status: originStatus,
+    editorialHypothesis: `Created in ${yearOf(repo.created_at)}, ${repo.full_name} frames a concrete engineering problem in its README and reflects that scope across its top-level module structure.`,
+    discoverySummary: understanding.documentedPurpose,
+    whyItMatters: 'Anchoring a project in its documented problem space prevents reading later architectural complexity out of context.',
+    evidence: originEvidence,
+    evidenceLimitations: [
+      'README reflects the repository as currently documented; earliest commits would be needed to verify original day-one framing.',
+    ],
+    scores: originScores,
+    perspectiveRelevance: {
+      developer: {
+        relevant: true,
+        angle: `How top-level modules (${understanding.topLevelModules.slice(0, 5).join(', ') || 'root'}) map to technical responsibilities.`,
+        score: 4,
+      },
+      product: {
+        relevant: true,
+        angle: 'The documented user/developer problem the project exists to solve.',
+        score: 5,
+      },
+    },
+    researchGaps: ['Locate initial commit / v0.1 announcement to compare original vs. current scope.'],
+    recommendedResearch: [`Inspect earliest git history of ${repo.full_name} for initial design notes.`],
+    chapterPotential: {
+      format: 'historical-narrative',
+      placement: derivePlacement(originScores, originStatus),
+      outline: [
+        'Documented purpose and problem space',
+        'How the repository structure organizes its core responsibilities',
+        'What remains undocumented about day-one origins',
+      ],
+      readerTakeaway: `A grounded understanding of what ${repo.name} exists to solve and how its codebase is partitioned.`,
+    },
+    relatedDiscoveryIds: [],
+  });
+
+  // 5. Collective Stewardship & Community Discussions (only if contributors + high-comment issues exist)
+  const topDebatedIssues = substantiveIssues.filter((i) => i.comments >= 10).slice(0, 3);
+  if (contributors.length >= 3 && topDebatedIssues.length >= 1) {
+    const commEv: DiscoveryEvidenceItem[] = [
+      ...topDebatedIssues.map((iss) => ({
+        id: `ev-comm-iss-${iss.number}`,
+        sourceType: 'issue' as const,
+        identifier: `Issue #${iss.number}`,
+        url: iss.html_url,
+        date: shortDate(iss.updated_at),
+        author: iss.user?.login,
+        summary: `${iss.title} (${iss.comments} comments)`,
+        role: 'direct' as const,
+        proves: `Sustained public discussion (${iss.comments} comments) on Issue #${iss.number}.`,
+        doesNotProve: 'Comment volume indicates engagement, not consensus or conflict severity.',
+      })),
+      {
+        id: `ev-comm-contrib`,
+        sourceType: 'contributor',
+        identifier: `${contributors.length} sampled public contributors`,
+        url: `${repo.html_url}/graphs/contributors`,
+        summary: `Observed public contributors including ${contributors.slice(0, 4).map((c) => `@${c.login}`).join(', ')}.`,
+        role: 'supporting',
+        proves: 'Collective public participation across multiple contributors.',
+        doesNotProve: 'Commit count never measures individual impact or review quality.',
+      },
+    ];
+
+    const commScores = buildScorecard({
+      historicalSignificance: 4,
+      technicalOrProductDepth: 3,
+      evidenceStrength: 4,
+      narrativePotential: 4,
+      readerValue: 4,
+      originality: 4,
+      researchPotential: 4,
+    });
+    const commStatus = deriveLifecycleStatus(commScores);
+
+    discoveries.push({
+      id: nextId(),
+      title: `Collective Stewardship & High-Engagement Debates`,
+      category: 'community_collaboration',
+      status: commStatus,
+      editorialHypothesis: `Public threads with ${topDebatedIssues[0].comments}+ comments alongside ${contributors.length}+ observed contributors illustrate how decisions in ${repo.name} are negotiated in the open.`,
+      discoverySummary: `Highlighted ${topDebatedIssues.length} high-discussion issues alongside public contributor stewardship.`,
+      whyItMatters: 'Open-source software is shaped as much by public review and disagreement as by individual commits.',
+      evidence: commEv,
+      evidenceLimitations: [
+        'GitHub Discussions and code-review comment bodies are not fetched in unauthenticated REST mode.',
+      ],
+      scores: commScores,
+      perspectiveRelevance: {
+        developer: { relevant: true, angle: 'Technical review dynamics and how complex edge cases surface in public threads.', score: 4 },
+        product: { relevant: true, angle: 'How user feedback and community requests influence product direction.', score: 5 },
+      },
+      researchGaps: ['Fetch GitHub Discussions via GraphQL when authenticated.'],
+      recommendedResearch: [`Review top comments on Issue #${topDebatedIssues[0].number}.`],
+      chapterPotential: {
+        format: 'community-history',
+        placement: derivePlacement(commScores, commStatus),
+        outline: [
+          'High-engagement public discussions',
+          'Collective stewardship beyond commit counts',
+          'Open questions still being negotiated',
+        ],
+        readerTakeaway: `How ${repo.name} uses public threads to test ideas and negotiate trade-offs.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // Sort discoveries by Editorial Score descending (strongest stories first)
+  discoveries.sort((a, b) => b.scores.total - a.scores.total);
+
+  // Build Narrative Map connecting related discoveries
+  const narrativeMap: NarrativeRelation[] = [];
+  const originItem = discoveries.find((d) => d.category === 'origins');
+  const archItems = discoveries.filter((d) => d.category === 'architectural_evolution');
+  const challengeItems = discoveries.filter((d) => d.category === 'engineering_challenges');
+  const decisionItems = discoveries.filter((d) => d.category === 'technical_decisions');
+
+  if (originItem) {
+    for (const arch of archItems) {
+      originItem.relatedDiscoveryIds.push(arch.id);
+      arch.relatedDiscoveryIds.push(originItem.id);
+      narrativeMap.push({
+        fromId: originItem.id,
+        toId: arch.id,
+        relation: 'provides_context',
+        explanation: 'Documented problem space frames why these architectural boundaries became necessary.',
+      });
+    }
+  }
+  if (challengeItems[0] && decisionItems[0]) {
+    challengeItems[0].relatedDiscoveryIds.push(decisionItems[0].id);
+    decisionItems[0].relatedDiscoveryIds.push(challengeItems[0].id);
+    narrativeMap.push({
+      fromId: challengeItems[0].id,
+      toId: decisionItems[0].id,
+      relation: 'part_of_arc',
+      explanation: 'Recurring technical challenges and design trade-offs form a single problem-and-decision arc.',
+    });
+  }
+
+  const strongOrExceptional = discoveries.filter(
+    (d) => d.scores.classification === 'Strong' || d.scores.classification === 'Exceptional'
+  );
+  const needsMoreResearch = discoveries.filter(
+    (d) => d.status === 'investigating' || d.status === 'candidate'
+  );
+  const rejected = discoveries.filter((d) => d.status === 'rejected');
+
+  return {
+    repoFullName: repo.full_name,
+    generatedAt: new Date().toISOString(),
+    understanding,
+    overview: {
+      totalCandidates: discoveries.length,
+      strongOrExceptional: strongOrExceptional.length,
+      needsMoreResearch: needsMoreResearch.length,
+      rejected: rejected.length,
+      mainThemes: Array.from(new Set(discoveries.map((d) => d.category))),
+      mostPromisingNarratives: strongOrExceptional.slice(0, 4).map((d) => d.title),
+    },
+    discoveries,
+    narrativeMap,
+    researchPriorities: discoveries
+      .filter((d) => d.status !== 'rejected')
+      .slice(0, 4)
+      .flatMap((d) => d.recommendedResearch),
+  };
+}

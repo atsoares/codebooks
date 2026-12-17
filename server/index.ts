@@ -4,6 +4,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { LibraryBookSummary, StoryBook } from '../src/types/storybook';
 import { generateStoryBookFromLiveGitHub } from './github/bookGenerator';
+import { runEditorialDiscovery } from './editorial/discoveryEngine';
 import { BookCacheStore } from './github/cacheStore';
 import {
   getCuratedFallbackBook,
@@ -135,6 +136,22 @@ export function createApp(options?: CreateAppOptions) {
 
     const books = Array.from(byId.values()).map(toLibrarySummary);
     return c.json({ books });
+  });
+
+  app.get('/api/books/:owner/:repo/discovery', async (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    try {
+      const dataset = await fetchLiveGitHubDataset(owner, repo);
+      const catalog = runEditorialDiscovery(dataset);
+      return c.json({ catalog });
+    } catch (err) {
+      const message =
+        err instanceof GitHubApiError
+          ? err.message
+          : 'Unable to run live discovery from GitHub.';
+      return c.json({ error: message }, 503);
+    }
   });
 
   app.get('/api/books/:owner/:repo', (c) => {

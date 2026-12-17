@@ -1,0 +1,155 @@
+import type { LocalizedText, ReadingPerspective } from './storybook';
+
+export type DiscoveryStatus =
+  | 'candidate'
+  | 'investigating'
+  | 'evidence_verified'
+  | 'editorial_approved'
+  | 'chapter_ready'
+  | 'rejected';
+
+export type DiscoveryCategory =
+  | 'origins'
+  | 'architectural_evolution'
+  | 'engineering_challenges'
+  | 'feature_histories'
+  | 'technical_decisions'
+  | 'product_evolution'
+  | 'community_collaboration'
+  | 'hidden_patterns';
+
+export type DiscoveryEvidenceRole = 'direct' | 'supporting' | 'inferred';
+
+export type EditorialClassificationTier =
+  | 'Exceptional'
+  | 'Strong'
+  | 'Promising'
+  | 'Weak'
+  | 'Reject';
+
+export type ChapterFormat =
+  | 'historical-narrative'
+  | 'architectural-investigation'
+  | 'technical-deep-dive'
+  | 'feature-evolution'
+  | 'engineering-case-study'
+  | 'decision-analysis'
+  | 'timeline'
+  | 'community-history'
+  | 'problem-solution'
+  | 'comparative-evolution';
+
+export type PlacementRecommendation =
+  | 'standalone-chapter'
+  | 'chapter-section'
+  | 'editorial-feature'
+  | 'supporting-timeline'
+  | 'technical-sidebar'
+  | 'needs-more-research';
+
+export interface DiscoveryEvidenceItem {
+  id: string;
+  sourceType: 'readme' | 'directory' | 'pull_request' | 'issue' | 'commit' | 'release' | 'contributor';
+  identifier: string;
+  url: string;
+  date?: string;
+  author?: string;
+  summary: string;
+  role: DiscoveryEvidenceRole;
+  proves: string;
+  doesNotProve: string;
+}
+
+export interface EditorialScorecard {
+  historicalSignificance: number; // 0..5
+  technicalOrProductDepth: number; // 0..5
+  evidenceStrength: number; // 0..5 (critical eligibility gate)
+  narrativePotential: number; // 0..5
+  readerValue: number; // 0..5
+  originality: number; // 0..5
+  researchPotential: number; // 0..5
+  total: number; // 0..35
+  classification: EditorialClassificationTier;
+}
+
+export interface DiscoveryItem {
+  id: string;
+  title: string;
+  category: DiscoveryCategory;
+  status: DiscoveryStatus;
+  rejectionReason?: string;
+  editorialHypothesis: string;
+  discoverySummary: string;
+  whyItMatters: string;
+  evidence: DiscoveryEvidenceItem[];
+  evidenceLimitations: string[];
+  scores: EditorialScorecard;
+  perspectiveRelevance: {
+    developer: { relevant: boolean; angle: string; score: number };
+    product: { relevant: boolean; angle: string; score: number };
+  };
+  researchGaps: string[];
+  recommendedResearch: string[];
+  chapterPotential: {
+    format: ChapterFormat;
+    placement: PlacementRecommendation;
+    outline: string[];
+    readerTakeaway: string;
+  };
+  relatedDiscoveryIds: string[];
+}
+
+export interface NarrativeRelation {
+  fromId: string;
+  toId: string;
+  relation: 'part_of_arc' | 'provides_context' | 'should_merge' | 'contrasts_with';
+  explanation: string;
+}
+
+export interface RepositoryUnderstanding {
+  fullName: string;
+  whatItDoes: string;
+  documentedPurpose: string;
+  technicalNature: string;
+  topLevelModules: string[];
+  historicalCoverage: string;
+  researchLimitations: string[];
+}
+
+export interface EditorialDiscoveryCatalog {
+  repoFullName: string;
+  generatedAt: string;
+  understanding: RepositoryUnderstanding;
+  overview: {
+    totalCandidates: number;
+    strongOrExceptional: number;
+    needsMoreResearch: number;
+    rejected: number;
+    mainThemes: string[];
+    mostPromisingNarratives: string[];
+  };
+  discoveries: DiscoveryItem[];
+  narrativeMap: NarrativeRelation[];
+  researchPriorities: string[];
+}
+
+export interface PlannedChapter {
+  id: string;
+  number: string;
+  title: LocalizedText;
+  introduction: LocalizedText;
+  period: string;
+  format: ChapterFormat;
+  primaryDiscoveryId: string;
+  supportingDiscoveryIds: string[];
+  perspective: ReadingPerspective;
+  readerTakeaway: LocalizedText;
+}
+
+export interface BookEditorialPlan {
+  repoFullName: string;
+  perspective: ReadingPerspective;
+  chapters: PlannedChapter[];
+  omittedDiscoveryIds: string[];
+  editorialRationale: string;
+}

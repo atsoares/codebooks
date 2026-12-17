@@ -72,8 +72,16 @@ export interface RawGitHubContributor {
   contributions: number;
 }
 
+export interface RawGitHubContentEntry {
+  name: string;
+  path: string;
+  type: 'file' | 'dir' | 'symlink' | 'submodule';
+}
+
 export interface RawGitHubDataset {
   repo: RawGitHubRepo;
+  readmeExcerpt: string | null;
+  topLevelEntries: RawGitHubContentEntry[];
   languages: string[];
   pulls: RawGitHubPull[];
   issues: RawGitHubIssue[];
@@ -181,45 +189,78 @@ export async function fetchLiveGitHubDataset(
   // Primary repo metadata is required
   const repoData = await fetchJson<RawGitHubRepo>(base);
 
-  const [languagesMap, pulls, rawIssues, commits, releases, contributors] =
-    await Promise.all([
-      fetchOptional<Record<string, number>>(
-        `${base}/languages`,
-        {},
-        limitations,
-        'Language breakdown'
-      ),
-      fetchOptional<RawGitHubPull[]>(
-        `${base}/pulls?state=all&sort=updated&direction=desc&per_page=20`,
-        [],
-        limitations,
-        'Pull requests'
-      ),
-      fetchOptional<RawGitHubIssue[]>(
-        `${base}/issues?state=all&sort=comments&direction=desc&per_page=20`,
-        [],
-        limitations,
-        'Issues & discussions'
-      ),
-      fetchOptional<RawGitHubCommit[]>(
-        `${base}/commits?per_page=20`,
-        [],
-        limitations,
-        'Recent commits'
-      ),
-      fetchOptional<RawGitHubRelease[]>(
-        `${base}/releases?per_page=10`,
-        [],
-        limitations,
-        'Releases'
-      ),
-      fetchOptional<RawGitHubContributor[]>(
-        `${base}/contributors?per_page=10`,
-        [],
-        limitations,
-        'Public contributors'
-      ),
-    ]);
+  const [
+    readmeRaw,
+    rootContents,
+    languagesMap,
+    pulls,
+    rawIssues,
+    commits,
+    releases,
+    contributors,
+  ] = await Promise.all([
+    fetchOptional<{ content?: string; encoding?: string } | null>(
+      `${base}/readme`,
+      null,
+      limitations,
+      'README documentation'
+    ),
+    fetchOptional<RawGitHubContentEntry[]>(
+      `${base}/contents`,
+      [],
+      limitations,
+      'Root directory structure'
+    ),
+    fetchOptional<Record<string, number>>(
+      `${base}/languages`,
+      {},
+      limitations,
+      'Language breakdown'
+    ),
+    fetchOptional<RawGitHubPull[]>(
+      `${base}/pulls?state=all&sort=popularity&direction=desc&per_page=25`,
+      [],
+      limitations,
+      'High-signal pull requests'
+    ),
+    fetchOptional<RawGitHubIssue[]>(
+      `${base}/issues?state=all&sort=comments&direction=desc&per_page=25`,
+      [],
+      limitations,
+      'High-discussion issues'
+    ),
+    fetchOptional<RawGitHubCommit[]>(
+      `${base}/commits?per_page=25`,
+      [],
+      limitations,
+      'Commit history sample'
+    ),
+    fetchOptional<RawGitHubRelease[]>(
+      `${base}/releases?per_page=15`,
+      [],
+      limitations,
+      'Published releases'
+    ),
+    fetchOptional<RawGitHubContributor[]>(
+      `${base}/contributors?per_page=12`,
+      [],
+      limitations,
+      'Public contributors'
+    ),
+  ]);
+
+  let readmeExcerpt: string | null = null;
+  if (readmeRaw?.content && readmeRaw.encoding === 'base64') {
+    try {
+      readmeExcerpt = Buffer.from(readmeRaw.content, 'base64').toString('utf8').slice(0, 6000);
+    } catch {
+      readmeExcerpt = null;
+    }
+  }
+
+  const topLevelEntries = Array.isArray(rootContents)
+    ? rootContents.map((e) => ({ name: e.name, path: e.path, type: e.type }))
+    : [];
 
   const languages = Object.keys(languagesMap);
   if (languages.length === 0 && repoData.language) {
@@ -233,11 +274,13 @@ export async function fetchLiveGitHubDataset(
     limitations.push('No formal GitHub Releases were published for this repository.');
   }
   limitations.push(
-    'GitHub Discussions require GraphQL authentication and are not fetched in unauthenticated public mode.'
+    'GitHub Discussions and full commit-graph history require authenticated GraphQL or git clone access; current investigation reflects public REST API archives.'
   );
 
   return {
     repo: repoData,
+    readmeExcerpt,
+    topLevelEntries,
     languages,
     pulls,
     issues,
