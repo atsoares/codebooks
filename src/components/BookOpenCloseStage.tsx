@@ -204,8 +204,10 @@ export function BookOpenCloseStage({
   const coverAngleDeg = -180 * openProgress;
   // Dynamic specular sheen peaks around mid-swing (~90deg)
   const swingMid = Math.sin(openProgress * Math.PI);
-  // Left base hardcover border appears once cover swings past 90deg
-  const leftBaseOpacity = openProgress > 0.48 ? Math.min(1, (openProgress - 0.48) / 0.22) : 0;
+  // Exact horizontal desk footprint of the book so the shadow never extends past the swinging cover
+  const shadowLeftPct =
+    openProgress <= 0.5 ? 50 : 50 * (1 - Math.abs(Math.cos(openProgress * Math.PI)));
+  const shadowWidthPct = 100 - shadowLeftPct;
 
   const bookVars = {
     '--book-cover': book.visual.coverColor,
@@ -234,21 +236,14 @@ export function BookOpenCloseStage({
             transform: `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0) translateX(${shiftPercent.toFixed(2)}%) scale(${scale.toFixed(4)}) rotateX(${tiltX.toFixed(2)}deg)`,
           }}
         >
-          {/* Soft desk shadow that expands from closed cover to full open spread */}
+          {/* Soft desk shadow matching the exact physical footprint of the book */}
           <div
             className="book-anim-desk-shadow"
             style={{
-              left: `${50 * (1 - openProgress)}%`,
-              width: `${50 + 50 * openProgress}%`,
-              opacity: 0.72 + 0.22 * swingMid,
+              left: `${shadowLeftPct.toFixed(2)}%`,
+              width: `${shadowWidthPct.toFixed(2)}%`,
+              opacity: 0.72 + 0.18 * swingMid,
             }}
-            aria-hidden="true"
-          />
-
-          {/* Left-side hardcover backplate (revealed under the swung-open front cover) */}
-          <div
-            className="book-anim-left-base"
-            style={{ opacity: leftBaseOpacity }}
             aria-hidden="true"
           />
 

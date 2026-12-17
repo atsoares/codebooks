@@ -1620,18 +1620,6 @@ body,
   transform: translateZ(-4px);
 }
 
-.book-anim-left-base {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 50%;
-  height: 100%;
-  border-radius: 14px 0 0 14px;
-  background: var(--book-cover);
-  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, 0.08);
-  pointer-events: none;
-}
-
 .book-anim-right-base {
   position: absolute;
   top: 0;
