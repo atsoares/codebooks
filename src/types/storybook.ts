@@ -102,6 +102,7 @@ export interface MyFootprintData {
 export type EditorialPageLayout =
   | 'opening'
   | 'table-of-contents'
+  | 'reader-orientation'
   | 'chapter-opening'
   | 'narrative'
   | 'timeline'
@@ -111,7 +112,25 @@ export type EditorialPageLayout =
   | 'people'
   | 'technical'
   | 'footprint'
-  | 'closing';
+  | 'closing'
+  | 'reference-index';
+
+export interface ReaderOrientationBlock {
+  audience: LocalizedText;
+  prerequisites: LocalizedText;
+  learningOutcomes: LocalizedText[];
+  latestEvidenceDate: string;
+  sourcesInvestigated: string[];
+  sourcesUnavailable: string[];
+}
+
+export interface ReferenceIndexEntry {
+  id: string;
+  kind: GitHubEvidenceKind;
+  label: string;
+  url: string;
+  date?: string;
+}
 
 export interface TimelineEvent {
   date: string;
@@ -180,6 +199,8 @@ export interface StoryPage {
     startPageNumber: number;
     category: string;
   }>;
+  orientation?: ReaderOrientationBlock;
+  referenceIndex?: ReferenceIndexEntry[];
   evidence: EvidenceReference[];
   classification: EvidenceClassification;
 }
@@ -225,6 +246,8 @@ export interface StoryBook {
   /** Provenance & honesty badges */
   provenance: DataProvenance;
   provenanceNote: LocalizedText;
+  latestEvidenceDate?: string;
+  qualityReport?: import('./editorial').BookQualityReport;
   limitations: LocalizedText[];
   evidenceSummary: {
     commitsAnalyzed: number;

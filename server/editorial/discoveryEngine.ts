@@ -243,8 +243,21 @@ const INVESTIGATIVE_PATTERNS: TechnicalThemePattern[] = [
 ];
 
 function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnderstanding {
-  const { repo, readmeExcerpt, topLevelEntries, languages, pulls, issues, commits, releases } =
-    dataset;
+  const {
+    repo,
+    readmeExcerpt,
+    topLevelEntries,
+    docsEntries = [],
+    manifestSummary,
+    architectureDoc,
+    changelogDoc,
+    latestEvidenceDate,
+    languages,
+    pulls,
+    issues,
+    commits,
+    releases,
+  } = dataset;
 
   const topDirs = topLevelEntries
     .filter((e) => e.type === 'dir' && !e.name.startsWith('.'))
@@ -257,6 +270,9 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
   const technicalNature = [
     repo.language ? `Primary language: ${repo.language}` : 'Documentation / specification repository',
     languages.length > 1 ? `Additional languages: ${languages.slice(1, 5).join(', ')}` : null,
+    manifestSummary
+      ? `Manifest: ${manifestSummary.fileName}${manifestSummary.workspaces.length > 0 ? ` (${manifestSummary.workspaces.length} workspaces)` : ''}${manifestSummary.dependencies.length > 0 ? `, ${manifestSummary.dependencies.length}+ dependencies` : ''}`
+      : null,
     topDirs.length > 0 ? `Top-level modules: ${topDirs.slice(0, 8).join(', ')}` : null,
   ]
     .filter(Boolean)
@@ -265,6 +281,24 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
   const historicalCoverage =
     `Public REST archive spanning ${period} (${pulls.length} high-signal PRs, ${issues.length} high-discussion issues, ${releases.length} releases, ${commits.length} recent commits sampled).`;
 
+  const sourcesInvestigated: string[] = [];
+  if (readmeExcerpt) sourcesInvestigated.push('README.md');
+  if (topDirs.length > 0) sourcesInvestigated.push(`Root layout (${topDirs.length} directories)`);
+  if (manifestSummary) sourcesInvestigated.push(manifestSummary.fileName);
+  if (architectureDoc) sourcesInvestigated.push(architectureDoc.path);
+  if (changelogDoc) sourcesInvestigated.push(changelogDoc.path);
+  if (docsEntries.length > 0) sourcesInvestigated.push(`docs/ (${docsEntries.length} entries)`);
+  if (pulls.length > 0) sourcesInvestigated.push(`${pulls.length} pull requests`);
+  if (issues.length > 0) sourcesInvestigated.push(`${issues.length} issues`);
+  if (releases.length > 0) sourcesInvestigated.push(`${releases.length} releases`);
+  if (commits.length > 0) sourcesInvestigated.push(`${commits.length} commits`);
+
+  const sourcesUnavailable: string[] = [];
+  if (!architectureDoc) sourcesUnavailable.push('Root ARCHITECTURE.md / CONTRIBUTING.md');
+  if (!changelogDoc) sourcesUnavailable.push('Root CHANGELOG.md');
+  if (releases.length === 0) sourcesUnavailable.push('GitHub Releases');
+  sourcesUnavailable.push('GitHub Discussions & full git commit graph (requires GraphQL/clone)');
+
   return {
     fullName: repo.full_name,
     whatItDoes: repo.description?.trim() || documentedPurpose,
@@ -272,6 +306,14 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
     technicalNature,
     topLevelModules: topDirs,
     historicalCoverage,
+    researchCoverage: {
+      sourcesInvestigated,
+      sourcesUnavailable,
+      latestEvidenceDate:
+        latestEvidenceDate ??
+        shortDate(repo.pushed_at || repo.updated_at) ??
+        new Date().toISOString().slice(0, 10),
+    },
     researchLimitations: [...dataset.limitations],
   };
 }
@@ -649,6 +691,128 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     },
     relatedDiscoveryIds: [],
   });
+
+  // 4b. System Architecture, Manifest & Documentation Topology (Increment 1 — grounded technical understanding)
+  const manifest = dataset.manifestSummary;
+  const archDoc = dataset.architectureDoc;
+  const docsEntries = dataset.docsEntries ?? [];
+  const hasRichArchSources =
+    Boolean(archDoc) ||
+    (Boolean(manifest) &&
+      (manifest!.dependencies.length > 0 || manifest!.workspaces.length > 0)) ||
+    docsEntries.length >= 2;
+
+  if (hasRichArchSources) {
+    const archEv: DiscoveryEvidenceItem[] = [];
+    if (manifest) {
+      const parts = [
+        manifest.workspaces.length > 0
+          ? `workspaces: ${manifest.workspaces.slice(0, 5).join(', ')}`
+          : null,
+        manifest.dependencies.length > 0
+          ? `key dependencies: ${manifest.dependencies.slice(0, 6).join(', ')}`
+          : null,
+        manifest.scripts.length > 0
+          ? `build/test scripts: ${manifest.scripts.slice(0, 5).join(', ')}`
+          : null,
+      ].filter(Boolean);
+      archEv.push({
+        id: 'ev-manifest-root',
+        sourceType: 'manifest',
+        identifier: manifest.fileName,
+        url: manifest.url,
+        date: understanding.researchCoverage?.latestEvidenceDate,
+        summary: parts.join(' · ') || `Root ${manifest.ecosystem} manifest.`,
+        role: 'direct',
+        proves: `${manifest.fileName} explicitly defines the repository's package boundaries, dependencies, and build toolchain.`,
+        doesNotProve: 'Does not explain runtime control flow inside individual source files.',
+      });
+    }
+    if (archDoc) {
+      archEv.push({
+        id: 'ev-arch-doc',
+        sourceType: 'doc',
+        identifier: archDoc.path,
+        url: archDoc.url,
+        date: understanding.researchCoverage?.latestEvidenceDate,
+        summary: cleanExcerpt(archDoc.excerpt, 200),
+        role: 'direct',
+        proves: `${archDoc.path} documents contributor/architectural conventions directly in the repository.`,
+        doesNotProve: 'Documentation may lag behind recent code refactors until verified against source files.',
+      });
+    }
+    if (docsEntries.length > 0) {
+      archEv.push({
+        id: 'ev-docs-dir',
+        sourceType: 'directory',
+        identifier: `docs/ (${docsEntries.length} items)`,
+        url: `${repo.html_url}/tree/${repo.default_branch}/docs`,
+        summary: `Documented topics include: ${docsEntries.slice(0, 6).map((d) => d.name).join(', ')}.`,
+        role: 'supporting',
+        proves: 'Repository maintains dedicated technical documentation alongside source modules.',
+        doesNotProve: 'Directory listing alone does not verify documentation completeness.',
+      });
+    }
+
+    const archDirectCount = archEv.filter((e) => e.role === 'direct').length;
+    const archScores = buildScorecard({
+      historicalSignificance: 3,
+      technicalOrProductDepth: archDirectCount >= 2 ? 5 : 4,
+      evidenceStrength: archDirectCount >= 2 ? 4 : 3,
+      narrativePotential: 4,
+      readerValue: 5,
+      originality: 4,
+      researchPotential: 5,
+    });
+    const archStatus = deriveLifecycleStatus(archScores);
+
+    discoveries.push({
+      id: nextId(),
+      title: `System Architecture, Dependencies & Module Map`,
+      category: 'architectural_evolution',
+      status: archStatus,
+      editorialHypothesis: `Inspecting ${archEv.map((e) => e.identifier).join(', ')} shows how ${repo.name} partitions its ${manifest?.ecosystem ?? 'codebase'} modules, manages dependencies, and structures developer workflows.`,
+      discoverySummary: `Grounded architectural map combining ${archEv.map((e) => e.identifier).join(' + ')}.`,
+      whyItMatters:
+        'Understanding module boundaries, workspace layout, and core dependencies gives readers a concrete mental model before diving into individual PRs or issues.',
+      evidence: archEv,
+      evidenceLimitations: [
+        'Root manifest and top-level docs establish module/dependency boundaries, not function-level execution traces.',
+      ],
+      scores: archScores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: manifest?.workspaces.length
+            ? `Monorepo/workspace layout (${manifest.workspaces.slice(0, 4).join(', ')}) and dependency boundaries in ${manifest.fileName}.`
+            : `Core dependency graph and build/test conventions documented in ${archEv[0]?.identifier ?? 'repository docs'}.`,
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle: 'How modular packaging and documented architecture enable contributors and ecosystem integrations.',
+          score: 4,
+        },
+      },
+      researchGaps: [
+        'Inspect entry-point source files inside primary modules to trace runtime data flow.',
+      ],
+      recommendedResearch: [
+        `Review ${archEv[0]?.identifier ?? 'root manifest'} alongside primary module directories (${understanding.topLevelModules.slice(0, 4).join(', ')}).`,
+      ],
+      chapterPotential: {
+        format: 'architectural-investigation',
+        placement: derivePlacement(archScores, archStatus),
+        outline: [
+          'Core module topology and workspace boundaries',
+          'Key external dependencies and toolchain scripts',
+          'Documented architectural conventions and unknowns',
+        ],
+        readerTakeaway: `How ${repo.name} is organized under the hood — its modules, dependencies, and build structure.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
 
   // 5. Collective Stewardship & Community Discussions (only if contributors + high-comment issues exist)
   const topDebatedIssues = substantiveIssues.filter((i) => i.comments >= 10).slice(0, 3);

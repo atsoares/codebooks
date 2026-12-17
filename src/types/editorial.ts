@@ -49,7 +49,16 @@ export type PlacementRecommendation =
 
 export interface DiscoveryEvidenceItem {
   id: string;
-  sourceType: 'readme' | 'directory' | 'pull_request' | 'issue' | 'commit' | 'release' | 'contributor';
+  sourceType:
+    | 'readme'
+    | 'directory'
+    | 'manifest'
+    | 'doc'
+    | 'pull_request'
+    | 'issue'
+    | 'commit'
+    | 'release'
+    | 'contributor';
   identifier: string;
   url: string;
   date?: string;
@@ -106,6 +115,12 @@ export interface NarrativeRelation {
   explanation: string;
 }
 
+export interface ResearchCoverage {
+  sourcesInvestigated: string[];
+  sourcesUnavailable: string[];
+  latestEvidenceDate: string;
+}
+
 export interface RepositoryUnderstanding {
   fullName: string;
   whatItDoes: string;
@@ -113,7 +128,23 @@ export interface RepositoryUnderstanding {
   technicalNature: string;
   topLevelModules: string[];
   historicalCoverage: string;
+  researchCoverage?: ResearchCoverage;
   researchLimitations: string[];
+}
+
+export interface BookQualityCheckItem {
+  dimension: 'research' | 'technical' | 'educational' | 'editorial' | 'traceability';
+  passed: boolean;
+  summary: string;
+}
+
+export interface BookQualityReport {
+  passed: boolean;
+  score: number; // 0..100
+  evaluatedAt: string;
+  latestEvidenceDate?: string;
+  checks: BookQualityCheckItem[];
+  warnings: string[];
 }
 
 export interface EditorialDiscoveryCatalog {

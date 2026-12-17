@@ -8,6 +8,7 @@ import type {
 import { composePerspectiveEdition } from '../editorial/bookComposer';
 import { runEditorialDiscovery } from '../editorial/discoveryEngine';
 import { buildEditorialBookPlan } from '../editorial/planningEngine';
+import { evaluateBookQuality } from '../editorial/qualityGate';
 import type { RawGitHubDataset } from './githubClient';
 
 const lt = (text: string): LocalizedText => ({ default: text });
@@ -266,6 +267,11 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     mappedContributors
   );
 
+  const qualityReport = evaluateBookQuality(developerEdition, discoveryCatalog);
+  const latestEvidenceDate =
+    discoveryCatalog.understanding.researchCoverage?.latestEvidenceDate ??
+    dataset.latestEvidenceDate;
+
   const footprint: MyFootprintData = {
     username: 'guest-reader',
     relationshipSummary: lt(
@@ -309,8 +315,10 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     availableReadingLanguages: ['en'],
     provenance: 'live_github',
     provenanceNote: lt(
-      `Generated live via 4-level Editorial Intelligence from GitHub REST API (${discoveryCatalog.overview.totalCandidates} hypotheses evaluated, ${discoveryCatalog.overview.strongOrExceptional} strong/exceptional).`
+      `Generated live via 4-level Editorial Intelligence from GitHub REST API (${discoveryCatalog.overview.totalCandidates} hypotheses evaluated, ${discoveryCatalog.overview.strongOrExceptional} strong/exceptional · Quality Gate ${qualityReport.score}/100).`
     ),
+    latestEvidenceDate,
+    qualityReport,
     limitations: limitations.map((l) => lt(l)),
     evidenceSummary: {
       commitsAnalyzed: commits.length,

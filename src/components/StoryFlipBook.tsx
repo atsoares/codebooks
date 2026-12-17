@@ -433,8 +433,12 @@ export function StoryFlipBook({
 
     const onStagePointerDown = (e: Event) => {
       const target = e.target as HTMLElement | null;
-      if (target?.closest('[data-toc-page]') || target?.closest('.page-postit')) {
-        // Prevent StPageFlip from hijacking TOC or Post-It clicks as a page-drag gesture
+      if (
+        target?.closest('[data-toc-page]') ||
+        target?.closest('.page-postit') ||
+        target?.closest('a[href]')
+      ) {
+        // Prevent StPageFlip from hijacking TOC, Post-It, or source link clicks as a page-drag gesture
         e.stopPropagation();
       }
     };

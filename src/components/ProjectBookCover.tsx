@@ -151,6 +151,18 @@ export function ProjectBookCover({
                 <code>{book.bookLanguage}</code> (multilingual-ready)
               </dd>
             </div>
+            {book.qualityReport && (
+              <div>
+                <dt>Editorial Quality Gate</dt>
+                <dd>
+                  {book.qualityReport.passed ? 'Passed' : 'Needs Review'} (
+                  {book.qualityReport.score}/100)
+                  {book.latestEvidenceDate
+                    ? ` · Evidence verified through ${book.latestEvidenceDate}`
+                    : ''}
+                </dd>
+              </div>
+            )}
           </dl>
 
           <div className="colophon-actions">

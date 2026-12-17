@@ -78,10 +78,31 @@ export interface RawGitHubContentEntry {
   type: 'file' | 'dir' | 'symlink' | 'submodule';
 }
 
+export interface RepoManifestSummary {
+  fileName: string;
+  url: string;
+  ecosystem: 'node' | 'rust' | 'python' | 'go' | 'cpp' | 'other';
+  packageName?: string;
+  workspaces: string[];
+  dependencies: string[];
+  scripts: string[];
+}
+
+export interface RepoDocExcerpt {
+  path: string;
+  url: string;
+  excerpt: string;
+}
+
 export interface RawGitHubDataset {
   repo: RawGitHubRepo;
   readmeExcerpt: string | null;
   topLevelEntries: RawGitHubContentEntry[];
+  docsEntries?: RawGitHubContentEntry[];
+  manifestSummary?: RepoManifestSummary | null;
+  architectureDoc?: RepoDocExcerpt | null;
+  changelogDoc?: RepoDocExcerpt | null;
+  latestEvidenceDate?: string;
   languages: string[];
   pulls: RawGitHubPull[];
   issues: RawGitHubIssue[];
@@ -181,9 +202,168 @@ async function fetchOptional<T>(
   }
 }
 
+function decodeBase64Content(
+  raw: { content?: string; encoding?: string } | null,
+  maxChars = 6000
+): string | null {
+  if (!raw?.content || raw.encoding !== 'base64') return null;
+  try {
+    return Buffer.from(raw.content, 'base64').toString('utf8').slice(0, maxChars);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Deterministically parses a repository root manifest (package.json, Cargo.toml, go.mod,
+ * pyproject.toml, CMakeLists.txt) into architectural metadata without external LLM calls.
+ */
+export function parseManifestContent(
+  fileName: string,
+  rawContent: string,
+  url: string
+): RepoManifestSummary | null {
+  const lower = fileName.toLowerCase();
+
+  if (lower === 'package.json') {
+    try {
+      const pkg = JSON.parse(rawContent) as {
+        name?: string;
+        workspaces?: string[] | { packages?: string[] };
+        dependencies?: Record<string, string>;
+        devDependencies?: Record<string, string>;
+        scripts?: Record<string, string>;
+      };
+      const workspaces = Array.isArray(pkg.workspaces)
+        ? pkg.workspaces.slice(0, 8)
+        : Array.isArray(pkg.workspaces?.packages)
+          ? pkg.workspaces.packages.slice(0, 8)
+          : [];
+      const deps = [
+        ...Object.keys(pkg.dependencies ?? {}),
+        ...Object.keys(pkg.devDependencies ?? {}),
+      ].slice(0, 12);
+      const scripts = Object.keys(pkg.scripts ?? {}).slice(0, 8);
+      return {
+        fileName,
+        url,
+        ecosystem: 'node',
+        packageName: typeof pkg.name === 'string' ? pkg.name : undefined,
+        workspaces,
+        dependencies: deps,
+        scripts,
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  if (lower === 'cargo.toml') {
+    const pkgName = rawContent.match(/^\s*name\s*=\s*"([^"]+)"/m)?.[1];
+    const membersMatch = rawContent.match(/members\s*=\s*\[([\s\S]*?)\]/m);
+    const workspaces = membersMatch
+      ? Array.from(membersMatch[1].matchAll(/"([^"]+)"/g))
+          .map((m) => m[1])
+          .slice(0, 8)
+      : [];
+    const depsSection = rawContent.match(/\[dependencies\]([\s\S]*?)(?:\r?\n\[|$)/)?.[1] ?? '';
+    const dependencies = Array.from(depsSection.matchAll(/^\s*([a-zA-Z0-9_-]+)\s*=/gm))
+      .map((m) => m[1])
+      .slice(0, 12);
+    return {
+      fileName,
+      url,
+      ecosystem: 'rust',
+      packageName: pkgName,
+      workspaces,
+      dependencies,
+      scripts: [],
+    };
+  }
+
+  if (lower === 'go.mod') {
+    const modName = rawContent.match(/^\s*module\s+(\S+)/m)?.[1];
+    const dependencies = Array.from(rawContent.matchAll(/^\s+([a-zA-Z0-9._/-]+\.[a-zA-Z0-9._/-]+)\s+v/gm))
+      .map((m) => m[1])
+      .slice(0, 12);
+    return {
+      fileName,
+      url,
+      ecosystem: 'go',
+      packageName: modName,
+      workspaces: [],
+      dependencies,
+      scripts: [],
+    };
+  }
+
+  if (lower === 'pyproject.toml') {
+    const pkgName = rawContent.match(/^\s*name\s*=\s*"([^"]+)"/m)?.[1];
+    const depsBlock = rawContent.match(/dependencies\s*=\s*\[([\s\S]*?)\]/m)?.[1] ?? '';
+    const dependencies = Array.from(depsBlock.matchAll(/"([a-zA-Z0-9._-]+)/g))
+      .map((m) => m[1])
+      .slice(0, 12);
+    return {
+      fileName,
+      url,
+      ecosystem: 'python',
+      packageName: pkgName,
+      workspaces: [],
+      dependencies,
+      scripts: [],
+    };
+  }
+
+  if (lower === 'cmakelists.txt') {
+    const projName = rawContent.match(/project\s*\(\s*([a-zA-Z0-9._-]+)/i)?.[1];
+    const subdirs = Array.from(rawContent.matchAll(/add_subdirectory\s*\(\s*([^)\s]+)/gi))
+      .map((m) => m[1])
+      .slice(0, 8);
+    return {
+      fileName,
+      url,
+      ecosystem: 'cpp',
+      packageName: projName,
+      workspaces: subdirs,
+      dependencies: [],
+      scripts: [],
+    };
+  }
+
+  return null;
+}
+
+function computeLatestEvidenceDate(
+  repo: RawGitHubRepo,
+  commits: RawGitHubCommit[],
+  releases: RawGitHubRelease[],
+  pulls: RawGitHubPull[],
+  issues: RawGitHubIssue[]
+): string {
+  const dates: string[] = [];
+  if (repo.pushed_at) dates.push(repo.pushed_at.slice(0, 10));
+  for (const c of commits) {
+    if (c.commit.author?.date) dates.push(c.commit.author.date.slice(0, 10));
+  }
+  for (const r of releases) {
+    const d = r.published_at ?? r.created_at;
+    if (d) dates.push(d.slice(0, 10));
+  }
+  for (const p of pulls) {
+    const d = p.merged_at ?? p.updated_at ?? p.created_at;
+    if (d) dates.push(d.slice(0, 10));
+  }
+  for (const i of issues) {
+    const d = i.updated_at ?? i.created_at;
+    if (d) dates.push(d.slice(0, 10));
+  }
+  dates.sort();
+  return dates[dates.length - 1] ?? new Date().toISOString().slice(0, 10);
+}
+
 /**
  * Fetches live public repository metadata, PRs, issues, commits, releases,
- * languages, and contributors from the GitHub REST API (no auth required for public repos).
+ * languages, contributors, root manifest, and architectural docs from the GitHub REST API.
  */
 export async function fetchLiveGitHubDataset(
   owner: string,
@@ -255,17 +435,88 @@ export async function fetchLiveGitHubDataset(
     ),
   ]);
 
-  let readmeExcerpt: string | null = null;
-  if (readmeRaw?.content && readmeRaw.encoding === 'base64') {
-    try {
-      readmeExcerpt = Buffer.from(readmeRaw.content, 'base64').toString('utf8').slice(0, 6000);
-    } catch {
-      readmeExcerpt = null;
-    }
-  }
+  const readmeExcerpt = decodeBase64Content(readmeRaw, 6000);
 
   const topLevelEntries = Array.isArray(rootContents)
     ? rootContents.map((e) => ({ name: e.name, path: e.path, type: e.type }))
+    : [];
+
+  // Increment 1: Selectively inspect root manifest, architectural/contributing docs, changelog, and docs/
+  // ONLY when present in topLevelEntries (zero wasted 404 requests).
+  const findEntry = (names: string[], type: 'file' | 'dir' = 'file') =>
+    topLevelEntries.find(
+      (e) => e.type === type && names.includes(e.name.toLowerCase())
+    );
+
+  const manifestEntry = findEntry([
+    'package.json',
+    'cargo.toml',
+    'go.mod',
+    'pyproject.toml',
+    'cmakelists.txt',
+  ]);
+  const archEntry = findEntry(['architecture.md', 'contributing.md', 'design.md']);
+  const changelogEntry = findEntry(['changelog.md', 'history.md', 'releases.md']);
+  const docsDirEntry = findEntry(['docs', 'doc', 'documentation'], 'dir');
+
+  const defaultBranch = repoData.default_branch || 'main';
+  const blobUrl = (filePath: string) => `${repoData.html_url}/blob/${defaultBranch}/${filePath}`;
+
+  const [manifestRaw, archRaw, changelogRaw, docsContents] = await Promise.all([
+    manifestEntry
+      ? fetchOptional<{ content?: string; encoding?: string } | null>(
+          `${base}/contents/${encodeURIComponent(manifestEntry.path)}`,
+          null,
+          limitations,
+          `Manifest (${manifestEntry.name})`
+        )
+      : Promise.resolve(null),
+    archEntry
+      ? fetchOptional<{ content?: string; encoding?: string } | null>(
+          `${base}/contents/${encodeURIComponent(archEntry.path)}`,
+          null,
+          limitations,
+          `Architecture/Contributing doc (${archEntry.name})`
+        )
+      : Promise.resolve(null),
+    changelogEntry
+      ? fetchOptional<{ content?: string; encoding?: string } | null>(
+          `${base}/contents/${encodeURIComponent(changelogEntry.path)}`,
+          null,
+          limitations,
+          `Changelog (${changelogEntry.name})`
+        )
+      : Promise.resolve(null),
+    docsDirEntry
+      ? fetchOptional<RawGitHubContentEntry[]>(
+          `${base}/contents/${encodeURIComponent(docsDirEntry.path)}`,
+          [],
+          limitations,
+          `Documentation directory (${docsDirEntry.name}/)`
+        )
+      : Promise.resolve([]),
+  ]);
+
+  const manifestText = decodeBase64Content(manifestRaw, 24_000);
+  const manifestSummary =
+    manifestEntry && manifestText
+      ? parseManifestContent(manifestEntry.name, manifestText, blobUrl(manifestEntry.path))
+      : null;
+
+  const archText = decodeBase64Content(archRaw, 4000);
+  const architectureDoc: RepoDocExcerpt | null =
+    archEntry && archText
+      ? { path: archEntry.path, url: blobUrl(archEntry.path), excerpt: archText }
+      : null;
+
+  const changelogText = decodeBase64Content(changelogRaw, 3500);
+  const changelogDoc: RepoDocExcerpt | null =
+    changelogEntry && changelogText
+      ? { path: changelogEntry.path, url: blobUrl(changelogEntry.path), excerpt: changelogText }
+      : null;
+
+  const docsEntries = Array.isArray(docsContents)
+    ? docsContents.slice(0, 20).map((e) => ({ name: e.name, path: e.path, type: e.type }))
     : [];
 
   const languages = Object.keys(languagesMap);
@@ -275,6 +526,13 @@ export async function fetchLiveGitHubDataset(
 
   // GitHub's /issues endpoint includes PRs; separate real issues cleanly
   const issues = rawIssues.filter((item) => !item.pull_request);
+  const latestEvidenceDate = computeLatestEvidenceDate(
+    repoData,
+    commits,
+    releases,
+    pulls,
+    issues
+  );
 
   if (releases.length === 0) {
     limitations.push('No formal GitHub Releases were published for this repository.');
@@ -287,6 +545,11 @@ export async function fetchLiveGitHubDataset(
     repo: repoData,
     readmeExcerpt,
     topLevelEntries,
+    docsEntries,
+    manifestSummary,
+    architectureDoc,
+    changelogDoc,
+    latestEvidenceDate,
     languages,
     pulls,
     issues,

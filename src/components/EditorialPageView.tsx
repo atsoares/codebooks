@@ -148,6 +148,78 @@ export function EditorialPageView({
           </div>
         )}
 
+        {page.layout === 'reader-orientation' && page.orientation && (
+          <div className="ed-orientation-layout">
+            <h2 className="ed-page-heading">
+              {resolveLocalizedText(page.headline, readingLanguage)}
+            </h2>
+            {page.lead && (
+              <p className="ed-page-lead">
+                {resolveLocalizedText(page.lead, readingLanguage)}
+              </p>
+            )}
+            <div className="ed-orientation-grid">
+              <div className="ed-orientation-block">
+                <div className="ed-decision-label">Intended Audience</div>
+                <p className="ed-body-para">
+                  {resolveLocalizedText(page.orientation.audience, readingLanguage)}
+                </p>
+              </div>
+              <div className="ed-orientation-block">
+                <div className="ed-decision-label">Prerequisites</div>
+                <p className="ed-body-para">
+                  {resolveLocalizedText(page.orientation.prerequisites, readingLanguage)}
+                </p>
+              </div>
+              {page.orientation.learningOutcomes.length > 0 && (
+                <div className="ed-orientation-block">
+                  <div className="ed-decision-label">What You Will Explore</div>
+                  <ul className="ed-clean-list">
+                    {page.orientation.learningOutcomes.map((item, idx) => (
+                      <li key={idx}>{resolveLocalizedText(item, readingLanguage)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+            <div className="ed-orientation-freshness">
+              <span>Latest verified evidence: {page.orientation.latestEvidenceDate}</span>
+            </div>
+          </div>
+        )}
+
+        {page.layout === 'reference-index' && (
+          <div className="ed-ref-layout">
+            <h2 className="ed-page-heading">
+              {resolveLocalizedText(page.headline, readingLanguage)}
+            </h2>
+            {page.lead && (
+              <p className="ed-page-lead">
+                {resolveLocalizedText(page.lead, readingLanguage)}
+              </p>
+            )}
+            <ol className="ed-ref-list">
+              {page.referenceIndex?.map((ref, idx) => (
+                <li key={ref.id} className="ed-ref-item">
+                  <span className="ed-ref-num">{String(idx + 1).padStart(2, '0')}</span>
+                  <a
+                    href={ref.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ed-ref-link"
+                  >
+                    <span className="ed-ref-label">{ref.label}</span>
+                    <span className="ed-ref-meta">
+                      {ref.kind.replace('_', ' ')}
+                      {ref.date ? ` · ${ref.date}` : ''} ↗
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+
         {page.layout === 'chapter-opening' && (
           <div className="ed-chapter-opening">
             <span className="ed-chapter-numeral">{page.chapterNumber ?? '01'}</span>

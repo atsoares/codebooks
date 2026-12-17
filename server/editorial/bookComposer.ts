@@ -301,9 +301,12 @@ export function composePerspectiveEdition(
     headline: lt(title),
     lead: lt(subtitle),
     body: [
-      lt(catalog.understanding.documentedPurpose),
+      lt(trimFit(catalog.understanding.documentedPurpose, 220)),
       lt(
-        `${plan.editorialRationale} ${catalog.understanding.historicalCoverage}`
+        trimFit(
+          `${plan.editorialRationale} ${catalog.understanding.historicalCoverage}`,
+          220
+        )
       ),
     ],
     evidence: [
@@ -318,7 +321,119 @@ export function composePerspectiveEdition(
     classification: 'editorial_summary',
   };
 
-  let cursor = 3;
+  const coverage = catalog.understanding.researchCoverage;
+  const latestEvidenceDate =
+    coverage?.latestEvidenceDate ??
+    dataset.latestEvidenceDate ??
+    (repo.pushed_at || repo.updated_at).slice(0, 10);
+
+  const orientationPage: StoryPage = {
+    id: `p-${perspective}-orientation`,
+    pageNumber: 3,
+    layout: 'reader-orientation',
+    eyebrow: lt('Reader Orientation · How to Use This Book'),
+    headline: lt(`Before You Read ${title}`),
+    lead: lt(
+      isDev
+        ? 'Designed for engineers exploring architecture, module boundaries, and documented technical trade-offs.'
+        : 'Designed for product builders and technical leaders exploring problem space, milestones, and ecosystem evolution.'
+    ),
+    orientation: {
+      audience: lt(
+        isDev
+          ? `Developers familiar with ${repo.language ?? 'software engineering'} who want an evidence-backed mental model of ${repo.name}.`
+          : `Product managers, founders, and contributors evaluating how ${repo.name}'s capabilities evolved.`
+      ),
+      prerequisites: lt(
+        dataset.manifestSummary
+          ? `Basic familiarity with ${dataset.manifestSummary.ecosystem} tooling (${dataset.manifestSummary.fileName}) and GitHub workflows.`
+          : `General familiarity with ${repo.language ?? 'open-source software'} concepts.`
+      ),
+      learningOutcomes: storyChapters
+        .slice(0, 4)
+        .map((c) => lt(`${c.number}. ${trimFit(c.title.default, 72)}`)),
+      latestEvidenceDate,
+      sourcesInvestigated: coverage?.sourcesInvestigated.slice(0, 6) ?? [
+        'README.md',
+        'Pull requests & issues',
+        'Releases & commits',
+      ],
+      sourcesUnavailable: coverage?.sourcesUnavailable.slice(0, 3) ?? [
+        'GitHub Discussions & full git commit graph',
+      ],
+    },
+    evidence: [
+      {
+        id: `ev-orient-${repo.name}`,
+        kind: 'repository',
+        label: `${repo.full_name} (as of ${latestEvidenceDate})`,
+        url: repo.html_url,
+        date: latestEvidenceDate,
+        classification: 'verified_fact',
+      },
+    ],
+    classification: 'editorial_summary',
+  };
+
+  const scopePage: StoryPage = {
+    id: `p-${perspective}-scope`,
+    pageNumber: 4,
+    layout: 'narrative',
+    eyebrow: lt(`Research Coverage · Evidence Through ${latestEvidenceDate}`),
+    headline: lt('Archive Scope & System Baseline'),
+    lead: lt(trimFit(catalog.understanding.technicalNature, 150)),
+    body: [
+      lt(
+        `Sources Investigated: ${trimFit((coverage?.sourcesInvestigated ?? ['Repository metadata', 'README']).join(', '), 195)}.`
+      ),
+      lt(
+        `Known Gaps & Boundaries: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 185)}`
+      ),
+      lt(
+        dataset.manifestSummary
+          ? `Manifest Baseline (${dataset.manifestSummary.fileName}): ${trimFit(
+              [
+                dataset.manifestSummary.workspaces.length > 0
+                  ? `${dataset.manifestSummary.workspaces.length} workspaces`
+                  : null,
+                dataset.manifestSummary.dependencies.length > 0
+                  ? `dependencies include ${dataset.manifestSummary.dependencies.slice(0, 5).join(', ')}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || `${dataset.manifestSummary.ecosystem} project manifest`,
+              175
+            )}.`
+          : `Top-Level Modules: ${trimFit(catalog.understanding.topLevelModules.slice(0, 8).join(', ') || 'Single-root repository layout', 165)}.`
+      ),
+    ],
+    evidence: [
+      ...(dataset.manifestSummary
+        ? [
+            {
+              id: 'ev-scope-manifest',
+              kind: 'repository' as const,
+              label: dataset.manifestSummary.fileName,
+              url: dataset.manifestSummary.url,
+              date: latestEvidenceDate,
+              classification: 'verified_fact' as const,
+            },
+          ]
+        : []),
+      {
+        id: `ev-scope-repo-${repo.name}`,
+        kind: 'repository',
+        label: repo.full_name,
+        url: repo.html_url,
+        date: latestEvidenceDate,
+        classification: 'verified_fact',
+      },
+    ],
+    classification: 'verified_fact',
+  };
+
+  // Chapters start on Page 5 (odd LEFT page) so every Chapter Opening pairs with its Body on the RIGHT page
+  let cursor = 5;
   const tocEntries = chapterGroups.map(({ chapter, pages }) => {
     const entry = {
       chapterId: chapter.id,
@@ -346,8 +461,8 @@ export function composePerspectiveEdition(
     classification: 'editorial_summary',
   };
 
-  const pages: StoryPage[] = [openingPage, tocPage];
-  let pageNum = 3;
+  const pages: StoryPage[] = [openingPage, tocPage, orientationPage, scopePage];
+  let pageNum = 5;
   for (const group of chapterGroups) {
     for (const p of group.pages) {
       pages.push({ ...p, pageNumber: pageNum });
@@ -355,22 +470,23 @@ export function composePerspectiveEdition(
     }
   }
 
-  pages.push({
+  // Ensure Closing Reflection lands on an odd LEFT page so Reference Index pairs on the RIGHT page
+  const closingPage: StoryPage = {
     id: `p-${perspective}-closing`,
     pageNumber: pageNum,
     layout: 'closing',
     eyebrow: lt('Closing Reflection & Research Transparency'),
     headline: lt('What the Archive Reveals — and What Remains Open'),
     lead: lt(
-      `Every chapter in this ${isDev ? 'Developer' : 'Product / Business'} edition traces back to public evidence in ${repo.full_name}.`
+      `Every chapter in this ${isDev ? 'Developer' : 'Product / Business'} edition traces back to public evidence in ${repo.full_name} (through ${latestEvidenceDate}).`
     ),
     body: [
       lt(
-        `Research Limitations: ${catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.'}`
+        `Research Limitations: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 180)}`
       ),
       lt(
         catalog.researchPriorities.length > 0
-          ? `Recommended Next Investigations: ${catalog.researchPriorities.slice(0, 2).join(' ')}`
+          ? `Recommended Next Investigations: ${trimFit(catalog.researchPriorities.slice(0, 2).join(' '), 180)}`
           : 'Inspect linked issues, PRs, and releases directly on GitHub for full thread context.'
       ),
     ],
@@ -384,6 +500,56 @@ export function composePerspectiveEdition(
       },
     ],
     classification: 'editorial_summary',
+  };
+  pages.push(closingPage);
+  pageNum += 1;
+
+  // Deduplicated, traceable Reference Index of all cited GitHub sources across the book
+  const seenUrls = new Set<string>();
+  const refEntries: Array<{
+    id: string;
+    kind: EvidenceReference['kind'];
+    label: string;
+    url: string;
+    date?: string;
+  }> = [];
+  for (const p of pages) {
+    for (const ev of p.evidence) {
+      if (!ev.url || seenUrls.has(ev.url)) continue;
+      seenUrls.add(ev.url);
+      refEntries.push({
+        id: ev.id,
+        kind: ev.kind,
+        label: ev.label,
+        url: ev.url,
+        date: ev.date,
+      });
+      if (refEntries.length >= 10) break;
+    }
+    if (refEntries.length >= 10) break;
+  }
+
+  pages.push({
+    id: `p-${perspective}-references`,
+    pageNumber: pageNum,
+    layout: 'reference-index',
+    eyebrow: lt('Source Traceability · Original GitHub Archive'),
+    headline: lt('Reference Index'),
+    lead: lt(
+      `${refEntries.length} primary GitHub sources verified through ${latestEvidenceDate}. Click any entry to inspect the original artifact.`
+    ),
+    referenceIndex: refEntries,
+    evidence: [
+      {
+        id: `ev-ref-root-${repo.name}`,
+        kind: 'repository',
+        label: repo.full_name,
+        url: repo.html_url,
+        date: latestEvidenceDate,
+        classification: 'verified_fact',
+      },
+    ],
+    classification: 'verified_fact',
   });
 
   return {

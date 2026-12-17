@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { generateStoryBookFromLiveGitHub } from '../github/bookGenerator';
+import { parseManifestContent, type RawGitHubDataset } from '../github/githubClient';
+import { runEditorialDiscovery } from './discoveryEngine';
+import { evaluateBookQuality } from './qualityGate';
+
+describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index & Quality Gate', () => {
+  it('deterministically parses package.json, Cargo.toml, go.mod, and pyproject.toml manifests', () => {
+    const pkg = parseManifestContent(
+      'package.json',
+      JSON.stringify({
+        name: 'react',
+        workspaces: ['packages/*'],
+        dependencies: { scheduler: '^0.23.0' },
+        devDependencies: { typescript: '^5.6.0', vitest: '^3.0.0' },
+        scripts: { build: 'node build.js', test: 'jest' },
+      }),
+      'https://github.com/facebook/react/blob/main/package.json'
+    );
+    expect(pkg?.ecosystem).toBe('node');
+    expect(pkg?.workspaces).toEqual(['packages/*']);
+    expect(pkg?.dependencies).toContain('scheduler');
+    expect(pkg?.scripts).toEqual(['build', 'test']);
+
+    const cargo = parseManifestContent(
+      'Cargo.toml',
+      '[workspace]\nmembers = ["crates/core", "crates/cli"]\n[dependencies]\ntokio = "1"\nserde = "1"\n',
+      'https://github.com/example/rust-app/blob/main/Cargo.toml'
+    );
+    expect(cargo?.ecosystem).toBe('rust');
+    expect(cargo?.workspaces).toEqual(['crates/core', 'crates/cli']);
+    expect(cargo?.dependencies).toEqual(['tokio', 'serde']);
+
+    const gomod = parseManifestContent(
+      'go.mod',
+      'module github.com/example/svc\n\nrequire (\n\tgithub.com/gin-gonic/gin v1.10.0\n)\n',
+      'https://github.com/example/svc/blob/main/go.mod'
+    );
+    expect(gomod?.ecosystem).toBe('go');
+    expect(gomod?.packageName).toBe('github.com/example/svc');
+    expect(gomod?.dependencies).toContain('github.com/gin-gonic/gin');
+  });
+
+  it('generates architecture discovery, Reader Orientation, Reference Index, and passing Quality Gate', () => {
+    const dataset: RawGitHubDataset = {
+      repo: {
+        name: 'react',
+        full_name: 'facebook/react',
+        owner: { login: 'facebook', html_url: 'https://github.com/facebook' },
+        html_url: 'https://github.com/facebook/react',
+        description: 'The library for web and native user interfaces.',
+        created_at: '2013-05-24T00:00:00Z',
+        updated_at: '2026-12-16T00:00:00Z',
+        pushed_at: '2026-12-16T00:00:00Z',
+        language: 'JavaScript',
+        topics: ['react', 'ui'],
+        stargazers_count: 230000,
+        forks_count: 47000,
+        open_issues_count: 900,
+        default_branch: 'main',
+      },
+      readmeExcerpt:
+        'React is a JavaScript library for building user interfaces with declarative components and concurrent rendering.',
+      topLevelEntries: [
+        { name: 'packages', path: 'packages', type: 'dir' },
+        { name: 'compiler', path: 'compiler', type: 'dir' },
+        { name: 'scripts', path: 'scripts', type: 'dir' },
+      ],
+      docsEntries: [
+        { name: 'architecture.md', path: 'docs/architecture.md', type: 'file' },
+        { name: 'reconciler.md', path: 'docs/reconciler.md', type: 'file' },
+      ],
+      manifestSummary: {
+        fileName: 'package.json',
+        url: 'https://github.com/facebook/react/blob/main/package.json',
+        ecosystem: 'node',
+        packageName: 'react',
+        workspaces: ['packages/*'],
+        dependencies: ['scheduler', 'shared'],
+        scripts: ['build', 'test'],
+      },
+      architectureDoc: {
+        path: 'CONTRIBUTING.md',
+        url: 'https://github.com/facebook/react/blob/main/CONTRIBUTING.md',
+        excerpt: 'React separates core reconciler, scheduler, and renderer packages across workspaces.',
+      },
+      latestEvidenceDate: '2026-12-16',
+      languages: ['JavaScript', 'TypeScript'],
+      pulls: [
+        {
+          number: 29001,
+          title: 'Refine fiber scheduler transition batching in reconciler',
+          state: 'closed',
+          merged_at: '2025-11-10T00:00:00Z',
+          created_at: '2025-10-01T00:00:00Z',
+          updated_at: '2025-11-10T00:00:00Z',
+          html_url: 'https://github.com/facebook/react/pull/29001',
+          body: 'Improves concurrent transition scheduling.',
+          user: { login: 'acdlite', html_url: 'https://github.com/acdlite' },
+        },
+      ],
+      issues: [
+        {
+          number: 28001,
+          title: 'Hydration and Suspense boundary behavior during server rendering',
+          state: 'open',
+          created_at: '2024-08-01T00:00:00Z',
+          updated_at: '2026-11-15T00:00:00Z',
+          html_url: 'https://github.com/facebook/react/issues/28001',
+          body: 'Investigating SSR hydration mismatch recovery.',
+          comments: 84,
+          user: { login: 'gaearon', html_url: 'https://github.com/gaearon' },
+        },
+      ],
+      commits: [
+        {
+          sha: 'abc123',
+          html_url: 'https://github.com/facebook/react/commit/abc123',
+          commit: { message: 'Stabilize compiler hydration pass', author: { date: '2026-12-16T00:00:00Z' } },
+          author: { login: 'sebmarkbage', html_url: 'https://github.com/sebmarkbage' },
+        },
+      ],
+      releases: [
+        {
+          id: 1,
+          tag_name: 'v19.0.0',
+          name: 'React 19',
+          published_at: '2024-12-05T00:00:00Z',
+          created_at: '2024-12-05T00:00:00Z',
+          html_url: 'https://github.com/facebook/react/releases/tag/v19.0.0',
+          body: 'Actions, Server Components stabilization, and improved hydration diagnostics.',
+        },
+      ],
+      contributors: [
+        { login: 'gaearon', html_url: 'https://github.com/gaearon', contributions: 3200 },
+        { login: 'sebmarkbage', html_url: 'https://github.com/sebmarkbage', contributions: 2900 },
+        { login: 'acdlite', html_url: 'https://github.com/acdlite', contributions: 2600 },
+      ],
+      limitations: [
+        'GitHub Discussions require authenticated GraphQL access.',
+      ],
+    };
+
+    const catalog = runEditorialDiscovery(dataset);
+    expect(catalog.understanding.researchCoverage?.latestEvidenceDate).toBe('2026-12-16');
+    expect(catalog.discoveries.some((d) => d.title.includes('System Architecture'))).toBe(true);
+
+    const book = generateStoryBookFromLiveGitHub(dataset);
+    expect(book.latestEvidenceDate).toBe('2026-12-16');
+    expect(book.qualityReport?.passed).toBe(true);
+    expect(book.qualityReport?.score).toBe(100);
+
+    const devPages = book.editions.developer.pages;
+    expect(devPages.some((p) => p.layout === 'reader-orientation')).toBe(true);
+    expect(devPages.some((p) => p.layout === 'reference-index')).toBe(true);
+
+    // Quality Gate catches generic metadata filler if injected
+    const pollutedEdition = {
+      ...book.editions.developer,
+      pages: [
+        ...devPages.slice(0, 1),
+        {
+          ...devPages[0],
+          id: 'p-filler',
+          lead: { default: 'The repository has attracted significant community interest.' },
+        },
+        ...devPages.slice(1),
+      ],
+    };
+    const failedReport = evaluateBookQuality(pollutedEdition, catalog);
+    expect(failedReport.passed).toBe(false);
+    expect(failedReport.checks.find((c) => c.dimension === 'editorial')?.passed).toBe(false);
+  });
+});
