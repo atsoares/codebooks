@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { PageFlip } from 'page-flip';
 import {
+  buildFlipSequenceToSpread,
   computeFlipDurationMs,
   enqueueFlipDirection,
   type FlipDirection,
@@ -154,18 +155,38 @@ export function StoryFlipBook({
     [isMobile, edition.pages.length, totalSpreads, processQueue]
   );
 
-  const jumpToToc = () => {
-    if (isMobile) {
-      setMobilePageIndex(1);
-      return;
-    }
-    if (flipInstanceRef.current) {
-      flipInstanceRef.current.turnToPage(0);
-      setSpreadIndex(0);
-    } else {
-      setSpreadIndex(0);
-    }
-  };
+  const navigateToPage = useCallback(
+    (targetPageNumber: number) => {
+      const clampedIndex = Math.max(
+        0,
+        Math.min(evenPages.length - 1, Math.floor(targetPageNumber) - 1)
+      );
+
+      if (isMobile) {
+        setMobilePageIndex(Math.min(edition.pages.length - 1, clampedIndex));
+        return;
+      }
+
+      const targetSpread = Math.floor(clampedIndex / 2);
+      if (!flipInstanceRef.current) {
+        currentSpreadRef.current = targetSpread;
+        setSpreadIndex(targetSpread);
+        return;
+      }
+
+      const effectiveSpread = currentSpreadRef.current + inFlightDeltaRef.current;
+      const sequence = buildFlipSequenceToSpread(effectiveSpread, targetSpread, totalSpreads);
+      queueRef.current = sequence;
+      if (sequence.length > 0 && !isFlippingRef.current) {
+        processQueue();
+      }
+    },
+    [evenPages.length, isMobile, edition.pages.length, totalSpreads, processQueue]
+  );
+
+  const jumpToToc = useCallback(() => {
+    navigateToPage(2);
+  }, [navigateToPage]);
 
   // Mount StPageFlip cleanly on desktop/tablet
   const signature = `${book.id}|${perspective}|${evenPages.length}`;
@@ -265,7 +286,34 @@ export function StoryFlipBook({
       setUseStaticFallback(true);
     }
 
+    const onStagePointerDown = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-toc-page]')) {
+        // Prevent StPageFlip from hijacking TOC chapter link clicks as a page-drag gesture
+        e.stopPropagation();
+      }
+    };
+
+    const onStageClick = (e: Event) => {
+      const target = e.target as HTMLElement | null;
+      const tocButton = target?.closest<HTMLElement>('[data-toc-page]');
+      if (!tocButton) return;
+      const pageNum = Number(tocButton.getAttribute('data-toc-page'));
+      if (Number.isFinite(pageNum) && pageNum >= 1) {
+        e.preventDefault();
+        e.stopPropagation();
+        navigateToPage(pageNum);
+      }
+    };
+
+    stage.addEventListener('pointerdown', onStagePointerDown, true);
+    stage.addEventListener('mousedown', onStagePointerDown, true);
+    stage.addEventListener('click', onStageClick, true);
+
     return () => {
+      stage.removeEventListener('pointerdown', onStagePointerDown, true);
+      stage.removeEventListener('mousedown', onStagePointerDown, true);
+      stage.removeEventListener('click', onStageClick, true);
       if (drainTimerRef.current !== null) {
         window.clearTimeout(drainTimerRef.current);
         drainTimerRef.current = null;
@@ -282,7 +330,7 @@ export function StoryFlipBook({
       }
       stage.innerHTML = '';
     };
-  }, [signature, isMobile, pageMetrics.width, pageMetrics.height, processQueue]);
+  }, [signature, isMobile, pageMetrics.width, pageMetrics.height, processQueue, navigateToPage]);
 
   // Keyboard arrows
   useEffect(() => {
@@ -388,6 +436,7 @@ export function StoryFlipBook({
             side="right"
             readingLanguage={readingLanguage}
             includeTestId
+            onNavigateToPage={navigateToPage}
           />
         </div>
       ) : (
@@ -407,6 +456,7 @@ export function StoryFlipBook({
                   side="left"
                   readingLanguage={readingLanguage}
                   includeTestId
+                  onNavigateToPage={navigateToPage}
                 />
                 <EditorialPageView
                   page={evenPages[spreadIndex * 2 + 1] ?? null}
@@ -414,6 +464,7 @@ export function StoryFlipBook({
                   side="right"
                   readingLanguage={readingLanguage}
                   includeTestId
+                  onNavigateToPage={navigateToPage}
                 />
               </div>
             )}

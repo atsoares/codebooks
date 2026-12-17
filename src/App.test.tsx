@@ -79,12 +79,18 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
     expect(screen.getByText('Source & Credibility:')).toBeInTheDocument();
 
-    // Screen 03: Flipbook Reading Experience + Perspective Switch
+    // Screen 03: Flipbook Reading Experience + Click TOC Chapter + Perspective Switch
     fireEvent.click(screen.getByRole('button', { name: 'Open Book →' }));
     expect(await screen.findByRole('tab', { name: 'Developer' })).toHaveAttribute(
       'aria-selected',
       'true'
     );
+
+    // Clicking a chapter link in Table of Contents navigates to its spread
+    const tocButtons = await screen.findAllByRole('button', { name: /Go to Chapter/i });
+    expect(tocButtons.length).toBeGreaterThanOrEqual(2);
+    fireEvent.click(tocButtons[tocButtons.length - 1]);
+    expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Product / Business' }));
     expect(screen.getByRole('tab', { name: 'Product / Business' })).toHaveAttribute(

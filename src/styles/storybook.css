@@ -1120,12 +1120,38 @@ body,
 }
 
 .ed-toc-item {
+  border-bottom: 1px dashed rgba(120, 108, 92, 0.25);
+}
+
+.ed-toc-link {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 5px 6px 8px;
+  margin: 0 -6px;
+  border-radius: 6px;
   display: grid;
   grid-template-columns: 28px 1fr auto;
   align-items: baseline;
   gap: 10px;
-  padding-bottom: 8px;
-  border-bottom: 1px dashed rgba(120, 108, 92, 0.25);
+  text-align: left;
+  cursor: pointer;
+  transition: background 150ms ease, transform 150ms ease;
+}
+
+.ed-toc-link:hover {
+  background: rgba(120, 108, 92, 0.09);
+  transform: translateX(2px);
+}
+
+.ed-toc-link:hover .ed-toc-title,
+.ed-toc-link:hover .ed-toc-page {
+  color: var(--page-accent, #7c3531);
+}
+
+.ed-toc-link:focus-visible {
+  outline: 2px solid var(--page-accent, #7c3531);
+  outline-offset: 2px;
 }
 
 .ed-toc-num {

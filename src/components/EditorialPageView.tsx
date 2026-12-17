@@ -12,6 +12,7 @@ interface EditorialPageViewProps {
   side: 'left' | 'right';
   readingLanguage?: string;
   includeTestId?: boolean;
+  onNavigateToPage?: (pageNumber: number) => void;
 }
 
 function classificationTag(c: EvidenceClassification): string {
@@ -37,6 +38,7 @@ export function EditorialPageView({
   side,
   readingLanguage = 'en',
   includeTestId = false,
+  onNavigateToPage,
 }: EditorialPageViewProps) {
   const accentVars = {
     '--page-accent': visual.accentInk,
@@ -101,18 +103,27 @@ export function EditorialPageView({
               </p>
             )}
             <ol className="ed-toc-list">
-              {page.tocEntries?.map((entry) => (
-                <li key={entry.chapterId} className="ed-toc-item">
-                  <span className="ed-toc-num">{entry.chapterNumber}</span>
-                  <div className="ed-toc-info">
-                    <span className="ed-toc-title">
-                      {resolveLocalizedText(entry.title, readingLanguage)}
-                    </span>
-                    <span className="ed-toc-period">{entry.period}</span>
-                  </div>
-                  <span className="ed-toc-page">p. {entry.startPageNumber}</span>
-                </li>
-              ))}
+              {page.tocEntries?.map((entry) => {
+                const titleText = resolveLocalizedText(entry.title, readingLanguage);
+                return (
+                  <li key={entry.chapterId} className="ed-toc-item">
+                    <button
+                      type="button"
+                      className="ed-toc-link"
+                      data-toc-page={entry.startPageNumber}
+                      aria-label={`Go to Chapter ${entry.chapterNumber}: ${titleText}, page ${entry.startPageNumber}`}
+                      onClick={() => onNavigateToPage?.(entry.startPageNumber)}
+                    >
+                      <span className="ed-toc-num">{entry.chapterNumber}</span>
+                      <div className="ed-toc-info">
+                        <span className="ed-toc-title">{titleText}</span>
+                        <span className="ed-toc-period">{entry.period}</span>
+                      </div>
+                      <span className="ed-toc-page">p. {entry.startPageNumber}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ol>
           </div>
         )}
