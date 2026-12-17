@@ -153,3 +153,46 @@ export interface BookEditorialPlan {
   omittedDiscoveryIds: string[];
   editorialRationale: string;
 }
+
+export type ChapterRecommendationShort =
+  | 'standalone'
+  | 'section'
+  | 'feature'
+  | 'timeline'
+  | 'sidebar'
+  | 'needs-research';
+
+/**
+ * First-class persistent Discovery Entity stored independently per discovery
+ * (e.g. .cache/discoveries/<owner>__<repo>/DISC-001.json).
+ */
+export interface DiscoveryEntity {
+  discovery_id: string; // e.g. "DISC-001"
+  repo_full_name: string;
+  title: string;
+  status: DiscoveryStatus;
+  hypothesis: string;
+  categories: string[];
+  perspectives: {
+    developer: boolean;
+    product_business: boolean;
+  };
+  scores: {
+    historical_significance: number;
+    technical_depth: number;
+    evidence_strength: number;
+    narrative_potential: number;
+    reader_value: number;
+    originality: number;
+    research_potential: number;
+    total: number;
+    classification: EditorialClassificationTier;
+  };
+  evidence: DiscoveryEvidenceItem[];
+  research_gaps: string[];
+  related_discoveries: string[];
+  chapter_recommendation: ChapterRecommendationShort;
+  approved_for_writing: boolean;
+  created_at: string;
+  updated_at: string;
+}

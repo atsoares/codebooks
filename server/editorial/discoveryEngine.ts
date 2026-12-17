@@ -224,7 +224,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
   const understanding = buildRepositoryUnderstanding(dataset);
   const discoveries: DiscoveryItem[] = [];
   let seq = 1;
-  const nextId = () => `D-${String(seq++).padStart(2, '0')}`;
+  const nextId = () => `DISC-${String(seq++).padStart(3, '0')}`;
 
   const substantivePulls = pulls.filter((p) => !BOT_OR_TRIVIAL_REGEX.test(p.title.trim()));
   const substantiveIssues = issues.filter((i) => !BOT_OR_TRIVIAL_REGEX.test(i.title.trim()));

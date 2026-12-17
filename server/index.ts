@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { LibraryBookSummary, StoryBook } from '../src/types/storybook';
 import { generateStoryBookFromLiveGitHub } from './github/bookGenerator';
 import { runEditorialDiscovery } from './editorial/discoveryEngine';
+import { DiscoveryEntityStore } from './editorial/discoveryStore';
 import { BookCacheStore } from './github/cacheStore';
 import {
   getCuratedFallbackBook,
@@ -26,6 +27,23 @@ const AnalyzeRepoRequestSchema = z.object({
   url: z.string().trim().min(3).max(300),
   forceRefresh: z.boolean().optional(),
   useIllustrativeFallback: z.boolean().optional(),
+});
+
+const DiscoveryPatchSchema = z.object({
+  status: z
+    .enum([
+      'candidate',
+      'investigating',
+      'evidence_verified',
+      'editorial_approved',
+      'chapter_ready',
+      'rejected',
+    ])
+    .optional(),
+  approved_for_writing: z.boolean().optional(),
+  chapter_recommendation: z
+    .enum(['standalone', 'section', 'feature', 'timeline', 'sidebar', 'needs-research'])
+    .optional(),
 });
 
 function toLibrarySummary(book: StoryBook): LibraryBookSummary {
@@ -80,19 +98,21 @@ const LOCAL_ORIGIN_REGEX = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
 export interface CreateAppOptions {
   repoPath?: string;
   cacheDir?: string;
+  discoveriesDir?: string;
 }
 
 export function createApp(options?: CreateAppOptions) {
   const app = new Hono();
   const bookCache = new BookCacheStore(options?.cacheDir);
+  const discoveryStore = new DiscoveryEntityStore(options?.discoveriesDir);
 
-  // Localhost CSRF protection: reject cross-origin requests and non-JSON POSTs
+  // Localhost CSRF protection: reject cross-origin requests and non-JSON mutations
   app.use('/api/*', async (c, next) => {
     const origin = c.req.header('origin');
     if (origin && !LOCAL_ORIGIN_REGEX.test(origin)) {
       return c.json({ error: 'Origem não autorizada.' }, 403);
     }
-    if (c.req.method === 'POST') {
+    if (c.req.method === 'POST' || c.req.method === 'PATCH') {
       const contentType = c.req.header('content-type') ?? '';
       if (!contentType.toLowerCase().includes('application/json')) {
         return c.json({ error: 'Content-Type application/json é obrigatório.' }, 415);
@@ -144,13 +164,59 @@ export function createApp(options?: CreateAppOptions) {
     try {
       const dataset = await fetchLiveGitHubDataset(owner, repo);
       const catalog = runEditorialDiscovery(dataset);
-      return c.json({ catalog });
+      const entities = discoveryStore.saveAll(owner, repo, catalog.discoveries);
+      return c.json({ catalog, discoveries: entities });
     } catch (err) {
       const message =
         err instanceof GitHubApiError
           ? err.message
           : 'Unable to run live discovery from GitHub.';
       return c.json({ error: message }, 503);
+    }
+  });
+
+  app.get('/api/books/:owner/:repo/discoveries', (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    const discoveries = discoveryStore.list(owner, repo);
+    return c.json({ discoveries });
+  });
+
+  app.get('/api/books/:owner/:repo/discoveries/:discoveryId', (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    const discoveryId = c.req.param('discoveryId');
+    try {
+      const discovery = discoveryStore.getById(owner, repo, discoveryId);
+      if (!discovery) {
+        return c.json({ error: `Discovery ${discoveryId} not found.` }, 404);
+      }
+      return c.json({ discovery });
+    } catch {
+      return c.json({ error: 'Invalid discovery_id.' }, 400);
+    }
+  });
+
+  app.patch('/api/books/:owner/:repo/discoveries/:discoveryId', async (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    const discoveryId = c.req.param('discoveryId');
+    try {
+      const body = await c.req.json();
+      const parsed = DiscoveryPatchSchema.safeParse(body);
+      if (!parsed.success) {
+        return c.json(
+          { error: parsed.error.issues[0]?.message ?? 'Invalid discovery patch.' },
+          400
+        );
+      }
+      const updated = discoveryStore.update(owner, repo, discoveryId, parsed.data);
+      if (!updated) {
+        return c.json({ error: `Discovery ${discoveryId} not found.` }, 404);
+      }
+      return c.json({ discovery: updated });
+    } catch {
+      return c.json({ error: 'Invalid discovery update request.' }, 400);
     }
   });
 
@@ -213,9 +279,11 @@ export function createApp(options?: CreateAppOptions) {
 
       try {
         const dataset = await fetchLiveGitHubDataset(target.owner, target.repo);
+        const catalog = runEditorialDiscovery(dataset);
+        discoveryStore.saveAll(target.owner, target.repo, catalog.discoveries);
         const book = generateStoryBookFromLiveGitHub(dataset);
         bookCache.set(target.owner, target.repo, book);
-        return c.json({ book });
+        return c.json({ book, discoveriesCount: catalog.discoveries.length });
       } catch (err) {
         const hasFallback = Boolean(getCuratedFallbackBook(target.owner, target.repo));
         if (err instanceof GitHubApiError) {
