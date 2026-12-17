@@ -49,7 +49,11 @@ export function StoryFlipBook({
   onBackToCover,
   onBackToLibrary,
 }: StoryFlipBookProps) {
-  const edition = book.editions[perspective];
+  const [renderedPerspective, setRenderedPerspective] = useState<ReadingPerspective>(perspective);
+  const [inkPhase, setInkPhase] = useState<'idle' | 'fading-out' | 'fading-in'>('idle');
+  const lastBookIdRef = useRef(book.id);
+
+  const edition = book.editions[renderedPerspective];
   const stageRef = useRef<HTMLDivElement | null>(null);
   const sourceRef = useRef<HTMLDivElement | null>(null);
   const spreadContainerRef = useRef<HTMLDivElement | null>(null);
@@ -188,10 +192,53 @@ export function StoryFlipBook({
     navigateToPage(2);
   }, [navigateToPage]);
 
-  // Mount StPageFlip cleanly on desktop/tablet
-  const signature = `${book.id}|${perspective}|${evenPages.length}`;
+  // Smooth ink-dissolve crossfade when switching Developer <-> Product / Business
   useEffect(() => {
-    if (isMobile) return;
+    if (perspective === renderedPerspective) return;
+    const reducedMotion = Boolean(
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    );
+    if (reducedMotion) {
+      setRenderedPerspective(perspective);
+      setInkPhase('idle');
+      return;
+    }
+
+    setInkPhase('fading-out');
+    let fadeInTimer: number | null = null;
+    const swapTimer = window.setTimeout(() => {
+      setRenderedPerspective(perspective);
+      setInkPhase('fading-in');
+      fadeInTimer = window.setTimeout(() => {
+        setInkPhase('idle');
+      }, 320);
+    }, 170);
+
+    return () => {
+      window.clearTimeout(swapTimer);
+      if (fadeInTimer !== null) {
+        window.clearTimeout(fadeInTimer);
+      }
+    };
+  }, [perspective, renderedPerspective]);
+
+  // Mount StPageFlip cleanly on desktop/tablet while preserving the active spread across perspective switches
+  const signature = `${book.id}|${renderedPerspective}|${evenPages.length}`;
+  useEffect(() => {
+    const isBookChanged = lastBookIdRef.current !== book.id;
+    lastBookIdRef.current = book.id;
+
+    const preservedSpread = isBookChanged
+      ? 0
+      : Math.max(0, Math.min(totalSpreads - 1, currentSpreadRef.current));
+
+    if (isMobile) {
+      setMobilePageIndex((prev) =>
+        isBookChanged ? 0 : Math.max(0, Math.min(edition.pages.length - 1, prev))
+      );
+      return;
+    }
+
     const stage = stageRef.current;
     const source = sourceRef.current;
     if (!stage || !source) return;
@@ -199,8 +246,8 @@ export function StoryFlipBook({
     queueRef.current = [];
     isFlippingRef.current = false;
     inFlightDeltaRef.current = 0;
-    currentSpreadRef.current = 0;
-    setSpreadIndex(0);
+    currentSpreadRef.current = preservedSpread;
+    setSpreadIndex(preservedSpread);
 
     const hasLayout = stage.clientWidth > 0 || stage.offsetWidth > 0;
     if (!hasLayout) {
@@ -249,7 +296,7 @@ export function StoryFlipBook({
         clickEventForward: true, // Allows clicking GitHub evidence links inside pages!
         mobileScrollSupport: false,
         swipeDistance: 24,
-        startPage: 0,
+        startPage: preservedSpread * 2,
       });
 
       instance.on('flip', (e) => {
@@ -429,7 +476,11 @@ export function StoryFlipBook({
 
       {/* Central Flipbook Protagonist */}
       {isMobile ? (
-        <div className="mobile-single-book" style={shellVars}>
+        <div
+          className="mobile-single-book"
+          style={shellVars}
+          data-ink-phase={inkPhase}
+        >
           <EditorialPageView
             page={edition.pages[mobilePageIndex] ?? null}
             visual={book.visual}
@@ -440,7 +491,11 @@ export function StoryFlipBook({
           />
         </div>
       ) : (
-        <div className="notebook-shell story-book-shell" style={shellVars}>
+        <div
+          className="notebook-shell story-book-shell"
+          style={shellVars}
+          data-ink-phase={inkPhase}
+        >
           <div className="spread-pages" ref={spreadContainerRef}>
             <div
               ref={stageRef}

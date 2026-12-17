@@ -1770,6 +1770,52 @@ body,
   }
 }
 
+/* Natural ink-refocus crossfade when switching Developer <-> Product / Business */
+.story-book-shell .ed-sheet-header,
+.story-book-shell .ed-sheet-body,
+.story-book-shell .ed-evidence-strip,
+.mobile-single-book .ed-sheet-header,
+.mobile-single-book .ed-sheet-body,
+.mobile-single-book .ed-evidence-strip {
+  transition:
+    opacity 170ms cubic-bezier(0.4, 0, 0.2, 1),
+    filter 170ms cubic-bezier(0.4, 0, 0.2, 1),
+    transform 170ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.story-book-shell[data-ink-phase='fading-out'] .ed-sheet-header,
+.story-book-shell[data-ink-phase='fading-out'] .ed-sheet-body,
+.story-book-shell[data-ink-phase='fading-out'] .ed-evidence-strip,
+.mobile-single-book[data-ink-phase='fading-out'] .ed-sheet-header,
+.mobile-single-book[data-ink-phase='fading-out'] .ed-sheet-body,
+.mobile-single-book[data-ink-phase='fading-out'] .ed-evidence-strip {
+  opacity: 0.08;
+  filter: blur(1.4px);
+  transform: translateY(3px);
+}
+
+@keyframes perspectiveInkIn {
+  from {
+    opacity: 0.08;
+    filter: blur(1.4px);
+    transform: translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    filter: blur(0);
+    transform: translateY(0);
+  }
+}
+
+.story-book-shell[data-ink-phase='fading-in'] .ed-sheet-header,
+.story-book-shell[data-ink-phase='fading-in'] .ed-sheet-body,
+.story-book-shell[data-ink-phase='fading-in'] .ed-evidence-strip,
+.mobile-single-book[data-ink-phase='fading-in'] .ed-sheet-header,
+.mobile-single-book[data-ink-phase='fading-in'] .ed-sheet-body,
+.mobile-single-book[data-ink-phase='fading-in'] .ed-evidence-strip {
+  animation: perspectiveInkIn 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 .reader-top-bar,
 .reader-bottom-bar {
   animation: readerWhisperIn 260ms ease-out both;
@@ -1777,7 +1823,11 @@ body,
 
 @media (prefers-reduced-motion: reduce) {
   .reader-top-bar,
-  .reader-bottom-bar {
+  .reader-bottom-bar,
+  .story-book-shell[data-ink-phase='fading-in'] .ed-sheet-header,
+  .story-book-shell[data-ink-phase='fading-in'] .ed-sheet-body,
+  .story-book-shell[data-ink-phase='fading-in'] .ed-evidence-strip {
     animation: none;
+    transition: none;
   }
 }

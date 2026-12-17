@@ -97,6 +97,8 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
       'aria-selected',
       'true'
     );
+    // Switching perspective preserves the currently open spread instead of resetting to Spread 1
+    expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
     // Close book with closing animation -> returns to Project Book Cover
     fireEvent.click(screen.getByRole('button', { name: /Close book and return to cover/i }));
