@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { RawGitHubDataset } from '../github/githubClient';
-import { runEditorialDiscovery } from './discoveryEngine';
+import { cleanExcerpt, extractReadmePurpose, runEditorialDiscovery } from './discoveryEngine';
 import { buildEditorialBookPlan } from './planningEngine';
 
 function makeVsCodeLikeDataset(): RawGitHubDataset {
@@ -246,5 +246,29 @@ describe('Editorial Discovery & Planning Engines (Level 2 & Level 3)', () => {
     expect(devPlan.chapters[0].introduction.default).not.toBe(
       prodPlan.chapters[0].introduction.default
     );
+  });
+
+  it('strips linked Markdown badges, raw links, and HTML entities from README & PR excerpts', () => {
+    const reactReadme = [
+      '# [React](https://react.dev/) &middot; [![GitHub license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/react/react/blob/main/LICENSE) [![npm version](https://img.shields.io/npm/v/react.svg)](https://www.npmjs.com/package/react) [![Build](https://github.com/react/react/actions/workflows/runtime_build_and_test.yml/badge.svg)](https://github.com/react/react/actions/workflows/runtime_build_and_test.yml)',
+      '',
+      'React is a JavaScript library for building user interfaces &mdash; declarative, component-based, and learn-once, write-anywhere. Read the [documentation](https://react.dev/learn) &amp; [contributing guide](https://legacy.reactjs.org/docs/how-to-contribute.html).',
+    ].join('\n');
+
+    const cleanedHeader = cleanExcerpt(reactReadme.split('\n')[0]);
+    expect(cleanedHeader).not.toContain('[](');
+    expect(cleanedHeader).not.toContain('&middot;');
+    expect(cleanedHeader).not.toContain('https://');
+    expect(cleanedHeader).toContain('React');
+
+    const purpose = extractReadmePurpose(reactReadme, 'The library for web and native user interfaces.');
+    expect(purpose).toContain('React is a JavaScript library for building user interfaces');
+    expect(purpose).toContain('—');
+    expect(purpose).toContain('&');
+    expect(purpose).toContain('documentation');
+    expect(purpose).not.toContain('[](');
+    expect(purpose).not.toContain('https://');
+    expect(purpose).not.toContain('&mdash;');
+    expect(purpose).not.toContain('&amp;');
   });
 });

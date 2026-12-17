@@ -24,33 +24,97 @@ function yearOf(iso: string | null | undefined): string {
   return iso ? iso.slice(0, 4) : 'Present';
 }
 
-function cleanExcerpt(text: string | null | undefined, max = 260): string {
+const HTML_ENTITIES: Record<string, string> = {
+  '&middot;': '·',
+  '&#183;': '·',
+  '&nbsp;': ' ',
+  '&#160;': ' ',
+  '&amp;': '&',
+  '&#38;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#34;': '"',
+  '&#39;': "'",
+  '&#x27;': "'",
+  '&apos;': "'",
+  '&mdash;': '—',
+  '&#8212;': '—',
+  '&ndash;': '–',
+  '&#8211;': '–',
+  '&hellip;': '…',
+  '&copy;': '©',
+};
+
+function decodeHtmlEntities(input: string): string {
+  return input.replace(/&(?:[a-z]+|#\d+|#x[0-9a-f]+);/gi, (entity) => {
+    const key = entity.toLowerCase();
+    return HTML_ENTITIES[key] ?? ' ';
+  });
+}
+
+export function cleanExcerpt(text: string | null | undefined, max = 260): string {
   if (!text) return '';
-  const cleaned = text
-    .replace(/\r\n/g, '\n')
-    .replace(/!\[[^\]]*\]\([^)]*\)/g, '') // strip markdown images/badges
-    .replace(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/g, '')
-    .replace(/<[^>]+>/g, ' ') // strip HTML tags
-    .replace(/```[\s\S]*?```/g, ' ')
-    .replace(/[#>*_`]/g, '')
+  const cleaned = decodeHtmlEntities(
+    text
+      .replace(/\r\n/g, '\n')
+      .replace(/<!--[\s\S]*?-->/g, ' ') // strip HTML comments
+      .replace(/```[\s\S]*?```/g, ' ') // strip fenced code blocks
+      .replace(/^\s*\[[^\]]+\]:\s*\S+.*$/gm, '') // strip reference-style link definitions
+      // Strip linked images/badges FIRST before standalone images so [![](img)](url) never leaves [](url)
+      .replace(/\[\s*!\[[^\]]*\]\([^)]*\)\s*\]\([^)]*\)/g, '')
+      .replace(/\[\s*!\[[^\]]*\]\([^)]*\)\s*\]\[[^\]]*\]/g, '')
+      .replace(/\[\s*!\[[^\]]*\]\[[^\]]*\]\s*\]\([^)]*\)/g, '')
+      .replace(/\[\s*!\[[^\]]*\]\[[^\]]*\]\s*\]\[[^\]]*\]/g, '')
+      // Strip standalone images
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+      .replace(/!\[[^\]]*\]\[[^\]]*\]/g, '')
+      // Strip empty links
+      .replace(/\[\s*\]\([^)]*\)/g, '')
+      .replace(/\[\s*\]\[[^\]]*\]/g, '')
+      // Convert standard Markdown links [label](url) or [label][ref] to plain label text
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
+      // Strip HTML tags
+      .replace(/<[^>]+>/g, ' ')
+  )
+    .replace(/^\s{0,3}(?:#{1,6}|>+)\s*/gm, '')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/__([^_]+)__/g, '$1')
+    .replace(/[`~]/g, '')
+    .replace(/(^|\s)[*#>]+(?=\s|$)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
   return cleaned.length > max ? `${cleaned.slice(0, max - 1)}…` : cleaned;
 }
 
-function extractReadmePurpose(readme: string | null, fallbackDescription: string | null): string {
+export function extractReadmePurpose(
+  readme: string | null,
+  fallbackDescription: string | null
+): string {
   if (readme) {
-    const paragraphs = readme
+    const blocks = readme
       .replace(/\r\n/g, '\n')
-      .split(/\n\s*\n/)
-      .map((p) => cleanExcerpt(p, 340))
-      .filter((p) => p.length > 55 && !/^https?:\/\//i.test(p));
-    if (paragraphs.length > 0) {
-      return paragraphs[0];
+      .replace(/<!--[\s\S]*?-->/g, '\n')
+      .replace(/```[\s\S]*?```/g, '\n')
+      .split(/\n\s*\n/);
+
+    for (const rawBlock of blocks) {
+      const trimmed = rawBlock.trim();
+      if (!trimmed) continue;
+      // Skip single-line headings / badge header rows
+      if (/^#{1,6}\s/.test(trimmed) && !trimmed.includes('\n')) continue;
+      const cleaned = cleanExcerpt(trimmed, 340);
+      if (cleaned.length <= 55) continue;
+      if (/^https?:\/\//i.test(cleaned)) continue;
+      // Skip navigation/badge separator lines (e.g. "React · Docs · License · ...")
+      const separatorCount = (cleaned.match(/[·|•]/g) ?? []).length;
+      if (separatorCount >= 3) continue;
+      return cleaned;
     }
   }
   return (
-    fallbackDescription?.trim() ||
+    cleanExcerpt(fallbackDescription, 340) ||
     'No formal project mission statement was found in the repository README or description.'
   );
 }

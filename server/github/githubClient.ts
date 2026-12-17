@@ -144,10 +144,16 @@ async function fetchJson<T>(url: string, timeoutMs = 12_000): Promise<T> {
   }
   if (res.status === 403 || res.status === 429) {
     const remaining = res.headers.get('x-ratelimit-remaining');
+    const resetEpoch = Number(res.headers.get('x-ratelimit-reset') ?? 0);
+    const waitMins =
+      resetEpoch > 0
+        ? Math.max(1, Math.ceil((resetEpoch * 1000 - Date.now()) / 60_000))
+        : null;
+    const resetSuffix = waitMins ? ` (resets in ~${waitMins} min)` : '';
     const msg =
       remaining === '0'
-        ? 'GitHub public API rate limit reached. Add GITHUB_TOKEN to .env or use a curated illustrative demo.'
-        : 'GitHub API access temporarily limited.';
+        ? `GitHub public API rate limit reached${resetSuffix}. Add a read-only GITHUB_TOKEN to .env for 5,000 req/hr, or open a curated illustrative demo.`
+        : `GitHub API access temporarily limited${resetSuffix}.`;
     throw new GitHubApiError(msg, 'RATE_LIMITED', res.status);
   }
   if (!res.ok) {
