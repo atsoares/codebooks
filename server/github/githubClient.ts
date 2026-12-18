@@ -438,9 +438,9 @@ export async function fetchLiveGitHubDataset(
       'High-signal pull requests',
       fetchOpts
     ),
-    fetchOptional<RawGitHubIssue[]>(
-      `${base}/issues?state=all&sort=comments&direction=desc&per_page=25`,
-      [],
+    fetchOptional<{ items?: RawGitHubIssue[] } | null>(
+      `https://api.github.com/search/issues?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+is:issue&sort=comments&order=desc&per_page=25`,
+      null,
       limitations,
       'High-discussion issues',
       fetchOpts
@@ -561,8 +561,10 @@ export async function fetchLiveGitHubDataset(
     languages.push(repoData.language);
   }
 
-  // GitHub's /issues endpoint includes PRs; separate real issues cleanly
-  const issues = rawIssues.filter((item) => !item.pull_request);
+  // Search API (is:issue) returns ONLY real issues so high-comment PRs never drown out issues
+  const issues: RawGitHubIssue[] = Array.isArray(rawIssues?.items)
+    ? rawIssues.items.filter((item) => !item.pull_request)
+    : [];
   const latestEvidenceDate = computeLatestEvidenceDate(
     repoData,
     commits,

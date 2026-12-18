@@ -336,12 +336,17 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
   const substantiveIssues = issues.filter((i) => !BOT_OR_TRIVIAL_REGEX.test(i.title.trim()));
 
   // 1. Cross-source Hidden Pattern & Subsystem Investigation
+  // Match strictly on titles + labels + top-level dirs (NEVER loose body-text substrings,
+  // which caused false positives like matching "memory" inside an OAuth UI PR description).
+  const labelsText = (labels?: Array<{ name: string }>) =>
+    (labels ?? []).map((l) => l.name).join(' ');
+
   for (const pattern of INVESTIGATIVE_PATTERNS) {
     const matchedIssues = substantiveIssues.filter(
-      (i) => pattern.regex.test(i.title) || pattern.regex.test(i.body ?? '')
+      (i) => pattern.regex.test(i.title) || pattern.regex.test(labelsText(i.labels))
     );
     const matchedPulls = substantivePulls.filter(
-      (p) => pattern.regex.test(p.title) || pattern.regex.test(p.body ?? '')
+      (p) => pattern.regex.test(p.title) || pattern.regex.test(labelsText(p.labels))
     );
     const matchedCommits = commits.filter((c) => pattern.regex.test(c.commit.message));
     const matchedDirs = topLevelEntries.filter(
@@ -941,9 +946,13 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     },
     discoveries,
     narrativeMap,
-    researchPriorities: discoveries
-      .filter((d) => d.status !== 'rejected')
-      .slice(0, 4)
-      .flatMap((d) => d.recommendedResearch),
+    researchPriorities: Array.from(
+      new Set(
+        discoveries
+          .filter((d) => d.status !== 'rejected')
+          .slice(0, 4)
+          .flatMap((d) => d.recommendedResearch)
+      )
+    ),
   };
 }

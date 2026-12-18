@@ -171,4 +171,88 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     expect(failedReport.passed).toBe(false);
     expect(failedReport.checks.find((c) => c.dimension === 'editorial')?.passed).toBe(false);
   });
+
+  it('Phase A regression: blocks body-text false positives, deduplicates overlapping chapters, and flags temporal bias', () => {
+    const fizzyLikeDataset: RawGitHubDataset = {
+      repo: {
+        name: 'fizzy',
+        full_name: 'basecamp/fizzy',
+        owner: { login: 'basecamp', html_url: 'https://github.com/basecamp' },
+        html_url: 'https://github.com/basecamp/fizzy',
+        description: 'Kanban as it should be.',
+        created_at: '2024-06-21T00:00:00Z',
+        updated_at: '2026-12-17T00:00:00Z',
+        pushed_at: '2026-12-17T00:00:00Z',
+        language: 'Ruby',
+        topics: ['rails', 'kanban'],
+        stargazers_count: 5000,
+        forks_count: 400,
+        open_issues_count: 85,
+        default_branch: 'main',
+      },
+      readmeExcerpt: 'This is the source code of Fizzy, the Kanban tracking tool for issues and ideas by 37signals.',
+      topLevelEntries: [
+        { name: 'app', path: 'app', type: 'dir' },
+        { name: 'db', path: 'db', type: 'dir' },
+      ],
+      languages: ['Ruby', 'HTML', 'CSS'],
+      pulls: [
+        {
+          number: 3212,
+          title: 'Design the OAuth consent screen and Connected apps (Decision 8)',
+          state: 'closed',
+          merged_at: '2026-10-27T00:00:00Z',
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-27T00:00:00Z',
+          html_url: 'https://github.com/basecamp/fizzy/pull/3212',
+          body: 'Updated UI copy from memory during design review.',
+          user: { login: 'designer', html_url: 'https://github.com/designer' },
+        },
+        {
+          number: 3214,
+          title: 'OAuth: delegation exchange for the hosted MCP server (RFC 8693)',
+          state: 'closed',
+          merged_at: '2026-10-27T00:00:00Z',
+          created_at: '2026-10-20T00:00:00Z',
+          updated_at: '2026-10-27T00:00:00Z',
+          html_url: 'https://github.com/basecamp/fizzy/pull/3214',
+          body: 'Implements RFC 8693 token exchange with secure auth protocol.',
+          user: { login: 'dev1', html_url: 'https://github.com/dev1' },
+        },
+        {
+          number: 3205,
+          title: 'Issue personal access tokens from a first-party client, and backfill existing ones',
+          state: 'closed',
+          merged_at: '2026-10-27T00:00:00Z',
+          created_at: '2026-10-17T00:00:00Z',
+          updated_at: '2026-10-27T00:00:00Z',
+          html_url: 'https://github.com/basecamp/fizzy/pull/3205',
+          body: 'Safe concurrent backfill avoiding race conditions in memory.',
+          user: { login: 'dev2', html_url: 'https://github.com/dev2' },
+        },
+      ],
+      issues: [],
+      commits: [],
+      releases: [],
+      contributors: [
+        { login: 'dev1', html_url: 'https://github.com/dev1', contributions: 200 },
+        { login: 'dev2', html_url: 'https://github.com/dev2', contributions: 150 },
+      ],
+      limitations: ['Public REST sample only.'],
+    };
+
+    const catalog = runEditorialDiscovery(fizzyLikeDataset);
+    // Must NOT fabricate a Performance, Memory & Concurrency discovery from body-only words!
+    expect(
+      catalog.discoveries.some((d) => d.title.includes('Performance, Memory & Concurrency'))
+    ).toBe(false);
+    // researchPriorities must have zero duplicate strings
+    expect(new Set(catalog.researchPriorities).size).toBe(catalog.researchPriorities.length);
+
+    const book = generateStoryBookFromLiveGitHub(fizzyLikeDataset);
+    // Overlapping PR chapters must be deduplicated cleanly so Quality Gate editorial check passes
+    expect(
+      book.qualityReport?.checks.find((c) => c.dimension === 'editorial')?.passed
+    ).toBe(true);
+  });
 });

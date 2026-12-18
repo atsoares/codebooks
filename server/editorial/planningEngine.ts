@@ -40,12 +40,47 @@ export function buildEditorialBookPlan(
   const origin = ranked.find((d) => d.category === 'origins');
   const corePool = ranked.filter((d) => d.id !== origin?.id);
 
-  // Deduplicate by keeping top distinct stories (max 4 core + 1 origin = 5 cohesive chapters)
+  // Deduplicate by keeping top distinct stories (max 4 core + 1 origin = 5 cohesive chapters).
+  // Reject any candidate whose cited evidence overlaps > 40% with an already selected chapter
+  // (attaching it as a supporting discovery instead of generating redundant chapters from the same PRs).
   const selected: DiscoveryItem[] = [];
-  if (origin) selected.push(origin);
+  const supportingByPrimary = new Map<string, string[]>();
+  const claimedUrlsByChapter: Array<{ primaryId: string; urls: Set<string> }> = [];
+
+  const registerSelected = (item: DiscoveryItem) => {
+    selected.push(item);
+    supportingByPrimary.set(item.id, []);
+    claimedUrlsByChapter.push({
+      primaryId: item.id,
+      urls: new Set(item.evidence.map((e) => e.url).filter(Boolean)),
+    });
+  };
+
+  if (origin) registerSelected(origin);
+
   for (const item of corePool) {
     if (selected.length >= 5) break;
-    selected.push(item);
+
+    const itemUrls = Array.from(new Set(item.evidence.map((e) => e.url).filter(Boolean)));
+    let overlappingPrimaryId: string | null = null;
+
+    if (itemUrls.length > 0) {
+      for (const existing of claimedUrlsByChapter) {
+        const sharedCount = itemUrls.filter((u) => existing.urls.has(u)).length;
+        const overlapRatio = sharedCount / itemUrls.length;
+        if (overlapRatio > 0.4) {
+          overlappingPrimaryId = existing.primaryId;
+          break;
+        }
+      }
+    }
+
+    if (overlappingPrimaryId) {
+      supportingByPrimary.get(overlappingPrimaryId)?.push(item.id);
+      continue;
+    }
+
+    registerSelected(item);
   }
 
   const selectedIds = new Set(selected.map((d) => d.id));
@@ -54,7 +89,12 @@ export function buildEditorialBookPlan(
     .map((d) => d.id);
 
   const chapters: PlannedChapter[] = selected.map((discovery, idx) => {
-    const supporting = discovery.relatedDiscoveryIds.filter((id) => !selectedIds.has(id));
+    const mergedSupporting = Array.from(
+      new Set([
+        ...discovery.relatedDiscoveryIds.filter((id) => !selectedIds.has(id)),
+        ...(supportingByPrimary.get(discovery.id) ?? []),
+      ])
+    );
     const perspectiveAngle = discovery.perspectiveRelevance[perspective].angle;
     return {
       id: `ch-${discovery.id.toLowerCase()}`,
@@ -68,7 +108,7 @@ export function buildEditorialBookPlan(
       period,
       format: discovery.chapterPotential.format,
       primaryDiscoveryId: discovery.id,
-      supportingDiscoveryIds: supporting,
+      supportingDiscoveryIds: mergedSupporting,
       perspective,
       readerTakeaway: lt(discovery.chapterPotential.readerTakeaway),
     };
