@@ -312,6 +312,34 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
           author: { login: 'designer', html_url: 'https://github.com/designer' },
         },
       ],
+      renameCommits: [
+        {
+          sha: '222bbbb',
+          html_url: 'https://github.com/basecamp/fizzy/commit/222bbbb',
+          commit: { message: 'Rename bubbles => cards', author: { date: '2025-05-18T00:00:00Z' } },
+          author: { login: 'jorgemanrubia', html_url: 'https://github.com/jorgemanrubia' },
+        },
+        {
+          sha: '222bbbc',
+          html_url: 'https://github.com/basecamp/fizzy/commit/222bbbc',
+          commit: { message: 'Rename buckets to boards', author: { date: '2025-03-10T00:00:00Z' } },
+          author: { login: 'jorgemanrubia', html_url: 'https://github.com/jorgemanrubia' },
+        },
+      ],
+      deletionCommits: [
+        {
+          sha: '760cbb6',
+          html_url: 'https://github.com/basecamp/fizzy/commit/760cbb6',
+          commit: { message: 'Remove boosts across boards and cards', author: { date: '2025-04-15T00:00:00Z' } },
+          author: { login: 'dhh', html_url: 'https://github.com/dhh' },
+        },
+        {
+          sha: '999dddd',
+          html_url: 'https://github.com/basecamp/fizzy/commit/999dddd',
+          commit: { message: 'Remove Fizzy Ask assistant from app', author: { date: '2025-10-08T00:00:00Z' } },
+          author: { login: 'dhh', html_url: 'https://github.com/dhh' },
+        },
+      ],
       releases: [
         {
           id: 1,
@@ -339,9 +367,20 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     const catalog = runEditorialDiscovery(longitudinalDataset);
     // Bot-only SHA-deploy releases must NOT become a Release Milestones chapter
     expect(catalog.discoveries.some((d) => d.title.includes('Release Milestones'))).toBe(false);
-    // Longitudinal domain shift discovery must be generated spanning 2024-2026
+    // Longitudinal, Domain Rename (T02/T22), and Deliberate Deletion (T03/T21) discoveries must all be detected
     expect(
-      catalog.discoveries.some((d) => d.title.includes('Longitudinal Evolution & Domain Shifts (2024–2026)'))
+      catalog.discoveries.some((d) => d.title.includes('Longitudinal Evolution Across Eras (2024–2026)'))
     ).toBe(true);
+    expect(
+      catalog.discoveries.some((d) => d.title.includes('Domain & Concept Renames'))
+    ).toBe(true);
+    expect(
+      catalog.discoveries.some((d) => d.title.includes('Deletion as a Feature'))
+    ).toBe(true);
+
+    // Reference Index must preserve kind: 'commit' for commit evidence
+    const book = generateStoryBookFromLiveGitHub(longitudinalDataset);
+    const refPage = book.editions.developer.pages.find((p) => p.layout === 'reference-index');
+    expect(refPage?.referenceIndex?.some((r) => r.kind === 'commit')).toBe(true);
   });
 });

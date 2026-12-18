@@ -109,6 +109,10 @@ export interface RawGitHubDataset {
   commits: RawGitHubCommit[];
   /** Stratified early + mid-life commits spanning the repository's lifespan (Phase B). */
   historicalCommits?: RawGitHubCommit[];
+  /** Targeted domain/concept rename commits (Phase B / P0.1). */
+  renameCommits?: RawGitHubCommit[];
+  /** Targeted deliberate feature-removal commits (Phase B / P0.1). */
+  deletionCommits?: RawGitHubCommit[];
   releases: RawGitHubRelease[];
   contributors: RawGitHubContributor[];
   limitations: string[];
@@ -541,6 +545,7 @@ export async function fetchLiveGitHubDataset(
     earlyCommits,
     midCommits,
     historicalPullSearch,
+    renameCommitSearch,
   ] = await Promise.all([
     manifestEntry
       ? fetchOptional<{ content?: string; encoding?: string } | null>(
@@ -605,7 +610,27 @@ export async function fetchLiveGitHubDataset(
           fetchOpts
         )
       : Promise.resolve(null),
+    isMultiMonth
+      ? fetchOptional<{ items?: RawGitHubCommit[] } | null>(
+          `https://api.github.com/search/commits?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+rename&sort=committer-date&order=asc&per_page=15`,
+          null,
+          limitations,
+          'Domain rename commit search',
+          fetchOpts
+        )
+      : Promise.resolve(null),
   ]);
+
+  // Run feature-removal commit search right after the batch to stay within GitHub Search concurrency limits
+  const deletionCommitSearch = isMultiMonth
+    ? await fetchOptional<{ items?: RawGitHubCommit[] } | null>(
+        `https://api.github.com/search/commits?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+remove&sort=committer-date&order=desc&per_page=15`,
+        null,
+        limitations,
+        'Feature removal commit search',
+        fetchOpts
+      )
+    : null;
 
   const manifestText = decodeBase64Content(manifestRaw, 24_000);
   const manifestSummary =
@@ -688,6 +713,13 @@ export async function fetchLiveGitHubDataset(
     'GitHub Discussions and full commit-graph history require authenticated GraphQL or git clone access; current investigation reflects stratified public REST API archives.'
   );
 
+  const renameCommits: RawGitHubCommit[] = Array.isArray(renameCommitSearch?.items)
+    ? renameCommitSearch.items
+    : [];
+  const deletionCommits: RawGitHubCommit[] = Array.isArray(deletionCommitSearch?.items)
+    ? deletionCommitSearch.items
+    : [];
+
   return {
     repo: repoData,
     readmeExcerpt,
@@ -702,6 +734,8 @@ export async function fetchLiveGitHubDataset(
     issues,
     commits,
     historicalCommits,
+    renameCommits,
+    deletionCommits,
     releases,
     contributors,
     limitations,

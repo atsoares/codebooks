@@ -196,7 +196,7 @@ const INVESTIGATIVE_PATTERNS: TechnicalThemePattern[] = [
     category: 'architectural_evolution',
     format: 'architectural-investigation',
     regex: /\b(extension|plugin|addon|api|protocol|lsp|ipc|host|sandbox|module|workbench)\b/i,
-    devAngle: 'How core responsibilities are separated from external extensions, IPC/API contracts, and isolation boundaries.',
+    devAngle: 'How core responsibilities are separated from external integrations, API contracts, and extension boundaries.',
     productAngle: 'How extensibility expands user workflows while introducing compatibility and stability trade-offs.',
     whyTemplate: 'Extensibility constraints frequently shape process boundaries, public APIs, and long-term backward compatibility.',
   },
@@ -558,8 +558,186 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     });
   }
 
-  // 2b. Longitudinal Evolution Across Eras (Phase B — stratified early/mid/recent commits & domain shifts)
-  const longitudinalPool = (dataset.historicalCommits ?? commits)
+  // 2b. Longitudinal Evolution Across Eras (P0.2 — high-signal milestones per era, not trivial micro-fixes)
+  const TRIVIAL_MICROFIX_REGEX =
+    /^(fix|use|adjust|tweak|align|hide|show|clean|format|lint)\b|scroll|padding|margin|typo|whitespace|helper|css\s+class|grid area/i;
+  const SUBSTANTIVE_MILESTONE_REGEX =
+    /\b(add|introduce|implement|support|rename|remove|migrate|redesign|replace|extract|split|oauth|api|webhook|board|card|bubble|engine|compiler|cluster|storage)\b/i;
+
+  interface LongitudinalCandidate {
+    id: string;
+    sourceType: 'commit' | 'pull_request';
+    identifier: string;
+    url: string;
+    date: string;
+    author?: string;
+    summary: string;
+    signalScore: number;
+  }
+
+  const longitudinalCandidates: LongitudinalCandidate[] = [];
+  const seenLongUrls = new Set<string>();
+
+  for (const pr of substantivePulls) {
+    const d = shortDate(pr.merged_at ?? pr.created_at);
+    if (!d || !pr.merged_at || seenLongUrls.has(pr.html_url)) continue;
+    seenLongUrls.add(pr.html_url);
+    const baseScore =
+      10 +
+      Math.min(10, Math.floor((pr.comments ?? 0) / 5)) +
+      (SUBSTANTIVE_MILESTONE_REGEX.test(pr.title) ? 4 : 0) -
+      (TRIVIAL_MICROFIX_REGEX.test(pr.title) ? 6 : 0);
+    longitudinalCandidates.push({
+      id: `ev-long-pr-${pr.number}`,
+      sourceType: 'pull_request',
+      identifier: `PR #${pr.number}`,
+      url: pr.html_url,
+      date: d,
+      author: pr.user?.login,
+      summary: pr.title,
+      signalScore: baseScore,
+    });
+  }
+
+  for (const c of dataset.historicalCommits ?? commits) {
+    const d = shortDate(c.commit.author?.date);
+    const subject = c.commit.message.split('\n')[0]?.trim() ?? '';
+    if (
+      !d ||
+      subject.length < 14 ||
+      seenLongUrls.has(c.html_url) ||
+      BOT_OR_TRIVIAL_REGEX.test(subject) ||
+      /^merge pull request|^merge branch/i.test(subject)
+    ) {
+      continue;
+    }
+    seenLongUrls.add(c.html_url);
+    const hasPrRef = /\(#\d+\)/.test(subject);
+    const score =
+      (hasPrRef ? 6 : 3) +
+      (SUBSTANTIVE_MILESTONE_REGEX.test(subject) ? 4 : 0) -
+      (TRIVIAL_MICROFIX_REGEX.test(subject) ? 6 : 0);
+    longitudinalCandidates.push({
+      id: `ev-long-${c.sha.slice(0, 7)}`,
+      sourceType: 'commit',
+      identifier: `commit ${c.sha.slice(0, 7)}`,
+      url: c.html_url,
+      date: d,
+      author: c.author?.login ?? c.commit.author?.name,
+      summary: subject,
+      signalScore: score,
+    });
+  }
+
+  const distinctMonths = new Set(longitudinalCandidates.map((c) => c.date.slice(0, 7)));
+  if (longitudinalCandidates.length >= 3 && distinctMonths.size >= 2) {
+    const sortedByDate = [...longitudinalCandidates].sort((a, b) => a.date.localeCompare(b.date));
+    const minMs = Date.parse(sortedByDate[0].date);
+    const maxMs = Date.parse(sortedByDate[sortedByDate.length - 1].date);
+    const spanMs = Math.max(1, maxMs - minMs);
+
+    // Divide observed lifespan into 4 chronological buckets and pick the highest-signal milestone per bucket
+    const bucketCount = Math.min(4, distinctMonths.size);
+    const picked: LongitudinalCandidate[] = [];
+    const pickedUrls = new Set<string>();
+
+    for (let b = 0; b < bucketCount; b++) {
+      const lo = minMs + (spanMs * b) / bucketCount;
+      const hi = minMs + (spanMs * (b + 1)) / bucketCount + (b === bucketCount - 1 ? 1 : 0);
+      const inBucket = sortedByDate.filter((item) => {
+        const ms = Date.parse(item.date);
+        return ms >= lo && ms <= hi && !pickedUrls.has(item.url);
+      });
+      if (inBucket.length === 0) continue;
+      inBucket.sort((a, bItem) => bItem.signalScore - a.signalScore);
+      picked.push(inBucket[0]);
+      pickedUrls.add(inBucket[0].url);
+    }
+
+    picked.sort((a, b) => a.date.localeCompare(b.date));
+
+    if (picked.length >= 2) {
+      const firstDate = picked[0].date;
+      const lastDate = picked[picked.length - 1].date;
+      const longEv: DiscoveryEvidenceItem[] = picked.map((c) => ({
+        id: c.id,
+        sourceType: c.sourceType,
+        identifier: c.identifier,
+        url: c.url,
+        date: c.date,
+        author: c.author,
+        summary: c.summary,
+        role: 'direct',
+        proves: `Verified ${c.identifier} on ${c.date} recorded "${cleanExcerpt(c.summary, 90)}".`,
+        doesNotProve:
+          'A single commit or PR title does not capture full visual or architectural diff without inspecting changed files.',
+      }));
+
+      const longScores = buildScorecard({
+        historicalSignificance: distinctMonths.size >= 3 ? 5 : 4,
+        technicalOrProductDepth: 4,
+        evidenceStrength: picked.length >= 4 ? 5 : 4,
+        narrativePotential: 5,
+        readerValue: 5,
+        originality: 4,
+        researchPotential: 5,
+      });
+      const longStatus = deriveLifecycleStatus(longScores);
+
+      discoveries.push({
+        id: nextId(),
+        title: `Longitudinal Evolution Across Eras (${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)})`,
+        category: 'feature_histories',
+        status: longStatus,
+        editorialHypothesis: `High-signal milestones sampled from ${firstDate} to ${lastDate} (${distinctMonths.size} distinct months) trace how ${repo.name} evolved from early foundations to its current architecture.`,
+        discoverySummary: `Connected ${picked.length} highest-signal chronological milestones across early, mid, and recent eras (${firstDate} → ${lastDate}).`,
+        whyItMatters:
+          'Reading only the most recent pull requests hides how a product actually took shape; era-stratified milestones reveal how core abstractions and workflows matured over time.',
+        evidence: longEv,
+        evidenceLimitations: [
+          'Stratified REST sampling selects representative high-signal checkpoints per era rather than every intermediate commit in the full git graph.',
+        ],
+        scores: longScores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: `How ${repo.name}'s codebase and abstractions matured across ${distinctMonths.size} sampled eras (${firstDate} → ${lastDate}).`,
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: `How user-facing workflows and capabilities evolved from early foundations (${firstDate}) to the current product (${lastDate}).`,
+            score: 5,
+          },
+        },
+        researchGaps: [
+          'Inspect full commit diffs between earliest and latest checkpoints to map file-level structural shifts.',
+        ],
+        recommendedResearch: [
+          `Compare early milestone ${picked[0].identifier} (${firstDate}) against recent milestone ${picked[picked.length - 1].identifier} (${lastDate}).`,
+        ],
+        chapterPotential: {
+          format: 'timeline',
+          placement: derivePlacement(longScores, longStatus),
+          outline: [
+            `Early foundation milestone (${firstDate})`,
+            'Mid-life architectural and feature evolution',
+            `Recent capabilities and hardening (${lastDate})`,
+          ],
+          readerTakeaway: `A chronological arc of how ${repo.name} evolved from ${firstDate} through ${lastDate}, grounded in era-stratified milestones.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
+  }
+
+  // 2c. Domain & Concept Renames Detector (P0.1 — T02 / T22: e.g. bubbles -> cards, buckets -> boards)
+  const EXPLICIT_RENAME_REGEX =
+    /\b(rename|rebrand|replace)\s+([a-z][a-z0-9_-]{2,22})\s+(?:to|=>|->|into|with)\s+([a-z][a-z0-9_-]{2,22})\b/i;
+  const TRIVIAL_RENAME_NOISE =
+    /\b(typo|lint|test|spec|helper|variable|param|arg|import|file|css|class|icon|partial|fixture|migration|column|method|function)\b/i;
+
+  const renamePool = [...(dataset.renameCommits ?? []), ...(dataset.historicalCommits ?? [])]
     .map((c) => ({
       sha: c.sha,
       shortSha: c.sha.slice(0, 7),
@@ -569,46 +747,17 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       subject: c.commit.message.split('\n')[0]?.trim() ?? '',
     }))
     .filter(
-      (c) =>
+      (c, idx, arr) =>
         Boolean(c.date) &&
-        c.subject.length >= 12 &&
-        !BOT_OR_TRIVIAL_REGEX.test(c.subject) &&
-        !/^merge pull request|^merge branch/i.test(c.subject)
-    );
+        arr.findIndex((x) => x.sha === c.sha) === idx &&
+        EXPLICIT_RENAME_REGEX.test(c.subject) &&
+        !TRIVIAL_RENAME_NOISE.test(c.subject)
+    )
+    .sort((a, b) => a.date!.localeCompare(b.date!));
 
-  const distinctMonths = new Set(longitudinalPool.map((c) => c.date!.slice(0, 7)));
-  if (longitudinalPool.length >= 3 && distinctMonths.size >= 2) {
-    // Pick up to 4 well-spaced checkpoints spanning earliest -> mid -> recent
-    const sorted = [...longitudinalPool].sort((a, b) => a.date!.localeCompare(b.date!));
-    const RENAME_SHIFT_REGEX =
-      /\b(rename|replace|migrate|convert|switch)\s+([a-z][a-z0-9_-]{2,20})\s+(?:to|=>|->|into|with)\s+([a-z][a-z0-9_-]{2,20})\b/i;
-    const renameHighlight = sorted.find((c) => RENAME_SHIFT_REGEX.test(c.subject));
-
-    const indices = [
-      0,
-      Math.floor(sorted.length * 0.35),
-      Math.floor(sorted.length * 0.7),
-      sorted.length - 1,
-    ];
-    const picked: typeof sorted = [];
-    const pickedShas = new Set<string>();
-    if (renameHighlight) {
-      picked.push(renameHighlight);
-      pickedShas.add(renameHighlight.sha);
-    }
-    for (const idx of indices) {
-      const item = sorted[idx];
-      if (!item || pickedShas.has(item.sha)) continue;
-      picked.push(item);
-      pickedShas.add(item.sha);
-      if (picked.length >= 4) break;
-    }
-    picked.sort((a, b) => a.date!.localeCompare(b.date!));
-
-    const firstDate = picked[0].date!;
-    const lastDate = picked[picked.length - 1].date!;
-    const longEv: DiscoveryEvidenceItem[] = picked.map((c) => ({
-      id: `ev-long-${c.shortSha}`,
+  if (renamePool.length >= 2) {
+    const renameEv: DiscoveryEvidenceItem[] = renamePool.slice(0, 4).map((c) => ({
+      id: `ev-rename-${c.shortSha}`,
       sourceType: 'commit',
       identifier: `commit ${c.shortSha}`,
       url: c.url,
@@ -616,64 +765,160 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       author: c.author,
       summary: c.subject,
       role: 'direct',
-      proves: `Verified commit ${c.shortSha} on ${c.date} recorded "${cleanExcerpt(c.subject, 90)}".`,
-      doesNotProve: 'A single commit message does not capture full visual or architectural diff without inspecting changed files.',
+      proves: `Commit ${c.shortSha} (${c.date}) explicitly renamed a product or domain concept: "${cleanExcerpt(c.subject, 90)}".`,
+      doesNotProve:
+        'Commit message alone does not reveal the full product debate behind the terminology shift unless linked to a PR or discussion.',
     }));
 
-    const longScores = buildScorecard({
-      historicalSignificance: distinctMonths.size >= 3 ? 5 : 4,
+    const renameScores = buildScorecard({
+      historicalSignificance: 5,
       technicalOrProductDepth: 4,
-      evidenceStrength: picked.length >= 4 ? 5 : 4,
+      evidenceStrength: renameEv.length >= 3 ? 5 : 4,
       narrativePotential: 5,
       readerValue: 5,
-      originality: renameHighlight ? 5 : 4,
+      originality: 5,
       researchPotential: 5,
     });
-    const longStatus = deriveLifecycleStatus(longScores);
+    const renameStatus = deriveLifecycleStatus(renameScores);
 
     discoveries.push({
       id: nextId(),
-      title: renameHighlight
-        ? `Longitudinal Evolution & Domain Shifts (${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)})`
-        : `Longitudinal Evolution Across Eras (${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)})`,
-      category: 'feature_histories',
-      status: longStatus,
-      editorialHypothesis: `Stratified commit checkpoints from ${firstDate} to ${lastDate} (${distinctMonths.size} distinct months sampled) trace how ${repo.name} evolved from its early foundations to its current architecture and interface.`,
-      discoverySummary: `Connected ${picked.length} chronological commits across early, mid, and recent eras (${firstDate} → ${lastDate}).`,
+      title: `Domain & Concept Renames: How ${repo.name}'s Vocabulary Evolved`,
+      category: 'product_evolution',
+      status: renameStatus,
+      editorialHypothesis: `Across ${renamePool.length} explicit domain rename commits (starting ${renamePool[0].date}), ${repo.name} refined its core vocabulary as product metaphors matured.`,
+      discoverySummary: `Detected ${renamePool.length} verified domain/concept rename commits led by "${cleanExcerpt(renamePool[0].subject, 80)}".`,
       whyItMatters:
-        'Reading only the most recent pull requests hides how a product actually took shape; longitudinal checkpoints reveal how core abstractions and workflows matured over time.',
-      evidence: longEv,
+        'Naming shifts in a codebase mark moments when the team discovered a clearer mental model for the product and its domain objects.',
+      evidence: renameEv,
       evidenceLimitations: [
-        'Stratified REST sampling captures representative early, mid, and recent checkpoints rather than every intermediate commit in the full git graph.',
+        'Git commit subjects prove that terminology changed on specific dates, not the internal product discussions that motivated each rename.',
       ],
-      scores: longScores,
+      scores: renameScores,
       perspectiveRelevance: {
         developer: {
           relevant: true,
-          angle: `How ${repo.name}'s codebase and abstractions matured across ${distinctMonths.size} sampled eras (${firstDate} → ${lastDate}).`,
+          angle: 'How domain model refactoring and terminology alignment rippled through models, routes, and UI abstractions.',
           score: 5,
         },
         product: {
           relevant: true,
-          angle: `How user-facing workflows and product metaphors evolved from early experiments (${firstDate}) to the current product (${lastDate}).`,
+          angle: 'How product metaphors evolved as early experimental concepts solidified into user-facing terminology.',
           score: 5,
         },
       },
       researchGaps: [
-        'Run local git log --diff-filter=R to enumerate every domain rename and UI stylesheet shift across the full commit graph.',
+        'Inspect changed files in each rename commit to see which models, tables, and views were refactored.',
       ],
       recommendedResearch: [
-        `Compare early checkpoint ${picked[0].shortSha} (${firstDate}) against recent checkpoint ${picked[picked.length - 1].shortSha} (${lastDate}).`,
+        `Inspect rename commits ${renameEv.slice(0, 2).map((e) => e.identifier).join(' and ')} to trace the conceptual pivot.`,
       ],
       chapterPotential: {
         format: 'timeline',
-        placement: derivePlacement(longScores, longStatus),
+        placement: derivePlacement(renameScores, renameStatus),
         outline: [
-          `Early foundation checkpoint (${firstDate})`,
-          'Mid-life architectural and domain evolution',
-          `Recent stabilization and capabilities (${lastDate})`,
+          'Early experimental product terminology',
+          'Key concept renames captured in git history',
+          'How the stabilized vocabulary shapes the current codebase',
         ],
-        readerTakeaway: `A chronological arc of how ${repo.name} evolved from ${firstDate} through ${lastDate}, grounded in stratified git checkpoints.`,
+        readerTakeaway: `How ${repo.name}'s core concepts and naming evolved through verifiable git rename milestones.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // 2d. Deliberate Feature Removals Detector ("Deletion as a Feature", P0.1 — T03 / T21)
+  const FEATURE_REMOVAL_REGEX = /^(remove|drop|delete|retire|sunset)\s+[a-z0-9]/i;
+  const TRIVIAL_DELETION_NOISE =
+    /\b(unused|dead code|console|debug|comment|whitespace|typo|duplicate|import|gem|dependency|warning|log|old test|spec|todo|margin|padding|border|style|blank line|trailing|unnecessary|extra|redundant|temporary|temp)\b/i;
+
+  const deletionPool = [...(dataset.deletionCommits ?? []), ...(dataset.historicalCommits ?? [])]
+    .map((c) => ({
+      sha: c.sha,
+      shortSha: c.sha.slice(0, 7),
+      url: c.html_url,
+      date: shortDate(c.commit.author?.date),
+      author: c.author?.login ?? c.commit.author?.name,
+      subject: c.commit.message.split('\n')[0]?.trim() ?? '',
+    }))
+    .filter(
+      (c, idx, arr) =>
+        Boolean(c.date) &&
+        arr.findIndex((x) => x.sha === c.sha) === idx &&
+        c.subject.length >= 14 &&
+        c.subject.length <= 100 &&
+        FEATURE_REMOVAL_REGEX.test(c.subject) &&
+        !TRIVIAL_DELETION_NOISE.test(c.subject)
+    )
+    .sort((a, b) => a.date!.localeCompare(b.date!));
+
+  if (deletionPool.length >= 2) {
+    const delEv: DiscoveryEvidenceItem[] = deletionPool.slice(0, 4).map((c) => ({
+      id: `ev-del-${c.shortSha}`,
+      sourceType: 'commit',
+      identifier: `commit ${c.shortSha}`,
+      url: c.url,
+      date: c.date,
+      author: c.author,
+      summary: c.subject,
+      role: 'direct',
+      proves: `Commit ${c.shortSha} (${c.date}) explicitly removed a capability or component: "${cleanExcerpt(c.subject, 90)}".`,
+      doesNotProve:
+        'Removal commits prove the code was deleted, not whether the decision was driven by complexity, low usage, or a replacement strategy.',
+    }));
+
+    const delScores = buildScorecard({
+      historicalSignificance: 5,
+      technicalOrProductDepth: 4,
+      evidenceStrength: delEv.length >= 3 ? 5 : 4,
+      narrativePotential: 5,
+      readerValue: 5,
+      originality: 5,
+      researchPotential: 5,
+    });
+    const delStatus = deriveLifecycleStatus(delScores);
+
+    discoveries.push({
+      id: nextId(),
+      title: `Deletion as a Feature: Capabilities Deliberately Removed`,
+      category: 'product_evolution',
+      status: delStatus,
+      editorialHypothesis: `${deletionPool.length} verified removal commits show that ${repo.name} actively pruned features and experiments rather than letting complexity accumulate.`,
+      discoverySummary: `Identified ${deletionPool.length} deliberate removal commits including "${cleanExcerpt(deletionPool[0].subject, 80)}".`,
+      whyItMatters:
+        'Reading only HEAD hides everything a team tried and deliberately deleted; removal history reveals scope discipline and abandoned experiments.',
+      evidence: delEv,
+      evidenceLimitations: [
+        'Without linked PR discussions or author essays, the exact product motivation behind each deletion remains Unknown.',
+      ],
+      scores: delScores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: 'How removing unused or complex subsystems kept the codebase maintainable and focused.',
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle: 'How scope pruning and abandoning experiments clarified the core product experience.',
+          score: 5,
+        },
+      },
+      researchGaps: [
+        'Trace the PR or commit diff for each removal to measure how many files and models were retired.',
+      ],
+      recommendedResearch: [
+        `Inspect removal commits ${delEv.slice(0, 2).map((e) => e.identifier).join(' and ')} to verify what was retired.`,
+      ],
+      chapterPotential: {
+        format: 'timeline',
+        placement: derivePlacement(delScores, delStatus),
+        outline: [
+          'Capabilities and experiments later removed from the codebase',
+          'Evidence of deliberate scope pruning across git history',
+          'What remains unknown about why each feature was retired',
+        ],
+        readerTakeaway: `What ${repo.name} chose to delete — revealing scope discipline that is invisible when reading only HEAD.`,
       },
       relatedDiscoveryIds: [],
     });

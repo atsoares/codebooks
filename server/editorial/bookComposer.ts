@@ -35,9 +35,11 @@ function toEvidenceRefs(discovery: DiscoveryItem): EvidenceReference[] {
           ? 'issue'
           : ev.sourceType === 'release'
             ? 'release'
-            : ev.sourceType === 'contributor'
-              ? 'contributor'
-              : 'repository',
+            : ev.sourceType === 'commit'
+              ? 'commit'
+              : ev.sourceType === 'contributor'
+                ? 'contributor'
+                : 'repository',
     label: ev.identifier,
     url: ev.url,
     date: ev.date,
