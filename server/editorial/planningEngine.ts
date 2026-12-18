@@ -96,16 +96,20 @@ export function buildEditorialBookPlan(
       ])
     );
     const perspectiveAngle = discovery.perspectiveRelevance[perspective].angle;
+    // Extract trailing "(YYYY–YYYY)" span from discovery title so TOC never prints "(2025–2026) (2024–2026)"
+    const spanMatch = discovery.title.match(/\s*\((\d{4}[–-]\d{4})\)\s*$/);
+    const cleanTitle = spanMatch ? discovery.title.slice(0, spanMatch.index).trim() : discovery.title;
+    const chapterPeriod = spanMatch ? spanMatch[1] : period;
     return {
       id: `ch-${discovery.id.toLowerCase()}`,
       number: String(idx + 1).padStart(2, '0'),
-      title: lt(discovery.title),
+      title: lt(cleanTitle),
       introduction: lt(
         perspective === 'developer'
           ? `${discovery.editorialHypothesis} Developer lens: ${perspectiveAngle}`
           : `${discovery.editorialHypothesis} Product lens: ${perspectiveAngle}`
       ),
-      period,
+      period: chapterPeriod,
       format: discovery.chapterPotential.format,
       primaryDiscoveryId: discovery.id,
       supportingDiscoveryIds: mergedSupporting,

@@ -907,7 +907,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         `Inspect rename commits ${renameEv.slice(0, 2).map((e) => e.identifier).join(' and ')} to trace the conceptual pivot.`,
       ],
       chapterPotential: {
-        format: 'timeline',
+        format: 'comparative-evolution',
         placement: derivePlacement(renameScores, renameStatus),
         outline: [
           'Early experimental product terminology',
@@ -1004,7 +1004,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         `Inspect removal commits ${delEv.slice(0, 2).map((e) => e.identifier).join(' and ')} to verify what was retired.`,
       ],
       chapterPotential: {
-        format: 'timeline',
+        format: 'decision-analysis',
         placement: derivePlacement(delScores, delStatus),
         outline: [
           'Capabilities and experiments later removed from the codebase',
@@ -1019,9 +1019,9 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
   // 2e. Multi-Year Migrations & Rewrites Detector (P2 — T08: e.g. JS->TS, Python 2->3, Rust rewrite, ClickHouse)
   const MIGRATION_TITLE_REGEX =
-    /\b(migrat(e|ing|ion)|rewrite|rewriting|convert(ing)?\s+\S+\s+to|port(ing)?\s+\S+\s+to|transition(ing)?\s+to|move\s+from\s+\S+\s+to|upgrade\s+to\s+v?\d|typescript|ts\s+migration)\b/i;
+    /\b(migrat(e|ing|ion)|rewrite|rewriting|convert(ing)?\s+.*\s+to\s+(typescript|ts|rust|go|python|react|rails|sql|postgres|clickhouse|esm|v\d)|port(ing)?\s+\S+\s+to|transition(ing)?\s+to|move\s+from\s+\S+\s+to|upgrade\s+to\s+v?\d|typescript|ts\s+migration)\b/i;
   const MIGRATION_NOISE_REGEX =
-    /\b(schema\s+migration|db\s+migration|add\s+migration|generate\s+migration|migration\s+file|bump|dependabot|lockfile|typo|lint|flake|changelog)\b/i;
+    /\b(schema\s+migration|db\s+migration|add\s+migration|generate\s+migration|migration\s+file|no\s+\S*\s*rewrite|bump|dependabot|lockfile|typo|lint|flake|changelog)\b/i;
 
   type MigrationCandidate = {
     id: string;

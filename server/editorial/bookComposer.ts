@@ -79,13 +79,24 @@ function composeChapterPages(
 
   // 2. Main Editorial Body tailored to the discovery's recommended ChapterFormat
   if (discovery.chapterPotential.format === 'timeline') {
+    const timelineEyebrow = discovery.title.includes('Migration')
+      ? isDev
+        ? 'Multi-Phase Migration Trail'
+        : 'Platform Transition Milestones'
+      : discovery.title.includes('Longitudinal')
+        ? isDev
+          ? 'Longitudinal Architecture Trail'
+          : 'Product Evolution Across Eras'
+        : isDev
+          ? 'Verified Release & Milestone Trail'
+          : 'Product Evolution Milestones';
     pages.push({
       id: `p-${perspective}-${chapterId}-body`,
       pageNumber: 0,
       chapterId,
       chapterNumber,
       layout: 'timeline',
-      eyebrow: lt(isDev ? 'Verified Release & Milestone Trail' : 'Product Evolution Milestones'),
+      eyebrow: lt(timelineEyebrow),
       headline: lt(discovery.chapterPotential.readerTakeaway),
       lead: lt(angle),
       timelineEvents: discovery.evidence.slice(0, 4).map((ev) => ({
@@ -98,20 +109,25 @@ function composeChapterPages(
       classification: 'verified_fact',
     });
   } else if (discovery.chapterPotential.format === 'comparative-evolution') {
+    const isRenameStory = discovery.title.includes('Rename');
     pages.push({
       id: `p-${perspective}-${chapterId}-body`,
       pageNumber: 0,
       chapterId,
       chapterNumber,
       layout: 'evolution',
-      eyebrow: lt('Verified Evidence vs. Unknowns'),
+      eyebrow: lt(isRenameStory ? 'Vocabulary & Domain Shifts' : 'Verified Evidence vs. Unknowns'),
       headline: lt(discovery.chapterPotential.readerTakeaway),
       evolution: {
-        beforeLabel: lt('Observed Closed / Alternative Proposals'),
+        beforeLabel: lt(
+          isRenameStory
+            ? 'Observed Domain & Concept Renames'
+            : 'Observed Closed / Alternative Proposals'
+        ),
         beforeText: lt(
           discovery.evidence
             .slice(0, 3)
-            .map((e) => `${e.identifier}: ${e.summary}`)
+            .map((e) => `${e.identifier}${e.date ? ` (${e.date})` : ''}: ${e.summary}`)
             .join(' · ')
         ),
         afterLabel: lt(isDev ? 'Architectural Interpretation' : 'Product Scope Interpretation'),
