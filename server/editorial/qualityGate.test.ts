@@ -255,4 +255,93 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
       book.qualityReport?.checks.find((c) => c.dimension === 'editorial')?.passed
     ).toBe(true);
   });
+
+  it('Phase B: parses Gemfile, filters bot/SHA-deploy releases, and discovers longitudinal domain shifts', () => {
+    const gemfile = parseManifestContent(
+      'Gemfile',
+      'source "https://rubygems.org"\ngem "rails", "~> 8.0"\ngem "turbo-rails"\ngem "solid_queue"\ngem "sqlite3"\n',
+      'https://github.com/basecamp/fizzy/blob/main/Gemfile'
+    );
+    expect(gemfile?.ecosystem).toBe('ruby');
+    expect(gemfile?.dependencies).toEqual(['rails', 'turbo-rails', 'solid_queue', 'sqlite3']);
+
+    const longitudinalDataset: RawGitHubDataset = {
+      repo: {
+        name: 'fizzy',
+        full_name: 'basecamp/fizzy',
+        owner: { login: 'basecamp', html_url: 'https://github.com/basecamp' },
+        html_url: 'https://github.com/basecamp/fizzy',
+        description: 'Kanban as it should be.',
+        created_at: '2024-06-21T00:00:00Z',
+        updated_at: '2026-12-17T00:00:00Z',
+        pushed_at: '2026-12-17T00:00:00Z',
+        language: 'Ruby',
+        topics: ['rails', 'kanban'],
+        stargazers_count: 5000,
+        forks_count: 400,
+        open_issues_count: 85,
+        default_branch: 'main',
+      },
+      readmeExcerpt: 'This is the source code of Fizzy, the Kanban tracking tool for issues and ideas by 37signals.',
+      topLevelEntries: [
+        { name: 'app', path: 'app', type: 'dir' },
+        { name: 'Gemfile', path: 'Gemfile', type: 'file' },
+      ],
+      manifestSummary: gemfile,
+      languages: ['Ruby', 'HTML', 'CSS'],
+      pulls: [],
+      issues: [],
+      commits: [],
+      historicalCommits: [
+        {
+          sha: '111aaaa',
+          html_url: 'https://github.com/basecamp/fizzy/commit/111aaaa',
+          commit: { message: "Let's try bubbles for grouping ideas on the board", author: { date: '2024-09-12T00:00:00Z' } },
+          author: { login: 'jorgemanrubia', html_url: 'https://github.com/jorgemanrubia' },
+        },
+        {
+          sha: '222bbbb',
+          html_url: 'https://github.com/basecamp/fizzy/commit/222bbbb',
+          commit: { message: 'Rename bubbles => cards across models and views', author: { date: '2025-05-18T00:00:00Z' } },
+          author: { login: 'jorgemanrubia', html_url: 'https://github.com/jorgemanrubia' },
+        },
+        {
+          sha: '333cccc',
+          html_url: 'https://github.com/basecamp/fizzy/commit/333cccc',
+          commit: { message: 'Refine card spacing, light mode contrast, and mobile columns', author: { date: '2026-01-12T00:00:00Z' } },
+          author: { login: 'designer', html_url: 'https://github.com/designer' },
+        },
+      ],
+      releases: [
+        {
+          id: 1,
+          tag_name: 'fizzy@b48257f',
+          name: 'fizzy@b48257f',
+          published_at: '2026-12-14T00:00:00Z',
+          created_at: '2026-12-14T00:00:00Z',
+          html_url: 'https://github.com/basecamp/fizzy/releases/tag/fizzy@b48257f',
+          body: "What's Changed: Bump the github-actions group with 2 updates by @dependabot[bot]",
+        },
+        {
+          id: 2,
+          tag_name: 'fizzy@b46f0fc',
+          name: 'fizzy@b46f0fc',
+          published_at: '2026-12-04T00:00:00Z',
+          created_at: '2026-12-04T00:00:00Z',
+          html_url: 'https://github.com/basecamp/fizzy/releases/tag/fizzy@b46f0fc',
+          body: "What's Changed: Bump the github-actions group by @dependabot[bot]",
+        },
+      ],
+      contributors: [{ login: 'jorgemanrubia', html_url: 'https://github.com/jorgemanrubia', contributions: 900 }],
+      limitations: ['Stratified REST sample only.'],
+    };
+
+    const catalog = runEditorialDiscovery(longitudinalDataset);
+    // Bot-only SHA-deploy releases must NOT become a Release Milestones chapter
+    expect(catalog.discoveries.some((d) => d.title.includes('Release Milestones'))).toBe(false);
+    // Longitudinal domain shift discovery must be generated spanning 2024-2026
+    expect(
+      catalog.discoveries.some((d) => d.title.includes('Longitudinal Evolution & Domain Shifts (2024–2026)'))
+    ).toBe(true);
+  });
 });

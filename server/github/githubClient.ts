@@ -81,7 +81,7 @@ export interface RawGitHubContentEntry {
 export interface RepoManifestSummary {
   fileName: string;
   url: string;
-  ecosystem: 'node' | 'rust' | 'python' | 'go' | 'cpp' | 'other';
+  ecosystem: 'node' | 'rust' | 'python' | 'go' | 'cpp' | 'ruby' | 'other';
   packageName?: string;
   workspaces: string[];
   dependencies: string[];
@@ -107,6 +107,8 @@ export interface RawGitHubDataset {
   pulls: RawGitHubPull[];
   issues: RawGitHubIssue[];
   commits: RawGitHubCommit[];
+  /** Stratified early + mid-life commits spanning the repository's lifespan (Phase B). */
+  historicalCommits?: RawGitHubCommit[];
   releases: RawGitHubRelease[];
   contributors: RawGitHubContributor[];
   limitations: string[];
@@ -330,6 +332,23 @@ export function parseManifestContent(
     };
   }
 
+  if (lower === 'gemfile') {
+    const dependencies = Array.from(
+      rawContent.matchAll(/^\s*gem\s+["']([a-zA-Z0-9._-]+)["']/gm)
+    )
+      .map((m) => m[1])
+      .filter((name, idx, arr) => arr.indexOf(name) === idx)
+      .slice(0, 14);
+    return {
+      fileName,
+      url,
+      ecosystem: 'ruby',
+      workspaces: [],
+      dependencies,
+      scripts: [],
+    };
+  }
+
   if (lower === 'cmakelists.txt') {
     const projName = rawContent.match(/project\s*\(\s*([a-zA-Z0-9._-]+)/i)?.[1];
     const subdirs = Array.from(rawContent.matchAll(/add_subdirectory\s*\(\s*([^)\s]+)/gi))
@@ -483,6 +502,7 @@ export async function fetchLiveGitHubDataset(
 
   const manifestEntry = findEntry([
     'package.json',
+    'gemfile',
     'cargo.toml',
     'go.mod',
     'pyproject.toml',
@@ -495,7 +515,33 @@ export async function fetchLiveGitHubDataset(
   const defaultBranch = repoData.default_branch || 'main';
   const blobUrl = (filePath: string) => `${repoData.html_url}/blob/${defaultBranch}/${filePath}`;
 
-  const [manifestRaw, archRaw, changelogRaw, docsContents] = await Promise.all([
+  // Phase B: Longitudinal stratified sampling across early & mid repository eras
+  // (avoids temporal bias where only the latest 25 commits / latest month of PRs are seen).
+  const createdMs = Date.parse(repoData.created_at);
+  const latestMs = Date.parse(repoData.pushed_at || repoData.updated_at);
+  const lifespanMs =
+    Number.isFinite(createdMs) && Number.isFinite(latestMs) && latestMs > createdMs
+      ? latestMs - createdMs
+      : 0;
+  const isMultiMonth = lifespanMs > 90 * 24 * 60 * 60 * 1000;
+
+  const earlyAnchorIso = isMultiMonth
+    ? new Date(createdMs + Math.round(lifespanMs * 0.25)).toISOString()
+    : null;
+  const midAnchorIso = isMultiMonth
+    ? new Date(createdMs + Math.round(lifespanMs * 0.6)).toISOString()
+    : null;
+  const midDateStr = midAnchorIso ? midAnchorIso.slice(0, 10) : null;
+
+  const [
+    manifestRaw,
+    archRaw,
+    changelogRaw,
+    docsContents,
+    earlyCommits,
+    midCommits,
+    historicalPullSearch,
+  ] = await Promise.all([
     manifestEntry
       ? fetchOptional<{ content?: string; encoding?: string } | null>(
           `${base}/contents/${encodeURIComponent(manifestEntry.path)}`,
@@ -532,6 +578,33 @@ export async function fetchLiveGitHubDataset(
           fetchOpts
         )
       : Promise.resolve([]),
+    earlyAnchorIso
+      ? fetchOptional<RawGitHubCommit[]>(
+          `${base}/commits?until=${encodeURIComponent(earlyAnchorIso)}&per_page=20`,
+          [],
+          limitations,
+          'Early-era commit sample',
+          fetchOpts
+        )
+      : Promise.resolve([]),
+    midAnchorIso
+      ? fetchOptional<RawGitHubCommit[]>(
+          `${base}/commits?until=${encodeURIComponent(midAnchorIso)}&per_page=20`,
+          [],
+          limitations,
+          'Mid-era commit sample',
+          fetchOpts
+        )
+      : Promise.resolve([]),
+    midDateStr
+      ? fetchOptional<{ items?: RawGitHubIssue[] } | null>(
+          `https://api.github.com/search/issues?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+is:pr+is:merged+created:<${midDateStr}&sort=comments&order=desc&per_page=15`,
+          null,
+          limitations,
+          'Historical merged pull requests',
+          fetchOpts
+        )
+      : Promise.resolve(null),
   ]);
 
   const manifestText = decodeBase64Content(manifestRaw, 24_000);
@@ -561,6 +634,41 @@ export async function fetchLiveGitHubDataset(
     languages.push(repoData.language);
   }
 
+  // Merge historical merged PRs (early/mid era) with recent popular PRs, deduplicated by PR number
+  const seenPrNums = new Set(pulls.map((p) => p.number));
+  const mergedPulls: RawGitHubPull[] = [...pulls];
+  for (const item of historicalPullSearch?.items ?? []) {
+    if (seenPrNums.has(item.number)) continue;
+    seenPrNums.add(item.number);
+    mergedPulls.push({
+      number: item.number,
+      title: item.title,
+      state: item.state,
+      merged_at: item.updated_at,
+      created_at: item.created_at,
+      updated_at: item.updated_at,
+      html_url: item.html_url,
+      body: item.body,
+      user: item.user,
+      comments: item.comments,
+      labels: item.labels,
+    });
+  }
+
+  // Combine stratified early + mid + recent commits (deduplicated by SHA, excluding Dependabot)
+  const seenShas = new Set<string>();
+  const historicalCommits: RawGitHubCommit[] = [];
+  for (const c of [...earlyCommits, ...midCommits, ...commits]) {
+    if (!c.sha || seenShas.has(c.sha)) continue;
+    const authorLogin = c.author?.login?.toLowerCase() ?? '';
+    if (authorLogin.includes('dependabot') || authorLogin.includes('renovate')) continue;
+    seenShas.add(c.sha);
+    historicalCommits.push(c);
+  }
+  historicalCommits.sort((a, b) =>
+    (a.commit.author?.date ?? '').localeCompare(b.commit.author?.date ?? '')
+  );
+
   // Search API (is:issue) returns ONLY real issues so high-comment PRs never drown out issues
   const issues: RawGitHubIssue[] = Array.isArray(rawIssues?.items)
     ? rawIssues.items.filter((item) => !item.pull_request)
@@ -569,7 +677,7 @@ export async function fetchLiveGitHubDataset(
     repoData,
     commits,
     releases,
-    pulls,
+    mergedPulls,
     issues
   );
 
@@ -577,7 +685,7 @@ export async function fetchLiveGitHubDataset(
     limitations.push('No formal GitHub Releases were published for this repository.');
   }
   limitations.push(
-    'GitHub Discussions and full commit-graph history require authenticated GraphQL or git clone access; current investigation reflects public REST API archives.'
+    'GitHub Discussions and full commit-graph history require authenticated GraphQL or git clone access; current investigation reflects stratified public REST API archives.'
   );
 
   return {
@@ -590,9 +698,10 @@ export async function fetchLiveGitHubDataset(
     changelogDoc,
     latestEvidenceDate,
     languages,
-    pulls,
+    pulls: mergedPulls,
     issues,
     commits,
+    historicalCommits,
     releases,
     contributors,
     limitations,

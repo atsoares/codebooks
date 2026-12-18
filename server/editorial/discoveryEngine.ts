@@ -473,11 +473,23 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     });
   }
 
-  // 2. Major Release Arcs & Product Turning Points (only if >= 2 real releases exist)
-  if (releases.length >= 2) {
-    const oldest = releases[releases.length - 1];
-    const newest = releases[0];
-    const relEvidence: DiscoveryEvidenceItem[] = releases.slice(0, 5).map((r) => ({
+  // 2. Major Release Arcs & Product Turning Points (only if >= 2 substantive, non-bot releases exist)
+  const BOT_RELEASE_BODY_REGEX =
+    /dependabot\[bot\]|renovate\[bot\]|bump the .* group|lock openssl|automated dependency/i;
+  const SHA_DEPLOY_TAG_REGEX = /@[0-9a-f]{7,}$/i;
+
+  const substantiveReleases = releases.filter((r) => {
+    const body = (r.body ?? '').trim();
+    if (BOT_RELEASE_BODY_REGEX.test(body)) return false;
+    // Continuous-deploy SHA tags (e.g. fizzy@b48257f) without substantial human release notes are deploys, not product eras
+    if (SHA_DEPLOY_TAG_REGEX.test(r.tag_name) && body.length < 220) return false;
+    return true;
+  });
+
+  if (substantiveReleases.length >= 2) {
+    const oldest = substantiveReleases[substantiveReleases.length - 1];
+    const newest = substantiveReleases[0];
+    const relEvidence: DiscoveryEvidenceItem[] = substantiveReleases.slice(0, 5).map((r) => ({
       id: `ev-rel-${r.id}`,
       sourceType: 'release',
       identifier: r.tag_name,
@@ -489,11 +501,11 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       doesNotProve: 'Release notes alone do not capture internal debates prior to release.',
     }));
 
-    const hasDetailedNotes = releases.some((r) => (r.body?.length ?? 0) > 120);
+    const hasDetailedNotes = substantiveReleases.some((r) => (r.body?.length ?? 0) > 120);
     const scores = buildScorecard({
-      historicalSignificance: releases.length >= 5 ? 5 : 4,
+      historicalSignificance: substantiveReleases.length >= 5 ? 5 : 4,
       technicalOrProductDepth: hasDetailedNotes ? 4 : 3,
-      evidenceStrength: releases.length >= 4 && hasDetailedNotes ? 5 : 4,
+      evidenceStrength: substantiveReleases.length >= 4 && hasDetailedNotes ? 5 : 4,
       narrativePotential: 4,
       readerValue: 4,
       originality: hasDetailedNotes ? 4 : 3,
@@ -506,12 +518,12 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       title: `Release Milestones & Product Turning Points (${oldest.tag_name} → ${newest.tag_name})`,
       category: 'product_evolution',
       status,
-      editorialHypothesis: `Comparing ${releases.length} published releases from ${oldest.tag_name} to ${newest.tag_name} traces how ${repo.name} paced new capabilities, stabilization cycles, and ecosystem compatibility.`,
+      editorialHypothesis: `Comparing ${substantiveReleases.length} substantive releases from ${oldest.tag_name} to ${newest.tag_name} traces how ${repo.name} paced new capabilities, stabilization cycles, and ecosystem compatibility.`,
       discoverySummary: `Documented release checkpoints spanning ${shortDate(oldest.published_at ?? oldest.created_at) ?? '?'} to ${shortDate(newest.published_at ?? newest.created_at) ?? '?'}.`,
       whyItMatters: 'Release checkpoints anchor abstract code changes to the exact moments users and downstream teams experienced them.',
       evidence: relEvidence,
       evidenceLimitations: [
-        `Sample covers the ${releases.length} most recent GitHub Releases; earlier pre-GitHub-Releases history may exist only in git tags or changelogs.`,
+        `Sample covers ${substantiveReleases.length} substantive GitHub Releases (automated bot/deploy-only tags were excluded).`,
       ],
       scores,
       perspectiveRelevance: {
@@ -541,6 +553,127 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
           `Current maturity reflected in ${newest.tag_name}`,
         ],
         readerTakeaway: `How ${repo.name}'s release cadence translated engineering work into concrete product eras.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // 2b. Longitudinal Evolution Across Eras (Phase B — stratified early/mid/recent commits & domain shifts)
+  const longitudinalPool = (dataset.historicalCommits ?? commits)
+    .map((c) => ({
+      sha: c.sha,
+      shortSha: c.sha.slice(0, 7),
+      url: c.html_url,
+      date: shortDate(c.commit.author?.date),
+      author: c.author?.login ?? c.commit.author?.name,
+      subject: c.commit.message.split('\n')[0]?.trim() ?? '',
+    }))
+    .filter(
+      (c) =>
+        Boolean(c.date) &&
+        c.subject.length >= 12 &&
+        !BOT_OR_TRIVIAL_REGEX.test(c.subject) &&
+        !/^merge pull request|^merge branch/i.test(c.subject)
+    );
+
+  const distinctMonths = new Set(longitudinalPool.map((c) => c.date!.slice(0, 7)));
+  if (longitudinalPool.length >= 3 && distinctMonths.size >= 2) {
+    // Pick up to 4 well-spaced checkpoints spanning earliest -> mid -> recent
+    const sorted = [...longitudinalPool].sort((a, b) => a.date!.localeCompare(b.date!));
+    const RENAME_SHIFT_REGEX =
+      /\b(rename|replace|migrate|convert|switch)\s+([a-z][a-z0-9_-]{2,20})\s+(?:to|=>|->|into|with)\s+([a-z][a-z0-9_-]{2,20})\b/i;
+    const renameHighlight = sorted.find((c) => RENAME_SHIFT_REGEX.test(c.subject));
+
+    const indices = [
+      0,
+      Math.floor(sorted.length * 0.35),
+      Math.floor(sorted.length * 0.7),
+      sorted.length - 1,
+    ];
+    const picked: typeof sorted = [];
+    const pickedShas = new Set<string>();
+    if (renameHighlight) {
+      picked.push(renameHighlight);
+      pickedShas.add(renameHighlight.sha);
+    }
+    for (const idx of indices) {
+      const item = sorted[idx];
+      if (!item || pickedShas.has(item.sha)) continue;
+      picked.push(item);
+      pickedShas.add(item.sha);
+      if (picked.length >= 4) break;
+    }
+    picked.sort((a, b) => a.date!.localeCompare(b.date!));
+
+    const firstDate = picked[0].date!;
+    const lastDate = picked[picked.length - 1].date!;
+    const longEv: DiscoveryEvidenceItem[] = picked.map((c) => ({
+      id: `ev-long-${c.shortSha}`,
+      sourceType: 'commit',
+      identifier: `commit ${c.shortSha}`,
+      url: c.url,
+      date: c.date,
+      author: c.author,
+      summary: c.subject,
+      role: 'direct',
+      proves: `Verified commit ${c.shortSha} on ${c.date} recorded "${cleanExcerpt(c.subject, 90)}".`,
+      doesNotProve: 'A single commit message does not capture full visual or architectural diff without inspecting changed files.',
+    }));
+
+    const longScores = buildScorecard({
+      historicalSignificance: distinctMonths.size >= 3 ? 5 : 4,
+      technicalOrProductDepth: 4,
+      evidenceStrength: picked.length >= 4 ? 5 : 4,
+      narrativePotential: 5,
+      readerValue: 5,
+      originality: renameHighlight ? 5 : 4,
+      researchPotential: 5,
+    });
+    const longStatus = deriveLifecycleStatus(longScores);
+
+    discoveries.push({
+      id: nextId(),
+      title: renameHighlight
+        ? `Longitudinal Evolution & Domain Shifts (${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)})`
+        : `Longitudinal Evolution Across Eras (${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)})`,
+      category: 'feature_histories',
+      status: longStatus,
+      editorialHypothesis: `Stratified commit checkpoints from ${firstDate} to ${lastDate} (${distinctMonths.size} distinct months sampled) trace how ${repo.name} evolved from its early foundations to its current architecture and interface.`,
+      discoverySummary: `Connected ${picked.length} chronological commits across early, mid, and recent eras (${firstDate} → ${lastDate}).`,
+      whyItMatters:
+        'Reading only the most recent pull requests hides how a product actually took shape; longitudinal checkpoints reveal how core abstractions and workflows matured over time.',
+      evidence: longEv,
+      evidenceLimitations: [
+        'Stratified REST sampling captures representative early, mid, and recent checkpoints rather than every intermediate commit in the full git graph.',
+      ],
+      scores: longScores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: `How ${repo.name}'s codebase and abstractions matured across ${distinctMonths.size} sampled eras (${firstDate} → ${lastDate}).`,
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle: `How user-facing workflows and product metaphors evolved from early experiments (${firstDate}) to the current product (${lastDate}).`,
+          score: 5,
+        },
+      },
+      researchGaps: [
+        'Run local git log --diff-filter=R to enumerate every domain rename and UI stylesheet shift across the full commit graph.',
+      ],
+      recommendedResearch: [
+        `Compare early checkpoint ${picked[0].shortSha} (${firstDate}) against recent checkpoint ${picked[picked.length - 1].shortSha} (${lastDate}).`,
+      ],
+      chapterPotential: {
+        format: 'timeline',
+        placement: derivePlacement(longScores, longStatus),
+        outline: [
+          `Early foundation checkpoint (${firstDate})`,
+          'Mid-life architectural and domain evolution',
+          `Recent stabilization and capabilities (${lastDate})`,
+        ],
+        readerTakeaway: `A chronological arc of how ${repo.name} evolved from ${firstDate} through ${lastDate}, grounded in stratified git checkpoints.`,
       },
       relatedDiscoveryIds: [],
     });

@@ -18,7 +18,11 @@ const lt = (text: string): LocalizedText => ({ default: text });
 
 function trimFit(text: string, max: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
-  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+  if (clean.length <= max) return clean;
+  const slice = clean.slice(0, max - 1);
+  const lastSpace = slice.lastIndexOf(' ');
+  const safe = lastSpace > Math.floor(max * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${safe.replace(/[,;:.-]+$/, '')}…`;
 }
 
 function toEvidenceRefs(discovery: DiscoveryItem): EvidenceReference[] {
