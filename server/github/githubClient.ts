@@ -129,6 +129,10 @@ export interface RawGitHubDataset {
   renameCommits?: RawGitHubCommit[];
   /** Targeted deliberate feature-removal commits (Phase B / P0.1). */
   deletionCommits?: RawGitHubCommit[];
+  /** Targeted multi-year migration/rewrite PRs (P2 — T08). */
+  migrationEvidence?: RawGitHubIssue[];
+  /** Targeted incident/postmortem/outage/regression issues & PRs (P2 — T09). */
+  incidentEvidence?: RawGitHubIssue[];
   releases: RawGitHubRelease[];
   contributors: RawGitHubContributor[];
   limitations: string[];
@@ -661,6 +665,27 @@ export async function fetchLiveGitHubDataset(
       )
     : null;
 
+  // P2 (T08 & T09): Sequential title-scoped searches for multi-year migrations and incidents/postmortems
+  const migrationSearch = isMultiMonth
+    ? await fetchOptional<{ items?: RawGitHubIssue[] } | null>(
+        `https://api.github.com/search/issues?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+is:pr+is:merged+(migrate+OR+migration+OR+rewrite+OR+convert)+in:title&sort=comments&order=desc&per_page=15`,
+        null,
+        limitations,
+        'Multi-year migration PR search',
+        fetchOpts
+      )
+    : null;
+
+  const incidentSearch = isMultiMonth
+    ? await fetchOptional<{ items?: RawGitHubIssue[] } | null>(
+        `https://api.github.com/search/issues?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+is:issue+(postmortem+OR+outage+OR+incident+OR+regression)+in:title&sort=comments&order=desc&per_page=15`,
+        null,
+        limitations,
+        'Incident and postmortem search',
+        fetchOpts
+      )
+    : null;
+
   const manifestText = decodeBase64Content(manifestRaw, 24_000);
   const manifestSummary =
     manifestEntry && manifestText
@@ -751,6 +776,12 @@ export async function fetchLiveGitHubDataset(
     : [];
   const deletionCommits: RawGitHubCommit[] = Array.isArray(deletionCommitSearch?.items)
     ? deletionCommitSearch.items
+    : [];
+  const migrationEvidence: RawGitHubIssue[] = Array.isArray(migrationSearch?.items)
+    ? migrationSearch.items
+    : [];
+  const incidentEvidence: RawGitHubIssue[] = Array.isArray(incidentSearch?.items)
+    ? incidentSearch.items
     : [];
 
   // P1.1: Fetch substantive non-bot discussion comments from top 2 anchor PRs/issues
@@ -844,6 +875,8 @@ export async function fetchLiveGitHubDataset(
     historicalCommits,
     renameCommits,
     deletionCommits,
+    migrationEvidence,
+    incidentEvidence,
     releases,
     contributors,
     limitations,

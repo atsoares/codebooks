@@ -542,4 +542,153 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     expect(alice?.roleLabel.default).toContain('Auth & Security');
     expect(bob?.roleLabel.default).toBe('Public Contributor');
   });
+
+  it('P2 (T08 & T09): detects multi-year migrations and production incidents while rejecting routine DB/CI noise', () => {
+    const p2Dataset: RawGitHubDataset = {
+      repo: {
+        name: 'sentry-like',
+        full_name: 'org/sentry-like',
+        owner: { login: 'org', html_url: 'https://github.com/org' },
+        html_url: 'https://github.com/org/sentry-like',
+        description: 'Error tracking and performance monitoring.',
+        created_at: '2016-01-01T00:00:00Z',
+        updated_at: '2026-06-01T00:00:00Z',
+        pushed_at: '2026-06-01T00:00:00Z',
+        language: 'Python',
+        topics: ['observability', 'monitoring'],
+        stargazers_count: 35000,
+        forks_count: 4000,
+        open_issues_count: 500,
+        default_branch: 'master',
+      },
+      readmeExcerpt: 'Real-time error tracking and distributed performance monitoring.',
+      topLevelEntries: [
+        { name: 'src', path: 'src', type: 'dir' },
+        { name: 'static', path: 'static', type: 'dir' },
+      ],
+      languages: ['Python', 'TypeScript'],
+      pulls: [],
+      issues: [],
+      commits: [],
+      migrationEvidence: [
+        {
+          number: 1200,
+          title: 'feat(ts): Convert core issue list views to TypeScript',
+          state: 'closed',
+          comments: 14,
+          created_at: '2019-03-10T00:00:00Z',
+          closed_at: '2019-03-18T00:00:00Z',
+          updated_at: '2025-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/sentry-like/pull/1200',
+          body: null,
+          user: { login: 'devA', html_url: 'https://github.com/devA' },
+          pull_request: { html_url: 'https://github.com/org/sentry-like/pull/1200' },
+        },
+        {
+          number: 4500,
+          title: 'ref(ts): Migrate remaining dashboard components to TypeScript',
+          state: 'closed',
+          comments: 19,
+          created_at: '2021-07-05T00:00:00Z',
+          closed_at: '2021-07-12T00:00:00Z',
+          updated_at: '2025-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/sentry-like/pull/4500',
+          body: null,
+          user: { login: 'devB', html_url: 'https://github.com/devB' },
+          pull_request: { html_url: 'https://github.com/org/sentry-like/pull/4500' },
+        },
+        {
+          number: 8900,
+          title: 'ref(ts): Complete frontend TypeScript migration and drop JS entrypoints',
+          state: 'closed',
+          comments: 28,
+          created_at: '2023-02-01T00:00:00Z',
+          closed_at: '2023-02-10T00:00:00Z',
+          updated_at: '2025-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/sentry-like/pull/8900',
+          body: null,
+          user: { login: 'devA', html_url: 'https://github.com/devA' },
+          pull_request: { html_url: 'https://github.com/org/sentry-like/pull/8900' },
+        },
+        {
+          // Routine DB migration noise — must be ignored
+          number: 9001,
+          title: 'chore: Add migration for user preferences table',
+          state: 'closed',
+          comments: 0,
+          created_at: '2024-01-01T00:00:00Z',
+          closed_at: '2024-01-01T00:00:00Z',
+          updated_at: '2024-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/sentry-like/pull/9001',
+          body: null,
+          user: { login: 'devC', html_url: 'https://github.com/devC' },
+          pull_request: { html_url: 'https://github.com/org/sentry-like/pull/9001' },
+        },
+      ],
+      incidentEvidence: [
+        {
+          number: 7100,
+          title: 'Postmortem: Ingestion pipeline outage under Kafka partition rebalance',
+          state: 'closed',
+          comments: 31,
+          created_at: '2022-05-14T00:00:00Z',
+          closed_at: '2022-05-20T00:00:00Z',
+          updated_at: '2022-06-01T00:00:00Z',
+          html_url: 'https://github.com/org/sentry-like/issues/7100',
+          body: null,
+          user: { login: 'ops1', html_url: 'https://github.com/ops1' },
+        },
+        {
+          number: 7450,
+          title: 'Revert "Optimize batch writer" due to critical regression in event storage',
+          state: 'closed',
+          comments: 12,
+          created_at: '2022-08-03T00:00:00Z',
+          closed_at: '2022-08-03T00:00:00Z',
+          updated_at: '2022-08-04T00:00:00Z',
+          html_url: 'https://github.com/org/sentry-like/pull/7450',
+          body: null,
+          user: { login: 'devB', html_url: 'https://github.com/devB' },
+          pull_request: { html_url: 'https://github.com/org/sentry-like/pull/7450' },
+        },
+        {
+          // Flaky CI noise — must be ignored
+          number: 7499,
+          title: 'Revert flaky CI test snapshot update',
+          state: 'closed',
+          comments: 1,
+          created_at: '2022-09-01T00:00:00Z',
+          closed_at: '2022-09-01T00:00:00Z',
+          updated_at: '2022-09-01T00:00:00Z',
+          html_url: 'https://github.com/org/sentry-like/pull/7499',
+          body: null,
+          user: { login: 'devC', html_url: 'https://github.com/devC' },
+          pull_request: { html_url: 'https://github.com/org/sentry-like/pull/7499' },
+        },
+      ],
+      releases: [],
+      contributors: [
+        { login: 'devA', html_url: 'https://github.com/devA', contributions: 500 },
+        { login: 'devB', html_url: 'https://github.com/devB', contributions: 300 },
+      ],
+      limitations: ['Stratified REST sample only.'],
+    };
+
+    const catalog = runEditorialDiscovery(p2Dataset);
+    const migDisc = catalog.discoveries.find((d) =>
+      d.title.includes('Long-Running Migrations & Architectural Rewrites (2019–2023)')
+    );
+    expect(migDisc).toBeDefined();
+    expect(migDisc?.evidence.some((e) => e.identifier === 'PR #9001')).toBe(false);
+    expect(migDisc?.evidence.some((e) => e.identifier === 'PR #1200')).toBe(true);
+    expect(migDisc?.evidence.some((e) => e.identifier === 'PR #8900')).toBe(true);
+
+    const incDisc = catalog.discoveries.find((d) =>
+      d.title.includes('Incidents, Regressions & Production Hardening')
+    );
+    expect(incDisc).toBeDefined();
+    expect(incDisc?.evidence.some((e) => e.identifier === 'Issue #7100')).toBe(true);
+    expect(incDisc?.evidence.some((e) => e.identifier === 'PR #7450')).toBe(true);
+    expect(incDisc?.evidence.some((e) => e.identifier === 'PR #7499')).toBe(false);
+  });
 });

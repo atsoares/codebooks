@@ -367,6 +367,12 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
   if (anchorDiscussions.length > 0) {
     sourcesInvestigated.push(`${anchorDiscussions.length} anchor discussion comments`);
   }
+  if ((dataset.migrationEvidence?.length ?? 0) > 0) {
+    sourcesInvestigated.push(`${dataset.migrationEvidence!.length} migration/rewrite PRs`);
+  }
+  if ((dataset.incidentEvidence?.length ?? 0) > 0) {
+    sourcesInvestigated.push(`${dataset.incidentEvidence!.length} incident/regression threads`);
+  }
   if (releases.length > 0) sourcesInvestigated.push(`${releases.length} releases`);
   if (commits.length > 0) sourcesInvestigated.push(`${commits.length} commits`);
 
@@ -1006,6 +1012,324 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
           'What remains unknown about why each feature was retired',
         ],
         readerTakeaway: `What ${repo.name} chose to delete — revealing scope discipline that is invisible when reading only HEAD.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // 2e. Multi-Year Migrations & Rewrites Detector (P2 — T08: e.g. JS->TS, Python 2->3, Rust rewrite, ClickHouse)
+  const MIGRATION_TITLE_REGEX =
+    /\b(migrat(e|ing|ion)|rewrite|rewriting|convert(ing)?\s+\S+\s+to|port(ing)?\s+\S+\s+to|transition(ing)?\s+to|move\s+from\s+\S+\s+to|upgrade\s+to\s+v?\d|typescript|ts\s+migration)\b/i;
+  const MIGRATION_NOISE_REGEX =
+    /\b(schema\s+migration|db\s+migration|add\s+migration|generate\s+migration|migration\s+file|bump|dependabot|lockfile|typo|lint|flake|changelog)\b/i;
+
+  type MigrationCandidate = {
+    id: string;
+    sourceType: 'pull_request' | 'commit';
+    identifier: string;
+    url: string;
+    date: string;
+    author?: string;
+    title: string;
+    comments: number;
+  };
+
+  const migrationById = new Map<string, MigrationCandidate>();
+  const addMigrationCandidate = (cand: MigrationCandidate) => {
+    if (!cand.date || !MIGRATION_TITLE_REGEX.test(cand.title) || MIGRATION_NOISE_REGEX.test(cand.title)) {
+      return;
+    }
+    if (!migrationById.has(cand.id)) {
+      migrationById.set(cand.id, cand);
+    }
+  };
+
+  for (const item of dataset.migrationEvidence ?? []) {
+    addMigrationCandidate({
+      id: `pr-${item.number}`,
+      sourceType: 'pull_request',
+      identifier: `PR #${item.number}`,
+      url: item.html_url,
+      date: shortDate(item.closed_at ?? item.created_at) ?? '',
+      author: item.user?.login,
+      title: item.title,
+      comments: item.comments ?? 0,
+    });
+  }
+  for (const pr of substantivePulls) {
+    if (!pr.merged_at) continue;
+    addMigrationCandidate({
+      id: `pr-${pr.number}`,
+      sourceType: 'pull_request',
+      identifier: `PR #${pr.number}`,
+      url: pr.html_url,
+      date: shortDate(pr.merged_at ?? pr.created_at) ?? '',
+      author: pr.user?.login,
+      title: pr.title,
+      comments: pr.comments ?? 0,
+    });
+  }
+  for (const c of dataset.historicalCommits ?? []) {
+    const subject = c.commit.message.split('\n')[0]?.trim() ?? '';
+    addMigrationCandidate({
+      id: `commit-${c.sha.slice(0, 7)}`,
+      sourceType: 'commit',
+      identifier: `commit ${c.sha.slice(0, 7)}`,
+      url: c.html_url,
+      date: shortDate(c.commit.author?.date) ?? '',
+      author: c.author?.login ?? c.commit.author?.name,
+      title: subject,
+      comments: 0,
+    });
+  }
+
+  const migrationCandidates = [...migrationById.values()].sort((a, b) =>
+    a.date.localeCompare(b.date)
+  );
+  const migSpanDays =
+    migrationCandidates.length >= 2
+      ? Math.round(
+          (Date.parse(migrationCandidates[migrationCandidates.length - 1].date) -
+            Date.parse(migrationCandidates[0].date)) /
+            86_400_000
+        )
+      : 0;
+  const highDiscussionMigrations = migrationCandidates.filter((m) => m.comments >= 5).length;
+
+  if (
+    migrationCandidates.length >= 3 &&
+    (migSpanDays >= 180 || highDiscussionMigrations >= 2)
+  ) {
+    // Select stratified milestones: earliest + highest-comment mid + latest
+    const firstMig = migrationCandidates[0];
+    const lastMig = migrationCandidates[migrationCandidates.length - 1];
+    const middlePool = migrationCandidates
+      .slice(1, -1)
+      .sort((a, b) => b.comments - a.comments || a.date.localeCompare(b.date));
+    const selectedMigs = [firstMig, ...middlePool.slice(0, 2), lastMig].sort((a, b) =>
+      a.date.localeCompare(b.date)
+    );
+
+    const migEv: DiscoveryEvidenceItem[] = selectedMigs.map((m) => ({
+      id: `ev-mig-${m.id}`,
+      sourceType: m.sourceType,
+      identifier: m.identifier,
+      url: m.url,
+      date: m.date,
+      author: m.author,
+      summary: `${cleanExcerpt(m.title, 110)}${m.comments > 0 ? ` (${m.comments} comments)` : ''}`,
+      role: 'direct',
+      proves: `${m.identifier} (${m.date}) records a concrete migration or rewrite milestone in ${repo.name}.`,
+      doesNotProve:
+        'Individual migration PRs do not by themselves establish percentage completion or internal rollout friction.',
+    }));
+
+    const migSpanLabel = `${firstMig.date.slice(0, 4)}–${lastMig.date.slice(0, 4)}`;
+    const migScores = buildScorecard({
+      historicalSignificance: migSpanDays >= 365 ? 5 : 4,
+      technicalOrProductDepth: 5,
+      evidenceStrength: migEv.length >= 4 ? 5 : 4,
+      narrativePotential: 5,
+      readerValue: 5,
+      originality: 5,
+      researchPotential: 5,
+    });
+    const migStatus = deriveLifecycleStatus(migScores);
+
+    discoveries.push({
+      id: nextId(),
+      title: `Long-Running Migrations & Architectural Rewrites (${migSpanLabel})`,
+      category: 'architectural_evolution',
+      status: migStatus,
+      editorialHypothesis: `Across ${migrationCandidates.length} observed migration and rewrite milestones spanning ${migSpanLabel}, ${repo.name} executed incremental transitions rather than a single big-bang rewrite.`,
+      discoverySummary: `Traced ${migrationCandidates.length} migration milestones from "${cleanExcerpt(firstMig.title, 70)}" (${firstMig.date}) to "${cleanExcerpt(lastMig.title, 70)}" (${lastMig.date}).`,
+      whyItMatters:
+        'Multi-year migrations reveal how engineering teams pay down architectural debt, adopt new languages or backends, and keep shipping while replacing core foundations.',
+      evidence: migEv,
+      evidenceLimitations: [
+        'Observed PRs and commits prove migration milestones along the timeline, not percentage completion or internal rollout friction unless documented in linked threads.',
+      ],
+      scores: migScores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: 'Incremental migration boundaries, dual-running compatibility layers, and rewrite trade-offs over time.',
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle: 'How long-running platform transitions unlock reliability and velocity without halting product delivery.',
+          score: 4,
+        },
+      },
+      researchGaps: [
+        'Inspect file-extension ratios or subsystem diffs across early vs. late migration PRs to quantify transition progress.',
+      ],
+      recommendedResearch: [
+        `Compare ${migEv[0].identifier} (${migEv[0].date}) against ${migEv[migEv.length - 1].identifier} (${migEv[migEv.length - 1].date}) to trace how the migration strategy evolved.`,
+      ],
+      chapterPotential: {
+        format: 'timeline',
+        placement: derivePlacement(migScores, migStatus),
+        outline: [
+          `Earliest observed migration milestone (${firstMig.date})`,
+          'Mid-transition pull requests and compatibility trade-offs',
+          `Later migration phase (${lastMig.date}) and remaining unknowns`,
+        ],
+        readerTakeaway: `How ${repo.name} navigated multi-phase migrations and rewrites across ${migSpanLabel} using verifiable git evidence.`,
+      },
+      relatedDiscoveryIds: [],
+    });
+  }
+
+  // 2f. Incidents, Outages, Postmortems & Critical Regressions Detector (P2 — T09)
+  const INCIDENT_TITLE_REGEX =
+    /\b(postmortem|post-mortem|outage|incident|sev[0-3]|root\s+cause|data\s+loss|corruption|catastrophic|regression|memory\s+exhaustion|deadlock|revert\s+["']?.{8,})\b/i;
+  const STRONG_INCIDENT_REGEX =
+    /\b(postmortem|post-mortem|outage|sev[0-3]|root\s+cause|data\s+loss|corruption|catastrophic|deadlock|critical\s+regression)\b/i;
+  const INCIDENT_NOISE_REGEX =
+    /\b(incident\.io|new\s+integration|incident\s+response|incident\s+management|flake|flaky|ci\s+test|typo|lint|format|bump|dependabot|snapshot|readme|changelog|mock|storybook)\b/i;
+
+  type IncidentCandidate = {
+    id: string;
+    sourceType: 'issue' | 'pull_request' | 'commit';
+    identifier: string;
+    url: string;
+    date: string;
+    author?: string;
+    title: string;
+    comments: number;
+    isStrongSignal: boolean;
+  };
+
+  const incidentById = new Map<string, IncidentCandidate>();
+  const addIncidentCandidate = (cand: IncidentCandidate) => {
+    if (!cand.date || !INCIDENT_TITLE_REGEX.test(cand.title) || INCIDENT_NOISE_REGEX.test(cand.title)) {
+      return;
+    }
+    if (!incidentById.has(cand.id)) {
+      incidentById.set(cand.id, cand);
+    }
+  };
+
+  for (const item of dataset.incidentEvidence ?? []) {
+    const isPr = Boolean(item.pull_request);
+    addIncidentCandidate({
+      id: `${isPr ? 'pr' : 'iss'}-${item.number}`,
+      sourceType: isPr ? 'pull_request' : 'issue',
+      identifier: `${isPr ? 'PR' : 'Issue'} #${item.number}`,
+      url: item.html_url,
+      date: shortDate(item.created_at) ?? '',
+      author: item.user?.login,
+      title: item.title,
+      comments: item.comments ?? 0,
+      isStrongSignal: STRONG_INCIDENT_REGEX.test(item.title),
+    });
+  }
+  for (const iss of substantiveIssues) {
+    addIncidentCandidate({
+      id: `iss-${iss.number}`,
+      sourceType: 'issue',
+      identifier: `Issue #${iss.number}`,
+      url: iss.html_url,
+      date: shortDate(iss.created_at) ?? '',
+      author: iss.user?.login,
+      title: iss.title,
+      comments: iss.comments ?? 0,
+      isStrongSignal: STRONG_INCIDENT_REGEX.test(iss.title),
+    });
+  }
+  for (const pr of substantivePulls) {
+    addIncidentCandidate({
+      id: `pr-${pr.number}`,
+      sourceType: 'pull_request',
+      identifier: `PR #${pr.number}`,
+      url: pr.html_url,
+      date: shortDate(pr.merged_at ?? pr.created_at) ?? '',
+      author: pr.user?.login,
+      title: pr.title,
+      comments: pr.comments ?? 0,
+      isStrongSignal: STRONG_INCIDENT_REGEX.test(pr.title),
+    });
+  }
+
+  const incidentCandidates = [...incidentById.values()].sort(
+    (a, b) =>
+      Number(b.isStrongSignal) - Number(a.isStrongSignal) ||
+      b.comments - a.comments ||
+      b.date.localeCompare(a.date)
+  );
+  const hasStrongIncidentAnchor = incidentCandidates.some(
+    (c) => c.isStrongSignal || c.comments >= 5
+  );
+
+  if (incidentCandidates.length >= 2 && hasStrongIncidentAnchor) {
+    const incEv: DiscoveryEvidenceItem[] = incidentCandidates.slice(0, 4).map((c) => ({
+      id: `ev-inc-${c.id}`,
+      sourceType: c.sourceType,
+      identifier: c.identifier,
+      url: c.url,
+      date: c.date,
+      author: c.author,
+      summary: `${cleanExcerpt(c.title, 110)}${c.comments > 0 ? ` (${c.comments} comments)` : ''}`,
+      role: 'direct',
+      proves: `${c.identifier} (${c.date}) documents a public incident, regression, or revert in ${repo.name}.`,
+      doesNotProve:
+        'Public GitHub threads do not establish private production telemetry, customer impact, or internal SLA breaches unless explicitly reported.',
+    }));
+
+    const incScores = buildScorecard({
+      historicalSignificance: 4,
+      technicalOrProductDepth: 5,
+      evidenceStrength: incEv.length >= 3 ? 5 : 4,
+      narrativePotential: 5,
+      readerValue: 5,
+      originality: 5,
+      researchPotential: 5,
+    });
+    const incStatus = deriveLifecycleStatus(incScores);
+
+    discoveries.push({
+      id: nextId(),
+      title: `Incidents, Regressions & Production Hardening in ${repo.name}`,
+      category: 'engineering_challenges',
+      status: incStatus,
+      editorialHypothesis: `${incidentCandidates.length} documented incidents, regressions, and high-signal reverts reveal where ${repo.name} encountered real failure modes and hardened its architecture in response.`,
+      discoverySummary: `Identified ${incidentCandidates.length} incident/regression threads led by ${incidentCandidates[0].identifier}: "${cleanExcerpt(incidentCandidates[0].title, 80)}".`,
+      whyItMatters:
+        'Production failures, regressions, and reverts expose hidden invariants and often trigger the most durable reliability improvements in a codebase.',
+      evidence: incEv,
+      evidenceLimitations: [
+        'Public issues and revert PRs document symptoms and code fixes visible in GitHub; private production telemetry, customer impact, and internal incident timelines remain Unknown unless published in a postmortem.',
+      ],
+      scores: incScores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: 'Failure modes, root-cause investigations, revert boundaries, and defensive invariants added after regressions.',
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle: 'How reliability incidents and regressions shaped user trust, rollout safeguards, and operational maturity.',
+          score: 4,
+        },
+      },
+      researchGaps: [
+        'Cross-reference incident issues with follow-up hardening PRs to distinguish immediate rollbacks from permanent structural fixes.',
+      ],
+      recommendedResearch: [
+        `Inspect ${incEv.slice(0, 2).map((e) => e.identifier).join(' and ')} to verify the root cause and follow-up safeguards.`,
+      ],
+      chapterPotential: {
+        format: 'engineering-case-study',
+        placement: derivePlacement(incScores, incStatus),
+        outline: [
+          'Documented incidents, regressions, and high-signal reverts',
+          'Engineering failure modes exposed by real-world operation',
+          'What remains unknown outside public GitHub threads',
+        ],
+        readerTakeaway: `How ${repo.name} diagnosed failures, reverted risky changes, and hardened reliability under real-world pressure.`,
       },
       relatedDiscoveryIds: [],
     });
