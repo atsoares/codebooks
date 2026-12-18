@@ -3,9 +3,10 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { LibraryBookSummary, StoryBook } from '../src/types/storybook';
-import { generateStoryBookFromLiveGitHub } from './github/bookGenerator';
+import type { BookRepository, DiscoveryRepository } from './core/repositories';
 import { runEditorialDiscovery } from './editorial/discoveryEngine';
 import { DiscoveryEntityStore } from './editorial/discoveryStore';
+import { generateStoryBookFromLiveGitHub } from './github/bookGenerator';
 import { BookCacheStore } from './github/cacheStore';
 import {
   getCuratedFallbackBook,
@@ -13,15 +14,6 @@ import {
 } from './github/curatedFallbacks';
 import { fetchLiveGitHubDataset, GitHubApiError } from './github/githubClient';
 import { parseGitHubRepoUrl } from './github/urlParser';
-import {
-  ALLOWED_SECTIONS,
-  RepoAccessService,
-  RepoSecurityError,
-} from './repoAccess';
-import {
-  buildLocalEntryDraft,
-  buildLocalWeeklyReviewDraft,
-} from './templateDrafts';
 
 const AnalyzeRepoRequestSchema = z.object({
   url: z.string().trim().min(3).max(300),
@@ -66,90 +58,65 @@ function toLibrarySummary(book: StoryBook): LibraryBookSummary {
   };
 }
 
-const EntryDraftRequestSchema = z.object({
-  rawText: z
-    .string()
-    .trim()
-    .min(3, 'Escreva ou cole algum texto livre antes de estruturar.')
-    .max(50_000, 'Texto excede o limite máximo de 50.000 caracteres.'),
-  targetSection: z.enum(ALLOWED_SECTIONS).optional(),
-});
-
-const WeeklyReviewRequestSchema = z.object({
-  weekId: z
-    .string()
-    .regex(/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/)
-    .optional(),
-});
-
-const CommitEntryRequestSchema = z.object({
-  section: z.enum(ALLOWED_SECTIONS),
-  filename: z.string().min(4).max(120),
-  markdownContent: z.string().trim().min(1).max(50_000),
-  confirmedByUser: z.literal(true, {
-    errorMap: () => ({
-      message: 'Gravação bloqueada: confirmação explícita do rascunho a lápis é obrigatória.',
-    }),
-  }),
-});
-
 const LOCAL_ORIGIN_REGEX = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
 
 export interface CreateAppOptions {
-  repoPath?: string;
+  /** Local filesystem cache directory (used only when bookRepository is not injected). */
   cacheDir?: string;
+  /** Local filesystem discoveries directory (used only when discoveryRepository is not injected). */
   discoveriesDir?: string;
+  /** Storage-agnostic BookRepository (defaults to local BookCacheStore). */
+  bookRepository?: BookRepository;
+  /** Storage-agnostic DiscoveryRepository (defaults to local DiscoveryEntityStore). */
+  discoveryRepository?: DiscoveryRepository;
+  /** Injectable GitHub token provider (defaults to process.env.GITHUB_TOKEN for local mode). */
+  resolveGitHubToken?: () => string | undefined;
 }
 
 export function createApp(options?: CreateAppOptions) {
   const app = new Hono();
-  const bookCache = new BookCacheStore(options?.cacheDir);
-  const discoveryStore = new DiscoveryEntityStore(options?.discoveriesDir);
+  const bookRepository: BookRepository =
+    options?.bookRepository ?? new BookCacheStore(options?.cacheDir);
+  const discoveryRepository: DiscoveryRepository =
+    options?.discoveryRepository ?? new DiscoveryEntityStore(options?.discoveriesDir);
+  const resolveGitHubToken =
+    options?.resolveGitHubToken ?? (() => process.env.GITHUB_TOKEN?.trim() || undefined);
 
   // Localhost CSRF protection: reject cross-origin requests and non-JSON mutations
   app.use('/api/*', async (c, next) => {
     const origin = c.req.header('origin');
     if (origin && !LOCAL_ORIGIN_REGEX.test(origin)) {
-      return c.json({ error: 'Origem não autorizada.' }, 403);
+      return c.json({ error: 'Unauthorized origin.' }, 403);
     }
     if (c.req.method === 'POST' || c.req.method === 'PATCH') {
       const contentType = c.req.header('content-type') ?? '';
       if (!contentType.toLowerCase().includes('application/json')) {
-        return c.json({ error: 'Content-Type application/json é obrigatório.' }, 415);
+        return c.json({ error: 'Content-Type application/json is required.' }, 415);
       }
     }
     await next();
   });
 
-  const resolveRepo = (): RepoAccessService => {
-    const repoPath = options?.repoPath ?? process.env.JOURNAL_REPO_PATH ?? '';
-    return new RepoAccessService(repoPath);
-  };
-
   app.get('/api/health', (c) => {
-    const repoPathConfigured = Boolean(
-      (options?.repoPath ?? process.env.JOURNAL_REPO_PATH)?.trim()
-    );
     return c.json({
       status: 'ok',
       host: '127.0.0.1',
       mode: 'github-storybook-hybrid',
-      repoPathConfigured,
-      githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN?.trim()),
+      githubTokenConfigured: Boolean(resolveGitHubToken()),
     });
   });
 
   // =========================================================================
-  // GitHub Project Storybook API (ADR-0002 — Hybrid Live GitHub + Cache)
+  // GitHub Project Storybook API (ADR-0002 — Decoupled Core + Pluggable Storage)
   // =========================================================================
-  app.get('/api/books', (c) => {
-    const cachedBooks = bookCache.listAll();
+  app.get('/api/books', async (c) => {
+    const cachedBooks = await bookRepository.listAll();
     const byId = new Map<string, StoryBook>();
 
     for (const demo of listCuratedFallbackBooks()) {
       byId.set(demo.id, demo);
     }
-    // Cached live GitHub analyses take precedence over illustrative previews
+    // Persisted live GitHub analyses take precedence over illustrative previews
     for (const live of cachedBooks) {
       byId.set(live.id, live);
     }
@@ -162,9 +129,11 @@ export function createApp(options?: CreateAppOptions) {
     const owner = c.req.param('owner');
     const repo = c.req.param('repo');
     try {
-      const dataset = await fetchLiveGitHubDataset(owner, repo);
+      const dataset = await fetchLiveGitHubDataset(owner, repo, {
+        authToken: resolveGitHubToken(),
+      });
       const catalog = runEditorialDiscovery(dataset);
-      const entities = discoveryStore.saveAll(owner, repo, catalog.discoveries);
+      const entities = await discoveryRepository.saveAll(owner, repo, catalog.discoveries);
       return c.json({ catalog, discoveries: entities });
     } catch (err) {
       const message =
@@ -175,19 +144,19 @@ export function createApp(options?: CreateAppOptions) {
     }
   });
 
-  app.get('/api/books/:owner/:repo/discoveries', (c) => {
+  app.get('/api/books/:owner/:repo/discoveries', async (c) => {
     const owner = c.req.param('owner');
     const repo = c.req.param('repo');
-    const discoveries = discoveryStore.list(owner, repo);
+    const discoveries = await discoveryRepository.list(owner, repo);
     return c.json({ discoveries });
   });
 
-  app.get('/api/books/:owner/:repo/discoveries/:discoveryId', (c) => {
+  app.get('/api/books/:owner/:repo/discoveries/:discoveryId', async (c) => {
     const owner = c.req.param('owner');
     const repo = c.req.param('repo');
     const discoveryId = c.req.param('discoveryId');
     try {
-      const discovery = discoveryStore.getById(owner, repo, discoveryId);
+      const discovery = await discoveryRepository.getById(owner, repo, discoveryId);
       if (!discovery) {
         return c.json({ error: `Discovery ${discoveryId} not found.` }, 404);
       }
@@ -210,7 +179,12 @@ export function createApp(options?: CreateAppOptions) {
           400
         );
       }
-      const updated = discoveryStore.update(owner, repo, discoveryId, parsed.data);
+      const updated = await discoveryRepository.update(
+        owner,
+        repo,
+        discoveryId,
+        parsed.data
+      );
       if (!updated) {
         return c.json({ error: `Discovery ${discoveryId} not found.` }, 404);
       }
@@ -220,11 +194,11 @@ export function createApp(options?: CreateAppOptions) {
     }
   });
 
-  app.get('/api/books/:owner/:repo', (c) => {
+  app.get('/api/books/:owner/:repo', async (c) => {
     const owner = c.req.param('owner');
     const repo = c.req.param('repo');
 
-    const cached = bookCache.get(owner, repo);
+    const cached = await bookRepository.get(owner, repo);
     if (cached) {
       return c.json({ book: cached });
     }
@@ -271,18 +245,20 @@ export function createApp(options?: CreateAppOptions) {
       }
 
       if (!parsedBody.data.forceRefresh) {
-        const cached = bookCache.get(target.owner, target.repo);
+        const cached = await bookRepository.get(target.owner, target.repo);
         if (cached) {
           return c.json({ book: cached });
         }
       }
 
       try {
-        const dataset = await fetchLiveGitHubDataset(target.owner, target.repo);
+        const dataset = await fetchLiveGitHubDataset(target.owner, target.repo, {
+          authToken: resolveGitHubToken(),
+        });
         const catalog = runEditorialDiscovery(dataset);
-        discoveryStore.saveAll(target.owner, target.repo, catalog.discoveries);
+        await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
         const book = generateStoryBookFromLiveGitHub(dataset);
-        bookCache.set(target.owner, target.repo, book);
+        await bookRepository.save(target.owner, target.repo, book);
         return c.json({ book, discoveriesCount: catalog.discoveries.length });
       } catch (err) {
         const hasFallback = Boolean(getCuratedFallbackBook(target.owner, target.repo));
@@ -315,105 +291,6 @@ export function createApp(options?: CreateAppOptions) {
     }
   });
 
-  app.get('/api/journal', (c) => {
-    try {
-      const repo = resolveRepo();
-      const entries = repo.listEntries();
-      return c.json({
-        repoConfigured: true,
-        entries,
-      });
-    } catch (err) {
-      const message =
-        err instanceof RepoSecurityError
-          ? err.message
-          : 'Erro ao ler repositório local.';
-      return c.json(
-        {
-          repoConfigured: false,
-          entries: [],
-          error: message,
-        },
-        200
-      );
-    }
-  });
-
-  // In-memory ONLY: never writes to disk (100% local template structurer)
-  app.post('/api/drafts/entry', async (c) => {
-    try {
-      const body = await c.req.json();
-      const parsed = EntryDraftRequestSchema.safeParse(body);
-      if (!parsed.success) {
-        return c.json({ error: parsed.error.issues[0]?.message ?? 'Entrada inválida.' }, 400);
-      }
-
-      const repo = resolveRepo();
-      const templates = repo.readTemplates();
-      const proposal = buildLocalEntryDraft({
-        rawText: parsed.data.rawText,
-        targetSection: parsed.data.targetSection,
-        templates,
-      });
-
-      return c.json(proposal);
-    } catch {
-      return c.json({ error: 'Erro ao montar rascunho local.' }, 500);
-    }
-  });
-
-  // In-memory ONLY: never writes to disk (100% local weekly review template)
-  app.post('/api/drafts/weekly-review', async (c) => {
-    try {
-      const body = await c.req.json().catch(() => ({}));
-      const parsed = WeeklyReviewRequestSchema.safeParse(body);
-      if (!parsed.success) {
-        return c.json({ error: 'Formato de semana inválido (esperado YYYY-Www).' }, 400);
-      }
-
-      const repo = resolveRepo();
-      const reviewTemplate = repo.readTemplate('reviews');
-      const entries = repo.listEntries();
-      const proposal = buildLocalWeeklyReviewDraft({
-        weekId: parsed.data.weekId,
-        entries,
-        reviewTemplate,
-      });
-
-      return c.json(proposal);
-    } catch {
-      return c.json({ error: 'Erro ao montar revisão semanal local.' }, 500);
-    }
-  });
-
-  // ONLY endpoint allowed to write to disk — strictly gated by confirmedByUser: true
-  app.post('/api/entries/commit', async (c) => {
-    try {
-      const body = await c.req.json();
-      const parsed = CommitEntryRequestSchema.safeParse(body);
-      if (!parsed.success) {
-        return c.json(
-          { error: parsed.error.issues[0]?.message ?? 'Confirmação inválida.' },
-          400
-        );
-      }
-
-      const repo = resolveRepo();
-      const entry = repo.writeConfirmedEntry(
-        parsed.data.section,
-        parsed.data.filename,
-        parsed.data.markdownContent
-      );
-
-      return c.json({ entry }, 201);
-    } catch (err) {
-      if (err instanceof RepoSecurityError) {
-        return c.json({ error: err.message }, 403);
-      }
-      return c.json({ error: 'Erro ao gravar arquivo.' }, 500);
-    }
-  });
-
   return app;
 }
 
@@ -430,7 +307,7 @@ if (isDirectExecution) {
       port,
     },
     (info) => {
-      console.log(`[brainstorm-gba] Local API listening on http://127.0.0.1:${info.port}`);
+      console.log(`[github-storybook] Local API listening on http://127.0.0.1:${info.port}`);
     }
   );
 }

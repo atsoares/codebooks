@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { StoryBook } from '../../src/types/storybook';
+import type { BookRepository } from '../core/repositories';
 
 const DEFAULT_CACHE_DIR = path.resolve(process.cwd(), '.cache', 'github-books');
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -18,7 +19,7 @@ function safeCacheKey(owner: string, repo: string): string {
   return `${clean}.json`;
 }
 
-export class BookCacheStore {
+export class BookCacheStore implements BookRepository {
   private readonly cacheDir: string;
   private readonly ttlMs: number;
 
@@ -54,6 +55,10 @@ export class BookCacheStore {
     } catch {
       return null;
     }
+  }
+
+  save(owner: string, repo: string, book: StoryBook): void {
+    this.set(owner, repo, book);
   }
 
   set(owner: string, repo: string, book: StoryBook): void {

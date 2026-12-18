@@ -5,9 +5,11 @@ import type {
   DiscoveryCategory,
   DiscoveryEntity,
   DiscoveryItem,
-  DiscoveryStatus,
   PlacementRecommendation,
 } from '../../src/types/editorial';
+import type { DiscoveryEntityPatch, DiscoveryRepository } from '../core/repositories';
+
+export type { DiscoveryEntityPatch };
 
 const DEFAULT_DISCOVERIES_DIR = path.resolve(process.cwd(), '.cache', 'discoveries');
 const DISCOVERY_ID_REGEX = /^DISC-\d{3,}$/;
@@ -99,18 +101,12 @@ function safeRepoFolder(owner: string, repo: string): string {
   return clean;
 }
 
-export interface DiscoveryEntityPatch {
-  status?: DiscoveryStatus;
-  approved_for_writing?: boolean;
-  chapter_recommendation?: ChapterRecommendationShort;
-}
-
 /**
  * Persists each Discovery as an independent JSON entity file:
  *   .cache/discoveries/<owner>__<repo>/DISC-001.json
  *   .cache/discoveries/<owner>__<repo>/DISC-002.json
  */
-export class DiscoveryEntityStore {
+export class DiscoveryEntityStore implements DiscoveryRepository {
   private readonly baseDir: string;
 
   constructor(baseDir = DEFAULT_DISCOVERIES_DIR) {

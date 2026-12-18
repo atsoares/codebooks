@@ -126,27 +126,42 @@ export class GitHubApiError extends Error {
   }
 }
 
-function buildHeaders(): Record<string, string> {
+export interface GitHubFetchOptions {
+  /**
+   * Injectable GitHub bearer token (local PAT, OAuth token, or ephemeral GitHub App token).
+   * When explicitly provided (including empty string), overrides environment fallback so
+   * multi-tenant Cloud callers never leak global credentials.
+   */
+  authToken?: string;
+  /** Optional per-request timeout in ms (default: 12000). */
+  timeoutMs?: number;
+  /** Optional custom fetch implementation (useful for tests or non-Node runtimes). */
+  fetchImpl?: typeof fetch;
+}
+
+function buildHeaders(authToken?: string): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/vnd.github+json',
-    'User-Agent': 'github-project-storybook-local/1.0',
+    'User-Agent': 'github-project-storybook-core/1.0',
     'X-GitHub-Api-Version': '2022-11-28',
   };
-  const token = process.env.GITHUB_TOKEN?.trim();
+  const token = authToken?.trim();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }
   return headers;
 }
 
-async function fetchJson<T>(url: string, timeoutMs = 12_000): Promise<T> {
+async function fetchJson<T>(url: string, options?: GitHubFetchOptions): Promise<T> {
+  const timeoutMs = options?.timeoutMs ?? 12_000;
+  const fetchFn = options?.fetchImpl ?? fetch;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let res: Response;
   try {
-    res = await fetch(url, {
-      headers: buildHeaders(),
+    res = await fetchFn(url, {
+      headers: buildHeaders(options?.authToken),
       signal: controller.signal,
     });
   } catch (err) {
@@ -188,10 +203,11 @@ async function fetchOptional<T>(
   url: string,
   fallback: T,
   limitations: string[],
-  label: string
+  label: string,
+  options?: GitHubFetchOptions
 ): Promise<T> {
   try {
-    return await fetchJson<T>(url);
+    return await fetchJson<T>(url, options);
   } catch (err) {
     const reason =
       err instanceof GitHubApiError && err.code === 'RATE_LIMITED'
@@ -367,13 +383,22 @@ function computeLatestEvidenceDate(
  */
 export async function fetchLiveGitHubDataset(
   owner: string,
-  repo: string
+  repo: string,
+  options?: GitHubFetchOptions
 ): Promise<RawGitHubDataset> {
   const base = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
   const limitations: string[] = [];
 
+  const resolvedToken =
+    options && 'authToken' in options ? options.authToken : process.env.GITHUB_TOKEN;
+  const fetchOpts: GitHubFetchOptions = {
+    authToken: resolvedToken,
+    timeoutMs: options?.timeoutMs,
+    fetchImpl: options?.fetchImpl,
+  };
+
   // Primary repo metadata is required
-  const repoData = await fetchJson<RawGitHubRepo>(base);
+  const repoData = await fetchJson<RawGitHubRepo>(base, fetchOpts);
 
   const [
     readmeRaw,
@@ -389,49 +414,57 @@ export async function fetchLiveGitHubDataset(
       `${base}/readme`,
       null,
       limitations,
-      'README documentation'
+      'README documentation',
+      fetchOpts
     ),
     fetchOptional<RawGitHubContentEntry[]>(
       `${base}/contents`,
       [],
       limitations,
-      'Root directory structure'
+      'Root directory structure',
+      fetchOpts
     ),
     fetchOptional<Record<string, number>>(
       `${base}/languages`,
       {},
       limitations,
-      'Language breakdown'
+      'Language breakdown',
+      fetchOpts
     ),
     fetchOptional<RawGitHubPull[]>(
       `${base}/pulls?state=all&sort=popularity&direction=desc&per_page=25`,
       [],
       limitations,
-      'High-signal pull requests'
+      'High-signal pull requests',
+      fetchOpts
     ),
     fetchOptional<RawGitHubIssue[]>(
       `${base}/issues?state=all&sort=comments&direction=desc&per_page=25`,
       [],
       limitations,
-      'High-discussion issues'
+      'High-discussion issues',
+      fetchOpts
     ),
     fetchOptional<RawGitHubCommit[]>(
       `${base}/commits?per_page=25`,
       [],
       limitations,
-      'Commit history sample'
+      'Commit history sample',
+      fetchOpts
     ),
     fetchOptional<RawGitHubRelease[]>(
       `${base}/releases?per_page=15`,
       [],
       limitations,
-      'Published releases'
+      'Published releases',
+      fetchOpts
     ),
     fetchOptional<RawGitHubContributor[]>(
       `${base}/contributors?per_page=12`,
       [],
       limitations,
-      'Public contributors'
+      'Public contributors',
+      fetchOpts
     ),
   ]);
 
@@ -468,7 +501,8 @@ export async function fetchLiveGitHubDataset(
           `${base}/contents/${encodeURIComponent(manifestEntry.path)}`,
           null,
           limitations,
-          `Manifest (${manifestEntry.name})`
+          `Manifest (${manifestEntry.name})`,
+          fetchOpts
         )
       : Promise.resolve(null),
     archEntry
@@ -476,7 +510,8 @@ export async function fetchLiveGitHubDataset(
           `${base}/contents/${encodeURIComponent(archEntry.path)}`,
           null,
           limitations,
-          `Architecture/Contributing doc (${archEntry.name})`
+          `Architecture/Contributing doc (${archEntry.name})`,
+          fetchOpts
         )
       : Promise.resolve(null),
     changelogEntry
@@ -484,7 +519,8 @@ export async function fetchLiveGitHubDataset(
           `${base}/contents/${encodeURIComponent(changelogEntry.path)}`,
           null,
           limitations,
-          `Changelog (${changelogEntry.name})`
+          `Changelog (${changelogEntry.name})`,
+          fetchOpts
         )
       : Promise.resolve(null),
     docsDirEntry
@@ -492,7 +528,8 @@ export async function fetchLiveGitHubDataset(
           `${base}/contents/${encodeURIComponent(docsDirEntry.path)}`,
           [],
           limitations,
-          `Documentation directory (${docsDirEntry.name}/)`
+          `Documentation directory (${docsDirEntry.name}/)`,
+          fetchOpts
         )
       : Promise.resolve([]),
   ]);
