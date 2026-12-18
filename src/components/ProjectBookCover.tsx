@@ -1,4 +1,5 @@
 import { useRef, type CSSProperties } from 'react';
+import { downloadStoryBookMarkdown } from '../lib/exportBookMarkdown';
 import { resolveLocalizedText, type StoryBook } from '../types/storybook';
 import type { BookOriginRect } from './BookOpenCloseStage';
 import { CoverArtwork } from './CoverArtwork';
@@ -180,6 +181,14 @@ export function ProjectBookCover({
                 : book.provenance === 'illustrative_demo'
                   ? 'Analyze Live from GitHub'
                   : 'Refresh Live from GitHub'}
+            </button>
+            <button
+              type="button"
+              className="editorial-secondary-btn"
+              onClick={() => downloadStoryBookMarkdown(book, 'developer')}
+              title="Experimental evaluation export: download full book text as Markdown"
+            >
+              Export .md (Eval)
             </button>
           </div>
         </section>

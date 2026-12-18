@@ -1,0 +1,214 @@
+import {
+  resolveLocalizedText,
+  type ReadingPerspective,
+  type StoryBook,
+  type StoryPage,
+} from '../types/storybook';
+
+function renderPageMarkdown(page: StoryPage, lang?: string): string {
+  const lines: string[] = [];
+  const headline = resolveLocalizedText(page.headline, lang);
+  const eyebrow = page.eyebrow ? resolveLocalizedText(page.eyebrow, lang) : '';
+  const lead = page.lead ? resolveLocalizedText(page.lead, lang) : '';
+
+  lines.push(`## Page ${page.pageNumber} — ${headline}`);
+  if (eyebrow) {
+    lines.push(`*${eyebrow}* · Classification: \`${page.classification}\` · Layout: \`${page.layout}\``);
+  }
+  lines.push('');
+
+  if (lead) {
+    lines.push(`> ${lead}`);
+    lines.push('');
+  }
+
+  if (page.tocEntries && page.tocEntries.length > 0) {
+    for (const entry of page.tocEntries) {
+      lines.push(
+        `- **${entry.chapterNumber}. ${resolveLocalizedText(entry.title, lang)}** (${entry.period}) — p. ${entry.startPageNumber}`
+      );
+    }
+    lines.push('');
+  }
+
+  if (page.orientation) {
+    lines.push(`- **Intended Audience:** ${resolveLocalizedText(page.orientation.audience, lang)}`);
+    lines.push(`- **Prerequisites:** ${resolveLocalizedText(page.orientation.prerequisites, lang)}`);
+    lines.push(`- **Latest Verified Evidence:** ${page.orientation.latestEvidenceDate}`);
+    if (page.orientation.learningOutcomes.length > 0) {
+      lines.push('- **What You Will Explore:**');
+      for (const item of page.orientation.learningOutcomes) {
+        lines.push(`  - ${resolveLocalizedText(item, lang)}`);
+      }
+    }
+    lines.push('');
+  }
+
+  if (page.body && page.body.length > 0) {
+    for (const para of page.body) {
+      lines.push(resolveLocalizedText(para, lang));
+      lines.push('');
+    }
+  }
+
+  if (page.timelineEvents && page.timelineEvents.length > 0) {
+    for (const ev of page.timelineEvents) {
+      lines.push(
+        `- **${ev.date} — ${resolveLocalizedText(ev.title, lang)}:** ${resolveLocalizedText(ev.detail, lang)}`
+      );
+    }
+    lines.push('');
+  }
+
+  if (page.decision) {
+    lines.push(`**Question / Proposal:** ${resolveLocalizedText(page.decision.question, lang)}`);
+    lines.push('');
+    lines.push(`**Context:** ${resolveLocalizedText(page.decision.context, lang)}`);
+    lines.push('');
+    if (page.decision.alternatives.length > 0) {
+      lines.push('**Alternatives & Paths:**');
+      for (const alt of page.decision.alternatives) {
+        lines.push(`- ${resolveLocalizedText(alt, lang)}`);
+      }
+      lines.push('');
+    }
+    lines.push(`**Recorded Outcome:** ${resolveLocalizedText(page.decision.outcome, lang)}`);
+    lines.push('');
+  }
+
+  if (page.discussions && page.discussions.length > 0) {
+    for (const d of page.discussions) {
+      lines.push(`> "${d.originalQuote}" — @${d.author} ([${d.evidenceLabel}](${d.evidenceUrl}))`);
+      lines.push(`> Context: ${resolveLocalizedText(d.context, lang)}`);
+      lines.push('');
+    }
+  }
+
+  if (page.evolution) {
+    lines.push(
+      `- **${resolveLocalizedText(page.evolution.beforeLabel, lang)}:** ${resolveLocalizedText(page.evolution.beforeText, lang)}`
+    );
+    lines.push(
+      `- **${resolveLocalizedText(page.evolution.afterLabel, lang)}:** ${resolveLocalizedText(page.evolution.afterText, lang)}`
+    );
+    lines.push(`- **Note:** ${resolveLocalizedText(page.evolution.whyItChanged, lang)}`);
+    lines.push('');
+  }
+
+  if (page.contributors && page.contributors.length > 0) {
+    lines.push(
+      `**Observed Contributors:** ${page.contributors.map((c) => `[@${c.login}](${c.profileUrl})`).join(', ')}`
+    );
+    lines.push('');
+  }
+
+  if (page.codeSnippet) {
+    lines.push(`**${resolveLocalizedText(page.codeSnippet.caption, lang)}:**`);
+    lines.push('```' + (page.codeSnippet.language || 'text'));
+    lines.push(page.codeSnippet.code);
+    lines.push('```');
+    lines.push('');
+  }
+
+  if (page.referenceIndex && page.referenceIndex.length > 0) {
+    for (let i = 0; i < page.referenceIndex.length; i++) {
+      const ref = page.referenceIndex[i];
+      lines.push(
+        `${i + 1}. [${ref.label}](${ref.url}) (\`${ref.kind}\`${ref.date ? ` · ${ref.date}` : ''})`
+      );
+    }
+    lines.push('');
+  }
+
+  if (page.evidence.length > 0) {
+    lines.push(
+      `**Sources:** ${page.evidence.map((ev) => `[${ev.label}](${ev.url})`).join(' · ')}`
+    );
+    lines.push('');
+  }
+
+  return lines.join('\n');
+}
+
+/**
+ * Experimental evaluation utility: exports the complete StoryBook text (including both
+ * Developer and Product/Business perspective notes, evidence links, and Quality Gate metadata)
+ * into a single portable Markdown document for benchmarking against repo-archaeology tools.
+ */
+export function exportStoryBookToMarkdown(
+  book: StoryBook,
+  perspective: ReadingPerspective = 'developer',
+  readingLanguage?: string
+): string {
+  const edition = book.editions[perspective];
+  const otherPerspective: ReadingPerspective =
+    perspective === 'developer' ? 'product' : 'developer';
+  const otherEdition = book.editions[otherPerspective];
+
+  const lines: string[] = [];
+  lines.push(`# ${resolveLocalizedText(book.title, readingLanguage)}`);
+  lines.push(`> ${resolveLocalizedText(book.subtitle, readingLanguage)}`);
+  lines.push('');
+  lines.push(`- **Repository:** [${book.owner}/${book.repo}](${book.repoUrl})`);
+  lines.push(`- **Edition Perspective:** \`${perspective}\``);
+  lines.push(`- **Period Covered:** ${book.period}`);
+  lines.push(`- **Provenance:** \`${book.provenance}\` — ${resolveLocalizedText(book.provenanceNote, readingLanguage)}`);
+  if (book.latestEvidenceDate) {
+    lines.push(`- **Latest Verified Evidence:** ${book.latestEvidenceDate}`);
+  }
+  if (book.qualityReport) {
+    lines.push(
+      `- **Deterministic Quality Gate:** ${book.qualityReport.passed ? 'PASSED' : 'NEEDS REVIEW'} (${book.qualityReport.score}/100)`
+    );
+  }
+  lines.push(
+    `- **Evidence Sample:** ${book.evidenceSummary.pullRequestsAnalyzed} PRs · ${book.evidenceSummary.issuesAnalyzed} issues · ${book.evidenceSummary.commitsAnalyzed} commits · ${book.evidenceSummary.releasesAnalyzed} releases`
+  );
+  if (book.languages.length > 0) {
+    lines.push(`- **Languages:** ${book.languages.join(', ')}`);
+  }
+  lines.push('');
+  lines.push('---');
+  lines.push('');
+
+  for (const page of edition.pages) {
+    lines.push(renderPageMarkdown(page, readingLanguage));
+    lines.push('---');
+    lines.push('');
+  }
+
+  // Include compact comparison summary of the alternate perspective's chapter framing
+  lines.push(
+    `## Alternate Perspective Summary (${otherPerspective === 'developer' ? 'Developer' : 'Product / Business'})`
+  );
+  lines.push('');
+  for (const ch of otherEdition.chapters) {
+    lines.push(
+      `- **${ch.number}. ${resolveLocalizedText(ch.title, readingLanguage)}:** ${resolveLocalizedText(ch.introduction, readingLanguage)}`
+    );
+  }
+  lines.push('');
+
+  return lines.join('\n').trim() + '\n';
+}
+
+export function downloadStoryBookMarkdown(
+  book: StoryBook,
+  perspective: ReadingPerspective = 'developer',
+  readingLanguage?: string
+): void {
+  const markdown = exportStoryBookToMarkdown(book, perspective, readingLanguage);
+  const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const filename = `${book.owner}-${book.repo}-${perspective}-book.md`
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]/g, '-');
+
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

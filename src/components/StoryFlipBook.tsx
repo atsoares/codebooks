@@ -7,6 +7,7 @@ import {
   type CSSProperties,
 } from 'react';
 import { PageFlip } from 'page-flip';
+import { downloadStoryBookMarkdown } from '../lib/exportBookMarkdown';
 import {
   buildFlipSequenceToSpread,
   computeFlipDurationMs,
@@ -589,6 +590,14 @@ export function StoryFlipBook({
             onClick={onOpenFootprint}
           >
             My Footprint
+          </button>
+          <button
+            type="button"
+            className="editorial-link-btn"
+            onClick={() => downloadStoryBookMarkdown(book, perspective, readingLanguage)}
+            title="Experimental evaluation export: download full book text as Markdown"
+          >
+            Export .md
           </button>
           <button type="button" className="editorial-link-btn" onClick={onShareBook}>
             Share Book
