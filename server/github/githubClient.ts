@@ -37,12 +37,24 @@ export interface RawGitHubIssue {
   state: 'open' | 'closed';
   created_at: string;
   updated_at: string;
+  closed_at?: string | null;
   html_url: string;
   body: string | null;
   comments: number;
   user: { login: string; html_url: string } | null;
   pull_request?: unknown;
   labels?: Array<{ name: string }>;
+}
+
+export interface RepoDiscussionExcerpt {
+  parentType: 'pull_request' | 'issue';
+  parentNumber: number;
+  parentTitle: string;
+  parentUrl: string;
+  commentUrl: string;
+  author: string;
+  date: string;
+  body: string;
 }
 
 export interface RawGitHubCommit {
@@ -99,9 +111,13 @@ export interface RawGitHubDataset {
   readmeExcerpt: string | null;
   topLevelEntries: RawGitHubContentEntry[];
   docsEntries?: RawGitHubContentEntry[];
+  /** Entries inside formal proposal/governance directories (rfcs/, keps/, adrs/, proposals/). */
+  proposalEntries?: RawGitHubContentEntry[];
   manifestSummary?: RepoManifestSummary | null;
   architectureDoc?: RepoDocExcerpt | null;
   changelogDoc?: RepoDocExcerpt | null;
+  /** Top non-bot review/discussion comments from anchor PRs/issues (P1.1). */
+  anchorDiscussions?: RepoDiscussionExcerpt[];
   latestEvidenceDate?: string;
   languages: string[];
   pulls: RawGitHubPull[];
@@ -288,7 +304,9 @@ export function parseManifestContent(
           .map((m) => m[1])
           .slice(0, 8)
       : [];
-    const depsSection = rawContent.match(/\[dependencies\]([\s\S]*?)(?:\r?\n\[|$)/)?.[1] ?? '';
+    // Support both [dependencies] and Rust monorepo [workspace.dependencies]
+    const depsSection =
+      rawContent.match(/\[(?:workspace\.)?dependencies\]([\s\S]*?)(?:\r?\n\[|$)/)?.[1] ?? '';
     const dependencies = Array.from(depsSection.matchAll(/^\s*([a-zA-Z0-9_-]+)\s*=/gm))
       .map((m) => m[1])
       .slice(0, 12);
@@ -515,6 +533,7 @@ export async function fetchLiveGitHubDataset(
   const archEntry = findEntry(['architecture.md', 'contributing.md', 'design.md']);
   const changelogEntry = findEntry(['changelog.md', 'history.md', 'releases.md']);
   const docsDirEntry = findEntry(['docs', 'doc', 'documentation'], 'dir');
+  const proposalDirEntry = findEntry(['rfcs', 'keps', 'adrs', 'proposals', 'text'], 'dir');
 
   const defaultBranch = repoData.default_branch || 'main';
   const blobUrl = (filePath: string) => `${repoData.html_url}/blob/${defaultBranch}/${filePath}`;
@@ -542,6 +561,7 @@ export async function fetchLiveGitHubDataset(
     archRaw,
     changelogRaw,
     docsContents,
+    proposalContents,
     earlyCommits,
     midCommits,
     historicalPullSearch,
@@ -580,6 +600,15 @@ export async function fetchLiveGitHubDataset(
           [],
           limitations,
           `Documentation directory (${docsDirEntry.name}/)`,
+          fetchOpts
+        )
+      : Promise.resolve([]),
+    proposalDirEntry
+      ? fetchOptional<RawGitHubContentEntry[]>(
+          `${base}/contents/${encodeURIComponent(proposalDirEntry.path)}`,
+          [],
+          limitations,
+          `Proposals/RFCs directory (${proposalDirEntry.name}/)`,
           fetchOpts
         )
       : Promise.resolve([]),
@@ -653,13 +682,17 @@ export async function fetchLiveGitHubDataset(
   const docsEntries = Array.isArray(docsContents)
     ? docsContents.slice(0, 20).map((e) => ({ name: e.name, path: e.path, type: e.type }))
     : [];
+  const proposalEntries = Array.isArray(proposalContents)
+    ? proposalContents.slice(0, 20).map((e) => ({ name: e.name, path: e.path, type: e.type }))
+    : [];
 
   const languages = Object.keys(languagesMap);
   if (languages.length === 0 && repoData.language) {
     languages.push(repoData.language);
   }
 
-  // Merge historical merged PRs (early/mid era) with recent popular PRs, deduplicated by PR number
+  // Merge historical merged PRs (early/mid era) with recent popular PRs, deduplicated by PR number.
+  // IMPORTANT: use closed_at ?? created_at (NEVER updated_at!) so old PRs preserve true historical dates.
   const seenPrNums = new Set(pulls.map((p) => p.number));
   const mergedPulls: RawGitHubPull[] = [...pulls];
   for (const item of historicalPullSearch?.items ?? []) {
@@ -669,7 +702,7 @@ export async function fetchLiveGitHubDataset(
       number: item.number,
       title: item.title,
       state: item.state,
-      merged_at: item.updated_at,
+      merged_at: item.closed_at ?? item.created_at,
       created_at: item.created_at,
       updated_at: item.updated_at,
       html_url: item.html_url,
@@ -720,14 +753,89 @@ export async function fetchLiveGitHubDataset(
     ? deletionCommitSearch.items
     : [];
 
+  // P1.1: Fetch substantive non-bot discussion comments from top 2 anchor PRs/issues
+  const anchorTargets: Array<{
+    type: 'pull_request' | 'issue';
+    number: number;
+    title: string;
+    url: string;
+  }> = [];
+  const topAnchorPr = mergedPulls.find((p) => (p.comments ?? 0) >= 3) ?? mergedPulls[0];
+  if (topAnchorPr) {
+    anchorTargets.push({
+      type: 'pull_request',
+      number: topAnchorPr.number,
+      title: topAnchorPr.title,
+      url: topAnchorPr.html_url,
+    });
+  }
+  const topAnchorIssue = issues.find((i) => i.comments >= 5) ?? issues[0];
+  if (topAnchorIssue && topAnchorIssue.number !== topAnchorPr?.number) {
+    anchorTargets.push({
+      type: 'issue',
+      number: topAnchorIssue.number,
+      title: topAnchorIssue.title,
+      url: topAnchorIssue.html_url,
+    });
+  }
+
+  const rawCommentsPerAnchor = await Promise.all(
+    anchorTargets.map((target) =>
+      fetchOptional<
+        Array<{
+          html_url: string;
+          created_at: string;
+          body: string | null;
+          user: { login: string; type?: string } | null;
+        }>
+      >(
+        `${base}/issues/${target.number}/comments?per_page=8`,
+        [],
+        limitations,
+        `Discussion comments (#${target.number})`,
+        fetchOpts
+      )
+    )
+  );
+
+  const AUTOMATED_COMMENTER_REGEX =
+    /(\[bot\]$|^(ghost|claassistant|codecov|coveralls|danger|bors|mergify|stale|vercel|netlify|sentry-io|k8s-ci-robot|facebook-github-bot|dependabot|renovate)$|-bot$)/i;
+  const AUTOMATED_BODY_REGEX =
+    /(data-danger-table|cla-assistant\.io|codecov\.io|coveralls\.io|^<table\b|^\[!\[)/i;
+
+  const anchorDiscussions: RepoDiscussionExcerpt[] = [];
+  rawCommentsPerAnchor.forEach((commentList, idx) => {
+    const target = anchorTargets[idx];
+    if (!target || !Array.isArray(commentList)) return;
+    for (const c of commentList) {
+      const login = c.user?.login ?? '';
+      if (!login || c.user?.type === 'Bot' || AUTOMATED_COMMENTER_REGEX.test(login)) continue;
+      const body = (c.body ?? '').trim();
+      if (body.length < 40 || AUTOMATED_BODY_REGEX.test(body)) continue;
+      anchorDiscussions.push({
+        parentType: target.type,
+        parentNumber: target.number,
+        parentTitle: target.title,
+        parentUrl: target.url,
+        commentUrl: c.html_url,
+        author: login,
+        date: (c.created_at ?? '').slice(0, 10),
+        body: body.slice(0, 500),
+      });
+      if (anchorDiscussions.length >= 4) break;
+    }
+  });
+
   return {
     repo: repoData,
     readmeExcerpt,
     topLevelEntries,
     docsEntries,
+    proposalEntries,
     manifestSummary,
     architectureDoc,
     changelogDoc,
+    anchorDiscussions,
     latestEvidenceDate,
     languages,
     pulls: mergedPulls,

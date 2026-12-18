@@ -121,6 +121,12 @@ export interface ResearchCoverage {
   latestEvidenceDate: string;
 }
 
+export interface ContributorDomainProfile {
+  login: string;
+  domains: string[];
+  evidenceCount: number;
+}
+
 export interface RepositoryUnderstanding {
   fullName: string;
   whatItDoes: string;
@@ -128,6 +134,7 @@ export interface RepositoryUnderstanding {
   technicalNature: string;
   topLevelModules: string[];
   historicalCoverage: string;
+  contributorDomains?: ContributorDomainProfile[];
   researchCoverage?: ResearchCoverage;
   researchLimitations: string[];
 }

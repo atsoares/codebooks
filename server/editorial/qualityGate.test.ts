@@ -383,4 +383,163 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     const refPage = book.editions.developer.pages.find((p) => p.layout === 'reference-index');
     expect(refPage?.referenceIndex?.some((r) => r.kind === 'commit')).toBe(true);
   });
+
+  it('P1 & Multi-Repo Fixes: parses Cargo [workspace.dependencies], filters camelCase symbol renames, maps contributor domains, and surfaces anchor quotes & proposals', () => {
+    const cargoWorkspace = parseManifestContent(
+      'Cargo.toml',
+      '[workspace]\nmembers = ["cli", "runtime", "ext/http"]\n\n[workspace.dependencies]\ntokio = "1.40"\ndeno_core = "0.310"\nserde = "1.0"\n',
+      'https://github.com/denoland/deno/blob/main/Cargo.toml'
+    );
+    expect(cargoWorkspace?.ecosystem).toBe('rust');
+    expect(cargoWorkspace?.workspaces).toEqual(['cli', 'runtime', 'ext/http']);
+    expect(cargoWorkspace?.dependencies).toEqual(['tokio', 'deno_core', 'serde']);
+
+    const p1Dataset: RawGitHubDataset = {
+      repo: {
+        name: 'deno-like',
+        full_name: 'org/deno-like',
+        owner: { login: 'org', html_url: 'https://github.com/org' },
+        html_url: 'https://github.com/org/deno-like',
+        description: 'A modern runtime for JavaScript and TypeScript.',
+        created_at: '2018-05-15T00:00:00Z',
+        updated_at: '2026-06-01T00:00:00Z',
+        pushed_at: '2026-06-01T00:00:00Z',
+        language: 'Rust',
+        topics: ['rust', 'runtime'],
+        stargazers_count: 95000,
+        forks_count: 5000,
+        open_issues_count: 200,
+        default_branch: 'main',
+      },
+      readmeExcerpt: 'A secure runtime for JavaScript and TypeScript built on V8 and Rust.',
+      topLevelEntries: [
+        { name: 'cli', path: 'cli', type: 'dir' },
+        { name: 'runtime', path: 'runtime', type: 'dir' },
+        { name: 'rfcs', path: 'rfcs', type: 'dir' },
+        { name: 'Cargo.toml', path: 'Cargo.toml', type: 'file' },
+      ],
+      proposalEntries: [
+        { name: '0001-permissions.md', path: 'rfcs/0001-permissions.md', type: 'file' },
+        { name: '0002-node-compat.md', path: 'rfcs/0002-node-compat.md', type: 'file' },
+      ],
+      manifestSummary: cargoWorkspace,
+      languages: ['Rust', 'TypeScript'],
+      pulls: [
+        {
+          number: 101,
+          title: 'runtime: optimize async worker scheduler and cache',
+          state: 'closed',
+          merged_at: '2022-03-10T00:00:00Z',
+          created_at: '2022-03-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/deno-like/pull/101',
+          body: null,
+          user: { login: 'ry', html_url: 'https://github.com/ry' },
+        },
+        {
+          number: 102,
+          title: 'core: refactor runtime engine memory layout',
+          state: 'closed',
+          merged_at: '2023-07-15T00:00:00Z',
+          created_at: '2023-07-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/deno-like/pull/102',
+          body: null,
+          user: { login: 'ry', html_url: 'https://github.com/ry' },
+        },
+        {
+          number: 103,
+          title: 'security: enforce TLS permission flags on HTTP client',
+          state: 'closed',
+          merged_at: '2024-04-20T00:00:00Z',
+          created_at: '2024-04-10T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/deno-like/pull/103',
+          body: null,
+          user: { login: 'alice', html_url: 'https://github.com/alice' },
+        },
+        {
+          number: 104,
+          title: 'auth: harden OAuth token permission checks',
+          state: 'closed',
+          merged_at: '2024-09-10T00:00:00Z',
+          created_at: '2024-09-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+          html_url: 'https://github.com/org/deno-like/pull/104',
+          body: null,
+          user: { login: 'alice', html_url: 'https://github.com/alice' },
+        },
+      ],
+      issues: [
+        {
+          number: 55,
+          title: 'RFC: Permission prompt ergonomics for production workloads',
+          state: 'closed',
+          comments: 42,
+          created_at: '2021-06-01T00:00:00Z',
+          updated_at: '2021-08-01T00:00:00Z',
+          html_url: 'https://github.com/org/deno-like/issues/55',
+          body: null,
+          user: { login: 'alice', html_url: 'https://github.com/alice' },
+        },
+      ],
+      anchorDiscussions: [
+        {
+          parentNumber: 55,
+          parentType: 'issue',
+          parentTitle: 'RFC: Permission prompt ergonomics for production workloads',
+          parentUrl: 'https://github.com/org/deno-like/issues/55',
+          author: 'ry',
+          body: 'We chose explicit opt-in flags because silent ambient authority caused the exact security issues we wanted to avoid.',
+          date: '2021-06-03T12:00:00Z',
+          commentUrl: 'https://github.com/org/deno-like/issues/55#issuecomment-1',
+        },
+      ],
+      commits: [],
+      renameCommits: [
+        {
+          sha: 'aaa1111',
+          html_url: 'https://github.com/org/deno-like/commit/aaa1111',
+          commit: { message: 'Rename sendMsgFromObject to sendMsg', author: { date: '2020-01-01T00:00:00Z' } },
+          author: { login: 'ry', html_url: 'https://github.com/ry' },
+        },
+        {
+          sha: 'bbb2222',
+          html_url: 'https://github.com/org/deno-like/commit/bbb2222',
+          commit: { message: 'Rename foo_bar to baz_qux', author: { date: '2020-02-01T00:00:00Z' } },
+          author: { login: 'ry', html_url: 'https://github.com/ry' },
+        },
+      ],
+      releases: [],
+      contributors: [
+        { login: 'ry', html_url: 'https://github.com/ry', contributions: 1200 },
+        { login: 'alice', html_url: 'https://github.com/alice', contributions: 450 },
+        { login: 'bob', html_url: 'https://github.com/bob', contributions: 80 },
+      ],
+      limitations: ['Stratified REST sample only.'],
+    };
+
+    const catalog = runEditorialDiscovery(p1Dataset);
+    // Internal camelCase / snake_case renames must NOT trigger Domain & Concept Renames
+    expect(catalog.discoveries.some((d) => d.title.includes('Domain & Concept Renames'))).toBe(false);
+    // Formal proposals directory must be surfaced in System Architecture discovery
+    const archDisc = catalog.discoveries.find((d) =>
+      d.title.includes('System Architecture, Dependencies & Module Map')
+    );
+    expect(archDisc?.evidence.some((e) => e.id === 'ev-proposals-dir')).toBe(true);
+    // Verbatim anchor discussion quote must be surfaced in Collective Stewardship discovery
+    const commDisc = catalog.discoveries.find((d) =>
+      d.title.includes('Collective Stewardship & High-Engagement Debates')
+    );
+    expect(commDisc?.evidence.some((e) => e.url.includes('#issuecomment-1'))).toBe(true);
+
+    // Contributor Domain Specialization Map (T05) must populate StoryBook.contributors[].roleLabel
+    const book = generateStoryBookFromLiveGitHub(p1Dataset);
+    const ry = book.contributors.find((c) => c.login === 'ry');
+    const alice = book.contributors.find((c) => c.login === 'alice');
+    const bob = book.contributors.find((c) => c.login === 'bob');
+    expect(ry?.roleLabel.default).toContain('Runtime & Core');
+    expect(alice?.roleLabel.default).toContain('Auth & Security');
+    expect(bob?.roleLabel.default).toBe('Public Contributor');
+  });
 });

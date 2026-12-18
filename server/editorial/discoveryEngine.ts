@@ -1,5 +1,6 @@
 import type {
   ChapterFormat,
+  ContributorDomainProfile,
   DiscoveryCategory,
   DiscoveryEvidenceItem,
   DiscoveryItem,
@@ -242,12 +243,82 @@ const INVESTIGATIVE_PATTERNS: TechnicalThemePattern[] = [
   },
 ];
 
+const CONTRIBUTOR_DOMAIN_BUCKETS: Array<{ label: string; regex: RegExp }> = [
+  { label: 'API & Integrations', regex: /\b(api|webhook|sdk|rest|graphql|endpoint|client|http|rpc|mcp|cli)\b/i },
+  { label: 'Auth & Security', regex: /\b(auth|oauth|sso|rbac|acl|security|token|session|permission|tls|cve)\b/i },
+  { label: 'UI & Frontend', regex: /\b(ui|ux|css|style|layout|view|component|modal|button|editor|theme|a11y|dom|render)\b/i },
+  { label: 'Runtime & Core', regex: /\b(runtime|compiler|engine|core|scheduler|worker|async|thread|memory|perf|cache|vm)\b/i },
+  { label: 'Data & Persistence', regex: /\b(db|sql|postgres|sqlite|clickhouse|redis|migration|schema|model|query|storage|index)\b/i },
+  { label: 'Specs & Governance', regex: /\b(rfc|kep|adr|proposal|spec|docs|readme|changelog|policy|governance)\b/i },
+  { label: 'Testing & Tooling', regex: /\b(test|ci|build|lint|release|deploy|docker|workflow|benchmark|tooling)\b/i },
+];
+
+/**
+ * Builds a deterministic Contributor Domain Specialization Map (T05: author x subsystem)
+ * from observed PRs and historical commits. Only assigns domains backed by >= 2 items
+ * and never equates volume with contribution quality.
+ */
+function buildContributorDomainMap(dataset: RawGitHubDataset): ContributorDomainProfile[] {
+  const countsByAuthor = new Map<string, { total: number; domains: Map<string, number> }>();
+
+  const recordText = (login: string | undefined, text: string) => {
+    if (!login || /\[bot\]$/i.test(login) || /^dependabot|renovate|github-actions/i.test(login)) {
+      return;
+    }
+    const key = login.toLowerCase();
+    let entry = countsByAuthor.get(key);
+    if (!entry) {
+      entry = { total: 0, domains: new Map<string, number>() };
+      countsByAuthor.set(key, entry);
+    }
+    entry.total += 1;
+    for (const bucket of CONTRIBUTOR_DOMAIN_BUCKETS) {
+      if (bucket.regex.test(text)) {
+        entry.domains.set(bucket.label, (entry.domains.get(bucket.label) ?? 0) + 1);
+      }
+    }
+  };
+
+  for (const pr of dataset.pulls) {
+    const labelStr = (pr.labels ?? []).map((l) => l.name).join(' ');
+    recordText(pr.user?.login, `${pr.title} ${labelStr}`);
+  }
+  const seenShas = new Set<string>();
+  for (const c of [...(dataset.historicalCommits ?? []), ...dataset.commits]) {
+    if (seenShas.has(c.sha)) continue;
+    seenShas.add(c.sha);
+    const subject = c.commit.message.split('\n')[0] ?? '';
+    recordText(c.author?.login, subject);
+  }
+
+  const profiles: ContributorDomainProfile[] = [];
+  for (const [loginKey, data] of countsByAuthor.entries()) {
+    const rankedDomains = [...data.domains.entries()]
+      .filter(([, count]) => count >= 2)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 2)
+      .map(([label]) => label);
+
+    if (rankedDomains.length > 0) {
+      profiles.push({
+        login: loginKey,
+        domains: rankedDomains,
+        evidenceCount: data.total,
+      });
+    }
+  }
+
+  return profiles.sort((a, b) => b.evidenceCount - a.evidenceCount).slice(0, 12);
+}
+
 function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnderstanding {
   const {
     repo,
     readmeExcerpt,
     topLevelEntries,
     docsEntries = [],
+    proposalEntries = [],
+    anchorDiscussions = [],
     manifestSummary,
     architectureDoc,
     changelogDoc,
@@ -288,8 +359,14 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
   if (architectureDoc) sourcesInvestigated.push(architectureDoc.path);
   if (changelogDoc) sourcesInvestigated.push(changelogDoc.path);
   if (docsEntries.length > 0) sourcesInvestigated.push(`docs/ (${docsEntries.length} entries)`);
+  if (proposalEntries.length > 0) {
+    sourcesInvestigated.push(`Formal proposals (${proposalEntries.length} entries)`);
+  }
   if (pulls.length > 0) sourcesInvestigated.push(`${pulls.length} pull requests`);
   if (issues.length > 0) sourcesInvestigated.push(`${issues.length} issues`);
+  if (anchorDiscussions.length > 0) {
+    sourcesInvestigated.push(`${anchorDiscussions.length} anchor discussion comments`);
+  }
   if (releases.length > 0) sourcesInvestigated.push(`${releases.length} releases`);
   if (commits.length > 0) sourcesInvestigated.push(`${commits.length} commits`);
 
@@ -299,6 +376,8 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
   if (releases.length === 0) sourcesUnavailable.push('GitHub Releases');
   sourcesUnavailable.push('GitHub Discussions & full git commit graph (requires GraphQL/clone)');
 
+  const contributorDomains = buildContributorDomainMap(dataset);
+
   return {
     fullName: repo.full_name,
     whatItDoes: repo.description?.trim() || documentedPurpose,
@@ -306,6 +385,7 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
     technicalNature,
     topLevelModules: topDirs,
     historicalCoverage,
+    contributorDomains: contributorDomains.length > 0 ? contributorDomains : undefined,
     researchCoverage: {
       sourcesInvestigated,
       sourcesUnavailable,
@@ -736,6 +816,10 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     /\b(rename|rebrand|replace)\s+([a-z][a-z0-9_-]{2,22})\s+(?:to|=>|->|into|with)\s+([a-z][a-z0-9_-]{2,22})\b/i;
   const TRIVIAL_RENAME_NOISE =
     /\b(typo|lint|test|spec|helper|variable|param|arg|import|file|css|class|icon|partial|fixture|migration|column|method|function)\b/i;
+  // Filter out internal code-symbol renames (lowerCamelCase like sendMsgFromObject or snake_case like foo_bar)
+  // while preserving product/domain terms (Splat, Bubble, bubbles, cards, django-sentry).
+  const isInternalCodeSymbol = (token: string): boolean =>
+    /^[a-z]+[A-Z]/.test(token) || token.includes('_');
 
   const renamePool = [...(dataset.renameCommits ?? []), ...(dataset.historicalCommits ?? [])]
     .map((c) => ({
@@ -746,13 +830,16 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       author: c.author?.login ?? c.commit.author?.name,
       subject: c.commit.message.split('\n')[0]?.trim() ?? '',
     }))
-    .filter(
-      (c, idx, arr) =>
-        Boolean(c.date) &&
-        arr.findIndex((x) => x.sha === c.sha) === idx &&
-        EXPLICIT_RENAME_REGEX.test(c.subject) &&
-        !TRIVIAL_RENAME_NOISE.test(c.subject)
-    )
+    .filter((c, idx, arr) => {
+      if (!c.date || arr.findIndex((x) => x.sha === c.sha) !== idx) return false;
+      if (TRIVIAL_RENAME_NOISE.test(c.subject)) return false;
+      const match = c.subject.match(EXPLICIT_RENAME_REGEX);
+      if (!match) return false;
+      const fromToken = match[2] ?? '';
+      const toToken = match[3] ?? '';
+      if (isInternalCodeSymbol(fromToken) || isInternalCodeSymbol(toToken)) return false;
+      return true;
+    })
     .sort((a, b) => a.date!.localeCompare(b.date!));
 
   if (renamePool.length >= 2) {
@@ -1075,15 +1162,17 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     relatedDiscoveryIds: [],
   });
 
-  // 4b. System Architecture, Manifest & Documentation Topology (Increment 1 — grounded technical understanding)
+  // 4b. System Architecture, Manifest & Documentation Topology (Increment 1 + P1.3 proposals)
   const manifest = dataset.manifestSummary;
   const archDoc = dataset.architectureDoc;
   const docsEntries = dataset.docsEntries ?? [];
+  const proposalEntries = dataset.proposalEntries ?? [];
   const hasRichArchSources =
     Boolean(archDoc) ||
     (Boolean(manifest) &&
       (manifest!.dependencies.length > 0 || manifest!.workspaces.length > 0)) ||
-    docsEntries.length >= 2;
+    docsEntries.length >= 2 ||
+    proposalEntries.length >= 2;
 
   if (hasRichArchSources) {
     const archEv: DiscoveryEvidenceItem[] = [];
@@ -1134,6 +1223,20 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         role: 'supporting',
         proves: 'Repository maintains dedicated technical documentation alongside source modules.',
         doesNotProve: 'Directory listing alone does not verify documentation completeness.',
+      });
+    }
+    if (proposalEntries.length >= 2) {
+      const proposalDirName = proposalEntries[0]?.path.split('/')[0] ?? 'proposals';
+      archEv.push({
+        id: 'ev-proposals-dir',
+        sourceType: 'doc',
+        identifier: `${proposalDirName}/ (${proposalEntries.length} specs)`,
+        url: `${repo.html_url}/tree/${repo.default_branch}/${proposalDirName}`,
+        date: understanding.researchCoverage?.latestEvidenceDate,
+        summary: `Formal design proposals / ADRs / RFCs include: ${proposalEntries.slice(0, 5).map((p) => p.name).join(', ')}.`,
+        role: 'direct',
+        proves: `Repository uses a structured "${proposalDirName}/" process to record architectural proposals and design specs.`,
+        doesNotProve: 'Listing proposal files alone does not establish which specs were implemented versus superseded.',
       });
     }
 
@@ -1197,11 +1300,26 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     });
   }
 
-  // 5. Collective Stewardship & Community Discussions (only if contributors + high-comment issues exist)
+  // 5. Collective Stewardship & Community Discussions (P1.1: enriched with real anchor discussion comments)
   const topDebatedIssues = substantiveIssues.filter((i) => i.comments >= 10).slice(0, 3);
-  if (contributors.length >= 3 && topDebatedIssues.length >= 1) {
+  const anchorDiscussions = dataset.anchorDiscussions ?? [];
+  if (contributors.length >= 3 && (topDebatedIssues.length >= 1 || anchorDiscussions.length >= 1)) {
+    const quoteEv: DiscoveryEvidenceItem[] = anchorDiscussions.slice(0, 3).map((d, idx) => ({
+      id: `ev-comm-quote-${d.parentNumber}-${idx}`,
+      sourceType: d.parentType,
+      identifier: `${d.parentType === 'pull_request' ? 'PR' : 'Issue'} #${d.parentNumber} comment`,
+      url: d.commentUrl,
+      date: shortDate(d.date),
+      author: d.author,
+      summary: cleanExcerpt(d.body, 180),
+      role: 'direct',
+      proves: `Verbatim public comment by @${d.author} on "${cleanExcerpt(d.parentTitle, 64)}" (${shortDate(d.date)}).`,
+      doesNotProve: 'Single comment captures one contributor perspective rather than full team consensus.',
+    }));
+
     const commEv: DiscoveryEvidenceItem[] = [
-      ...topDebatedIssues.map((iss) => ({
+      ...quoteEv,
+      ...topDebatedIssues.slice(0, Math.max(1, 3 - quoteEv.length)).map((iss) => ({
         id: `ev-comm-iss-${iss.number}`,
         sourceType: 'issue' as const,
         identifier: `Issue #${iss.number}`,
@@ -1227,26 +1345,34 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
     const commScores = buildScorecard({
       historicalSignificance: 4,
-      technicalOrProductDepth: 3,
-      evidenceStrength: 4,
-      narrativePotential: 4,
+      technicalOrProductDepth: quoteEv.length > 0 ? 4 : 3,
+      evidenceStrength: quoteEv.length >= 2 ? 5 : 4,
+      narrativePotential: quoteEv.length > 0 ? 5 : 4,
       readerValue: 4,
       originality: 4,
       researchPotential: 4,
     });
     const commStatus = deriveLifecycleStatus(commScores);
+    const leadIssueComments = topDebatedIssues[0]?.comments;
 
     discoveries.push({
       id: nextId(),
       title: `Collective Stewardship & High-Engagement Debates`,
       category: 'community_collaboration',
       status: commStatus,
-      editorialHypothesis: `Public threads with ${topDebatedIssues[0].comments}+ comments alongside ${contributors.length}+ observed contributors illustrate how decisions in ${repo.name} are negotiated in the open.`,
-      discoverySummary: `Highlighted ${topDebatedIssues.length} high-discussion issues alongside public contributor stewardship.`,
+      editorialHypothesis: leadIssueComments
+        ? `Public threads with ${leadIssueComments}+ comments alongside ${contributors.length}+ observed contributors illustrate how decisions in ${repo.name} are negotiated in the open.`
+        : `Verbatim discussion excerpts across anchor threads and ${contributors.length}+ observed contributors illustrate how decisions in ${repo.name} are negotiated in the open.`,
+      discoverySummary:
+        quoteEv.length > 0
+          ? `Captured ${quoteEv.length} verbatim contributor comments from anchor threads alongside ${topDebatedIssues.length} high-discussion issues.`
+          : `Highlighted ${topDebatedIssues.length} high-discussion issues alongside public contributor stewardship.`,
       whyItMatters: 'Open-source software is shaped as much by public review and disagreement as by individual commits.',
       evidence: commEv,
       evidenceLimitations: [
-        'GitHub Discussions and code-review comment bodies are not fetched in unauthenticated REST mode.',
+        quoteEv.length > 0
+          ? `Sampled ${quoteEv.length} substantive non-bot comments from anchor threads; full GitHub Discussions require GraphQL.`
+          : 'GitHub Discussions and code-review comment bodies are not fetched in unauthenticated REST mode.',
       ],
       scores: commScores,
       perspectiveRelevance: {
@@ -1254,7 +1380,11 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         product: { relevant: true, angle: 'How user feedback and community requests influence product direction.', score: 5 },
       },
       researchGaps: ['Fetch GitHub Discussions via GraphQL when authenticated.'],
-      recommendedResearch: [`Review top comments on Issue #${topDebatedIssues[0].number}.`],
+      recommendedResearch: [
+        topDebatedIssues[0]
+          ? `Review full thread on Issue #${topDebatedIssues[0].number}.`
+          : `Review full discussion thread on ${quoteEv[0]?.identifier ?? 'anchor PR'}.`,
+      ],
       chapterPotential: {
         format: 'community-history',
         placement: derivePlacement(commScores, commStatus),

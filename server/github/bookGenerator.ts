@@ -236,15 +236,25 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
   const visual = deriveVisualIdentity(owner, repoName, repo.language);
   const period = `${yearOf(repo.created_at)}–${yearOf(repo.pushed_at || repo.updated_at)}`;
 
-  const mappedContributors: BookContributor[] = contributors.map((c) => ({
-    login: c.login,
-    avatarUrl: c.avatar_url,
-    profileUrl: c.html_url,
-    contributionsCount: c.contributions,
-    roleLabel: lt('Public Contributor'),
-  }));
-
   const discoveryCatalog = runEditorialDiscovery(dataset);
+  const domainByLogin = new Map(
+    (discoveryCatalog.understanding.contributorDomains ?? []).map((p) => [
+      p.login.toLowerCase(),
+      p.domains.join(' · '),
+    ])
+  );
+
+  const mappedContributors: BookContributor[] = contributors.map((c) => {
+    const observedDomains = domainByLogin.get(c.login.toLowerCase());
+    return {
+      login: c.login,
+      avatarUrl: c.avatar_url,
+      profileUrl: c.html_url,
+      contributionsCount: c.contributions,
+      roleLabel: lt(observedDomains ? `Observed: ${observedDomains}` : 'Public Contributor'),
+    };
+  });
+
   const devPlan = buildEditorialBookPlan(discoveryCatalog, 'developer', period);
   const productPlan = buildEditorialBookPlan(discoveryCatalog, 'product', period);
 
