@@ -85,30 +85,19 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     expect(screen.queryByRole('tab', { name: 'Developer' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Product / Business' })).not.toBeInTheDocument();
 
-    // Clicking Chapter 02 in Table of Contents navigates to its spread (where Developer & Product differ)
+    // Clicking Chapter 02 in Table of Contents navigates to its spread
     const tocButtons = await screen.findAllByRole('button', { name: /Go to Chapter/i });
     expect(tocButtons.length).toBeGreaterThanOrEqual(2);
     fireEvent.click(tocButtons[1]);
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
-    // Both Developer & Product Post-Its appear in distinct slots, start closed, and expand independently
-    const devPostIt = screen.getByTestId('perspective-postit-developer');
-    const prodPostIt = screen.getByTestId('perspective-postit-product');
-    expect(devPostIt).toHaveAttribute('data-expanded', 'false');
-    expect(prodPostIt).toHaveAttribute('data-expanded', 'false');
-    expect(devPostIt.className).not.toBe(prodPostIt.className);
+    // Post-Its are removed; instead Margin Notes highlights carry distinct non-repeating insight tooltips
+    expect(screen.queryByTestId('perspective-postit-developer')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('perspective-postit-product')).not.toBeInTheDocument();
+    const tooltips = screen.queryAllByRole('tooltip');
+    expect(tooltips.length).toBeGreaterThanOrEqual(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /Expand Developer margin note/i }));
-    expect(devPostIt).toHaveAttribute('data-expanded', 'true');
-    expect(prodPostIt).toHaveAttribute('data-expanded', 'false');
-
-    fireEvent.click(
-      screen.getByRole('button', { name: /Expand Product and Business margin note/i })
-    );
-    expect(prodPostIt).toHaveAttribute('data-expanded', 'true');
-    expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
-
-    // Margin Notes toggle hides/shows Post-Its and highlights smoothly
+    // Margin Notes toggle hides/shows highlights & insight tooltips smoothly
     const notesToggle = screen.getByRole('button', { name: /Margin Notes: On/i });
     expect(notesToggle).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(notesToggle);

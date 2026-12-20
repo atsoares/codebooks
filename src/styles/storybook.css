@@ -921,6 +921,11 @@ body,
 .story-book-shell {
   width: min(94vw, 980px);
   height: min(76vh, 620px);
+  overflow: visible !important;
+}
+
+.story-book-shell .spread-pages {
+  overflow: visible !important;
 }
 
 .reader-bottom-bar {
@@ -1983,7 +1988,7 @@ body,
   background: #c2841f;
 }
 
-/* Color-matched Book Highlighter (syncs with Developer blue & Product amber Post-Its) */
+/* Color-matched Book Highlighter & Rich Insight Tooltip (Margin Notes) */
 .ed-highlighter {
   position: relative;
   color: inherit;
@@ -2009,26 +2014,69 @@ body,
   box-shadow: none;
 }
 
-.reader-screen[data-notes-visible='true'] .ed-highlighter:hover::after {
-  content: attr(data-tooltip);
+.ed-margin-tooltip {
   position: absolute;
   left: 0;
-  bottom: calc(100% + 6px);
-  z-index: 30;
-  width: max-content;
-  max-width: 240px;
-  padding: 5px 9px;
-  border-radius: 5px;
-  background: #23201c;
-  color: #faf6ee;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
-  line-height: 1.35;
+  top: calc(100% + 8px);
+  z-index: 40;
+  width: 268px;
+  max-width: min(268px, 78vw);
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: #fdfbf6;
+  color: #26221c;
+  border: 1px solid rgba(90, 82, 70, 0.22);
+  box-shadow: 0 12px 28px rgba(24, 20, 14, 0.2);
+  font-family: var(--font-body);
+  font-size: 11.5px;
+  line-height: 1.45;
   font-style: normal;
   font-weight: 400;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
   pointer-events: none;
-  white-space: normal;
+  opacity: 0;
+  transform: translateY(-4px) scale(0.98);
+  transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.ed-highlighter-developer .ed-margin-tooltip {
+  border-top: 3px solid #2f6587;
+  background: #f5f9fc;
+}
+
+.ed-highlighter-product .ed-margin-tooltip {
+  border-top: 3px solid #c2841f;
+  background: #fefaf0;
+}
+
+.ed-margin-tooltip-badge {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.ed-highlighter-developer .ed-margin-tooltip-badge {
+  color: #245372;
+}
+
+.ed-highlighter-product .ed-margin-tooltip-badge {
+  color: #8c5c12;
+}
+
+.ed-margin-tooltip-body {
+  display: block;
+  color: #2e2a24;
+}
+
+.reader-screen[data-notes-visible='true'] .ed-highlighter:hover .ed-margin-tooltip,
+.reader-screen[data-notes-visible='true'] .ed-highlighter:focus-visible .ed-margin-tooltip {
+  opacity: 1;
+  transform: translateY(0) scale(1);
 }
 
 /* Show only the active perspective's label/body inside the sticky note */

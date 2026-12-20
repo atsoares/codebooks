@@ -1,22 +1,15 @@
-import { useState, type CSSProperties } from 'react';
+import type { CSSProperties } from 'react';
 import {
   resolveLocalizedText,
   type BookVisualIdentity,
   type EvidenceClassification,
-  type ReadingPerspective,
   type StoryPage,
 } from '../types/storybook';
 
-export interface PagePostItNote {
-  eyebrow: string;
-  body: string;
-}
-
-export interface PagePostItData {
-  developerSlot: 0 | 1 | 2 | 3;
-  productSlot: 0 | 1 | 2 | 3;
-  developer: PagePostItNote;
-  product: PagePostItNote;
+export interface PageMarginInsight {
+  lens: 'developer' | 'product';
+  badge: string;
+  text: string;
 }
 
 interface EditorialPageViewProps {
@@ -26,9 +19,7 @@ interface EditorialPageViewProps {
   readingLanguage?: string;
   includeTestId?: boolean;
   onNavigateToPage?: (pageNumber: number) => void;
-  postIt?: PagePostItData | null;
-  highlightLens?: 'developer' | 'product' | null;
-  activePerspective?: ReadingPerspective;
+  marginInsight?: PageMarginInsight | null;
 }
 
 function classificationTag(c: EvidenceClassification): string {
@@ -55,26 +46,22 @@ export function EditorialPageView({
   readingLanguage = 'en',
   includeTestId = false,
   onNavigateToPage,
-  postIt = null,
-  highlightLens = null,
+  marginInsight = null,
 }: EditorialPageViewProps) {
-  const [devExpanded, setDevExpanded] = useState(false);
-  const [prodExpanded, setProdExpanded] = useState(false);
-
-  const renderHighlightedLead = (text: string, lens: 'developer' | 'product' | null) => {
-    if (!lens) return text;
-    const tooltip =
-      lens === 'developer'
-        ? 'Developer insight — open the blue Dev Note post-it for details'
-        : 'Product / Business insight — open the amber Product Note post-it for details';
+  const renderHighlightedLead = (text: string, insight: PageMarginInsight | null) => {
+    if (!insight) return text;
     return (
       <mark
-        className={`ed-highlighter ed-highlighter-${lens}`}
-        data-highlight-lens={lens}
-        data-tooltip={tooltip}
-        title={tooltip}
+        className={`ed-highlighter ed-highlighter-${insight.lens}`}
+        data-highlight-lens={insight.lens}
+        data-testid={includeTestId ? `margin-highlight-${insight.lens}` : undefined}
+        tabIndex={0}
       >
         {text}
+        <span className="ed-margin-tooltip" role="tooltip">
+          <span className="ed-margin-tooltip-badge">{insight.badge}</span>
+          <span className="ed-margin-tooltip-body">{insight.text}</span>
+        </span>
       </mark>
     );
   };
@@ -140,7 +127,7 @@ export function EditorialPageView({
               <p className="ed-page-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -179,7 +166,7 @@ export function EditorialPageView({
               <p className="ed-page-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -222,7 +209,7 @@ export function EditorialPageView({
               <p className="ed-page-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -259,7 +246,7 @@ export function EditorialPageView({
               <p className="ed-chapter-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -275,7 +262,7 @@ export function EditorialPageView({
               <p className="ed-page-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -305,7 +292,10 @@ export function EditorialPageView({
             <div className="ed-decision-card">
               <div className="ed-decision-label">Question / Proposal</div>
               <p className="ed-decision-question">
-                {resolveLocalizedText(page.decision.question, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.decision.question, readingLanguage),
+                  marginInsight
+                )}
               </p>
 
               <div className="ed-decision-label">Context</div>
@@ -341,7 +331,7 @@ export function EditorialPageView({
               <p className="ed-page-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -397,7 +387,7 @@ export function EditorialPageView({
               <p className="ed-page-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -442,7 +432,7 @@ export function EditorialPageView({
               <p className="ed-page-lead">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.lead, readingLanguage),
-                  highlightLens
+                  marginInsight
                 )}
               </p>
             )}
@@ -464,95 +454,6 @@ export function EditorialPageView({
           </div>
         )}
       </div>
-
-      {/* Dual Physical Post-It Margin Notes stuck directly onto this page in distinct positions */}
-      {postIt && (
-        <>
-          <aside
-            className={`page-postit page-postit-${side} page-postit-slot-${postIt.developerSlot}`}
-            data-postit-page={page.pageNumber}
-            data-perspective="developer"
-            data-expanded={devExpanded ? 'true' : 'false'}
-            data-testid={includeTestId ? 'perspective-postit-developer' : undefined}
-            aria-label="Developer perspective margin note"
-          >
-            <button
-              type="button"
-              className="page-postit-tab"
-              data-postit-action="open"
-              onClick={() => setDevExpanded(true)}
-              aria-label="Expand Developer margin note"
-            >
-              <span className="page-postit-tab-fold" aria-hidden="true" />
-              <span className="page-postit-tab-label">Dev Note</span>
-            </button>
-
-            <div className="page-postit-card">
-              <div className="postit-tape" aria-hidden="true" />
-              <div className="postit-header">
-                <span className="postit-badge">Developer Lens</span>
-                <div className="postit-actions">
-                  <button
-                    type="button"
-                    className="postit-mini-btn"
-                    data-postit-action="close"
-                    onClick={() => setDevExpanded(false)}
-                    aria-label="Close Developer margin note"
-                    title="Fold note back to tab"
-                  >
-                    –
-                  </button>
-                </div>
-              </div>
-              <div className="postit-eyebrow">{postIt.developer.eyebrow}</div>
-              <p className="postit-body">{postIt.developer.body}</p>
-              <div className="postit-corner-curl" aria-hidden="true" />
-            </div>
-          </aside>
-
-          <aside
-            className={`page-postit page-postit-${side} page-postit-slot-${postIt.productSlot}`}
-            data-postit-page={page.pageNumber}
-            data-perspective="product"
-            data-expanded={prodExpanded ? 'true' : 'false'}
-            data-testid={includeTestId ? 'perspective-postit-product' : undefined}
-            aria-label="Product and Business perspective margin note"
-          >
-            <button
-              type="button"
-              className="page-postit-tab"
-              data-postit-action="open"
-              onClick={() => setProdExpanded(true)}
-              aria-label="Expand Product and Business margin note"
-            >
-              <span className="page-postit-tab-fold" aria-hidden="true" />
-              <span className="page-postit-tab-label">Product Note</span>
-            </button>
-
-            <div className="page-postit-card">
-              <div className="postit-tape" aria-hidden="true" />
-              <div className="postit-header">
-                <span className="postit-badge">Product / Business Lens</span>
-                <div className="postit-actions">
-                  <button
-                    type="button"
-                    className="postit-mini-btn"
-                    data-postit-action="close"
-                    onClick={() => setProdExpanded(false)}
-                    aria-label="Close Product and Business margin note"
-                    title="Fold note back to tab"
-                  >
-                    –
-                  </button>
-                </div>
-              </div>
-              <div className="postit-eyebrow">{postIt.product.eyebrow}</div>
-              <p className="postit-body">{postIt.product.body}</p>
-              <div className="postit-corner-curl" aria-hidden="true" />
-            </div>
-          </aside>
-        </>
-      )}
 
       {/* Footer: Source Evidence Links + Page Number */}
       <footer className="ed-sheet-footer">

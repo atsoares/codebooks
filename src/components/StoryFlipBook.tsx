@@ -22,32 +22,62 @@ import {
 } from '../types/storybook';
 import {
   EditorialPageView,
-  type PagePostItData,
-  type PagePostItNote,
+  type PageMarginInsight,
 } from './EditorialPageView';
 
-function extractNoteFromPage(
-  page: StoryPage | null | undefined,
-  lang: string
-): PagePostItNote | null {
-  if (!page) return null;
-  const eyebrow = page.eyebrow ? resolveLocalizedText(page.eyebrow, lang) : '';
-  const headline = resolveLocalizedText(page.headline, lang);
-  const lead = page.lead ? resolveLocalizedText(page.lead, lang) : '';
-  const body =
-    lead ||
-    (page.evolution ? resolveLocalizedText(page.evolution.afterText, lang) : '') ||
-    (page.decision?.alternatives[0]
-      ? resolveLocalizedText(page.decision.alternatives[0], lang)
-      : '') ||
-    (page.body?.[0] ? resolveLocalizedText(page.body[0], lang) : '') ||
-    (page.timelineEvents?.[0]
-      ? `${resolveLocalizedText(page.timelineEvents[0].title, lang)} — ${resolveLocalizedText(page.timelineEvents[0].detail, lang)}`
-      : '') ||
-    headline;
+function normalizeCompare(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+}
 
-  if (!body) return null;
-  return { eyebrow: eyebrow || headline, body };
+/**
+ * Picks the first candidate insight that adds genuinely new context
+ * (never repeating or being a substring of the highlighted text).
+ */
+function pickDistinctInsight(
+  highlightedText: string,
+  candidates: Array<string | null | undefined>
+): string | null {
+  const normHighlight = normalizeCompare(highlightedText);
+  if (!normHighlight) return null;
+  for (const raw of candidates) {
+    const clean = raw?.trim();
+    if (!clean || clean.length < 24) continue;
+    const normCand = normalizeCompare(clean);
+    if (
+      normCand === normHighlight ||
+      normHighlight.includes(normCand) ||
+      normCand.includes(normHighlight)
+    ) {
+      continue;
+    }
+    return clean.length > 220 ? `${clean.slice(0, 217).trimEnd()}…` : clean;
+  }
+  return null;
+}
+
+function collectCandidateInsights(page: StoryPage | null | undefined, lang: string): string[] {
+  if (!page) return [];
+  const out: string[] = [];
+  if (page.lead) out.push(resolveLocalizedText(page.lead, lang));
+  if (page.decision?.outcome) out.push(resolveLocalizedText(page.decision.outcome, lang));
+  if (page.decision?.alternatives?.[0]) {
+    out.push(resolveLocalizedText(page.decision.alternatives[0], lang));
+  }
+  if (page.evolution?.afterText) out.push(resolveLocalizedText(page.evolution.afterText, lang));
+  if (page.evolution?.whyItChanged) {
+    out.push(resolveLocalizedText(page.evolution.whyItChanged, lang));
+  }
+  if (page.body) {
+    for (const para of page.body) {
+      out.push(resolveLocalizedText(para, lang));
+    }
+  }
+  if (page.timelineEvents?.[0]) {
+    out.push(
+      `${resolveLocalizedText(page.timelineEvents[0].title, lang)} — ${resolveLocalizedText(page.timelineEvents[0].detail, lang)}`
+    );
+  }
+  return out;
 }
 
 interface StoryFlipBookProps {
@@ -116,70 +146,93 @@ export function StoryFlipBook({
 
   const totalSpreads = Math.max(1, evenPages.length / 2);
 
-  // Precompute per-page physical Post-Its and color-matched text highlighter lenses per spread
-  const { postItsByPageIndex, highlightLensByPageIndex } = useMemo(() => {
-    const map = new Map<number, PagePostItData>();
-    const highlightMap = new Map<number, 'developer' | 'product'>();
-    const findMatchingProduct = (devPage: StoryPage, index: number): StoryPage | null => {
-      if (devPage.chapterId) {
-        return (
-          productEdition.pages.find(
-            (p) => p.chapterId === devPage.chapterId && p.layout === devPage.layout
-          ) ??
-          productEdition.pages.find(
-            (p) => p.chapterId === devPage.chapterId && p.layout !== 'chapter-opening'
-          ) ??
-          productEdition.pages.find((p) => p.chapterId === devPage.chapterId) ??
-          null
-        );
-      }
-      return productEdition.pages[index] ?? null;
+  // Precompute distinct, non-repeating Margin Note insights per highlighted page.
+  // Left chapter-opening pages get amber Product / Business insights;
+  // right body pages get blue Developer insights — never duplicating the highlighted passage.
+  const marginInsightsByPageIndex = useMemo(() => {
+    const insightMap = new Map<number, PageMarginInsight>();
+
+    const findProductChapterPages = (
+      chapterId: string | undefined,
+      leftIdx: number,
+      rightIdx: number
+    ) => {
+      const byChapterOpening = chapterId
+        ? productEdition.pages.find(
+            (p) => p.chapterId === chapterId && p.layout === 'chapter-opening'
+          )
+        : undefined;
+      const byChapterBody = chapterId
+        ? productEdition.pages.find(
+            (p) => p.chapterId === chapterId && p.layout !== 'chapter-opening'
+          )
+        : undefined;
+      return {
+        prodOpening: byChapterOpening ?? productEdition.pages[leftIdx] ?? null,
+        prodBody: byChapterBody ?? productEdition.pages[rightIdx] ?? null,
+      };
     };
 
-    let postItOrdinal = 0;
     for (let s = 0; s < totalSpreads; s++) {
       const leftIdx = s * 2;
       const rightIdx = s * 2 + 1;
       const leftPage = evenPages[leftIdx] ?? null;
       const rightPage = evenPages[rightIdx] ?? null;
 
-      // Prefer checking rightPage first (body evidence), then leftPage
-      const candidates: Array<{ page: StoryPage | null; idx: number }> = [
-        { page: rightPage, idx: rightIdx },
-        { page: leftPage, idx: leftIdx },
-      ];
+      const leftHighlightedText = leftPage?.lead
+        ? resolveLocalizedText(leftPage.lead, readingLanguage)
+        : leftPage?.decision?.question
+          ? resolveLocalizedText(leftPage.decision.question, readingLanguage)
+          : null;
 
-      for (const { page: devPage, idx } of candidates) {
-        if (!devPage) continue;
-        const matchedProd = findMatchingProduct(devPage, idx);
-        const devNote = extractNoteFromPage(devPage, readingLanguage);
-        const prodNote = extractNoteFromPage(matchedProd, readingLanguage);
-        if (!devNote || !prodNote) continue;
-        if (devNote.eyebrow === prodNote.eyebrow && devNote.body === prodNote.body) continue;
+      if (leftPage?.chapterId && leftHighlightedText) {
+        const { prodOpening, prodBody } = findProductChapterPages(
+          leftPage.chapterId,
+          leftIdx,
+          rightIdx
+        );
+        const productInsight = pickDistinctInsight(leftHighlightedText, [
+          ...collectCandidateInsights(prodBody, readingLanguage),
+          ...collectCandidateInsights(prodOpening, readingLanguage),
+        ]);
+        if (productInsight) {
+          insightMap.set(leftIdx, {
+            lens: 'product',
+            badge: 'Product / Business Insight',
+            text: productInsight,
+          });
+        }
+      }
 
-        // Place BOTH Developer & Product Post-Its in vertically opposite slots (TOP vs BOTTOM: 0↔2, 1↔3)
-        // so they can NEVER overlap even when both are expanded simultaneously.
-        const targetIdx =
-          leftPage && leftPage.layout === 'chapter-opening' ? leftIdx : idx;
-        const developerSlot = (postItOrdinal % 4) as 0 | 1 | 2 | 3;
-        const productSlot = ((postItOrdinal + 2) % 4) as 0 | 1 | 2 | 3;
-        postItOrdinal += 1;
-        map.set(targetIdx, {
-          developerSlot,
-          productSlot,
-          developer: devNote,
-          product: prodNote,
-        });
+      const rightHighlightedText = rightPage?.lead
+        ? resolveLocalizedText(rightPage.lead, readingLanguage)
+        : rightPage?.decision?.question
+          ? resolveLocalizedText(rightPage.decision.question, readingLanguage)
+          : null;
 
-        // Color-match key passages on this spread to the corresponding Post-It lens:
-        // Amber highlight on the left chapter-opening framing (Product/Business),
-        // Blue highlight on the right technical/evidence lead (Developer).
-        if (leftPage?.lead) highlightMap.set(leftIdx, 'product');
-        if (rightPage?.lead) highlightMap.set(rightIdx, 'developer');
-        break;
+      if (rightPage?.chapterId && rightHighlightedText) {
+        const devInsight = pickDistinctInsight(rightHighlightedText, [
+          rightPage.decision?.outcome
+            ? resolveLocalizedText(rightPage.decision.outcome, readingLanguage)
+            : null,
+          rightPage.evolution?.whyItChanged
+            ? resolveLocalizedText(rightPage.evolution.whyItChanged, readingLanguage)
+            : null,
+          ...(rightPage.body ?? []).map((b) => resolveLocalizedText(b, readingLanguage)),
+          rightPage.timelineEvents?.[0]
+            ? `${resolveLocalizedText(rightPage.timelineEvents[0].title, readingLanguage)}: ${resolveLocalizedText(rightPage.timelineEvents[0].detail, readingLanguage)}`
+            : null,
+        ]);
+        if (devInsight) {
+          insightMap.set(rightIdx, {
+            lens: 'developer',
+            badge: 'Developer Insight',
+            text: devInsight,
+          });
+        }
       }
     }
-    return { postItsByPageIndex: map, highlightLensByPageIndex: highlightMap };
+    return insightMap;
   }, [evenPages, totalSpreads, productEdition.pages, readingLanguage]);
 
   useEffect(() => {
@@ -374,10 +427,6 @@ export function StoryFlipBook({
         const nextSpread = Math.floor(pageIdx / 2);
         currentSpreadRef.current = nextSpread;
         setSpreadIndex(nextSpread);
-        // Keep Post-Its closed by default when arriving on a new page
-        stage
-          .querySelectorAll<HTMLElement>('.page-postit[data-expanded="true"]')
-          .forEach((el) => el.setAttribute('data-expanded', 'false'));
       });
 
       instance.on('changeState', (e) => {
@@ -412,11 +461,10 @@ export function StoryFlipBook({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest('[data-toc-page]') ||
-        target?.closest('.page-postit') ||
         target?.closest('a[href]') ||
         target?.closest('button')
       ) {
-        // Prevent StPageFlip from hijacking TOC, Post-It, or link clicks as a page-drag gesture
+        // Prevent StPageFlip from hijacking TOC or link clicks as a page-drag gesture
         e.stopPropagation();
         return;
       }
@@ -438,24 +486,6 @@ export function StoryFlipBook({
 
     const onStageClick = (e: Event) => {
       const target = e.target as HTMLElement | null;
-      const postItActionBtn = target?.closest<HTMLElement>('[data-postit-action]');
-      if (postItActionBtn) {
-        e.preventDefault();
-        e.stopPropagation();
-        const action = postItActionBtn.getAttribute('data-postit-action');
-        const postItEl = postItActionBtn.closest<HTMLElement>('.page-postit');
-        if (action === 'open' && postItEl) {
-          postItEl.setAttribute('data-expanded', 'true');
-          postItEl.classList.remove('is-peeling');
-          void postItEl.offsetWidth;
-          postItEl.classList.add('is-peeling');
-          window.setTimeout(() => postItEl.classList.remove('is-peeling'), 520);
-        } else if (action === 'close' && postItEl) {
-          postItEl.setAttribute('data-expanded', 'false');
-        }
-        return;
-      }
-
       const tocButton = target?.closest<HTMLElement>('[data-toc-page]');
       if (!tocButton) return;
       const pageNum = Number(tocButton.getAttribute('data-toc-page'));
@@ -592,8 +622,7 @@ export function StoryFlipBook({
             readingLanguage={readingLanguage}
             includeTestId
             onNavigateToPage={navigateToPage}
-            postIt={postItsByPageIndex.get(mobilePageIndex) ?? null}
-            highlightLens={highlightLensByPageIndex.get(mobilePageIndex) ?? null}
+            marginInsight={marginInsightsByPageIndex.get(mobilePageIndex) ?? null}
           />
         </div>
       ) : (
@@ -614,8 +643,7 @@ export function StoryFlipBook({
                   readingLanguage={readingLanguage}
                   includeTestId
                   onNavigateToPage={navigateToPage}
-                  postIt={postItsByPageIndex.get(spreadIndex * 2) ?? null}
-                  highlightLens={highlightLensByPageIndex.get(spreadIndex * 2) ?? null}
+                  marginInsight={marginInsightsByPageIndex.get(spreadIndex * 2) ?? null}
                 />
                 <EditorialPageView
                   page={evenPages[spreadIndex * 2 + 1] ?? null}
@@ -624,8 +652,7 @@ export function StoryFlipBook({
                   readingLanguage={readingLanguage}
                   includeTestId
                   onNavigateToPage={navigateToPage}
-                  postIt={postItsByPageIndex.get(spreadIndex * 2 + 1) ?? null}
-                  highlightLens={highlightLensByPageIndex.get(spreadIndex * 2 + 1) ?? null}
+                  marginInsight={marginInsightsByPageIndex.get(spreadIndex * 2 + 1) ?? null}
                 />
               </div>
             )}
@@ -642,9 +669,7 @@ export function StoryFlipBook({
                     visual={book.visual}
                     side={idx % 2 === 0 ? 'left' : 'right'}
                     readingLanguage={readingLanguage}
-                    postIt={postItsByPageIndex.get(idx) ?? null}
-                    highlightLens={highlightLensByPageIndex.get(idx) ?? null}
-                    activePerspective={perspective}
+                    marginInsight={marginInsightsByPageIndex.get(idx) ?? null}
                   />
                 </div>
               ))}
