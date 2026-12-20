@@ -94,9 +94,7 @@ export function StoryFlipBook({
   const inFlightDeltaRef = useRef(0);
   const currentSpreadRef = useRef(0);
   const drainTimerRef = useRef<number | null>(null);
-  const prevPerspectiveRef = useRef<ReadingPerspective>(perspective);
-  const onChangePerspectiveRef = useRef(onChangePerspective);
-  onChangePerspectiveRef.current = onChangePerspective;
+  void onChangePerspective;
 
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [mobilePageIndex, setMobilePageIndex] = useState(0);
@@ -157,14 +155,16 @@ export function StoryFlipBook({
         if (!devNote || !prodNote) continue;
         if (devNote.eyebrow === prodNote.eyebrow && devNote.body === prodNote.body) continue;
 
-        // Place the sticky note on the Chapter Opening (left page) when available so it rests
-        // in generous archival whitespace and curls naturally with that sheet; vary slot per page.
+        // Place BOTH Developer & Product Post-Its on the sheet in guaranteed distinct slots
+        // (0↔2 or 1↔3) so they never overlap and both curl naturally with the page.
         const targetIdx =
           leftPage && leftPage.layout === 'chapter-opening' ? leftIdx : idx;
-        const slot = (postItOrdinal % 4) as 0 | 1 | 2 | 3;
+        const developerSlot = (postItOrdinal % 4) as 0 | 1 | 2 | 3;
+        const productSlot = ((postItOrdinal + 2) % 4) as 0 | 1 | 2 | 3;
         postItOrdinal += 1;
         map.set(targetIdx, {
-          slot,
+          developerSlot,
+          productSlot,
           developer: devNote,
           product: prodNote,
         });
@@ -173,41 +173,6 @@ export function StoryFlipBook({
     }
     return map;
   }, [evenPages, totalSpreads, productEdition.pages, readingLanguage]);
-
-  // Sync perspective attribute onto cloned StPageFlip Post-Its without remounting the book
-  useEffect(() => {
-    const stage = stageRef.current;
-    const perspectiveChanged = prevPerspectiveRef.current !== perspective;
-    prevPerspectiveRef.current = perspective;
-    if (!stage) return;
-
-    const allPostIts = stage.querySelectorAll<HTMLElement>('.page-postit');
-    allPostIts.forEach((el) => {
-      el.setAttribute('data-perspective', perspective);
-    });
-
-    if (!perspectiveChanged) return;
-
-    // Peel open ONLY the Post-It on the currently visible spread (if one exists)
-    const visibleLeftNum = evenPages[currentSpreadRef.current * 2]?.pageNumber;
-    const visibleRightNum = evenPages[currentSpreadRef.current * 2 + 1]?.pageNumber;
-    const reducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-
-    allPostIts.forEach((el) => {
-      const pageNum = Number(el.getAttribute('data-postit-page'));
-      if (pageNum === visibleLeftNum || pageNum === visibleRightNum) {
-        el.setAttribute('data-expanded', 'true');
-        if (!reducedMotion) {
-          el.classList.remove('is-peeling');
-          void el.offsetWidth;
-          el.classList.add('is-peeling');
-          window.setTimeout(() => el.classList.remove('is-peeling'), 520);
-        }
-      }
-    });
-  }, [perspective, evenPages]);
 
   useEffect(() => {
     const onResize = () => {
@@ -388,9 +353,9 @@ export function StoryFlipBook({
         usePortrait: false,
         autoSize: false,
         useMouseEvents: true,
-        showPageCorners: true,
-        disableFlipByClick: false,
-        clickEventForward: true, // Allows clicking GitHub evidence links inside pages!
+        showPageCorners: false, // Disable hover corner lift; flip only when actively dragging the outer edge
+        disableFlipByClick: true, // Prevent accidental flips on click so text selection & links stay natural
+        clickEventForward: true, // Allows clicking GitHub evidence & contributor links inside pages
         mobileScrollSupport: false,
         swipeDistance: 24,
         startPage: preservedSpread * 2,
@@ -434,15 +399,32 @@ export function StoryFlipBook({
       setUseStaticFallback(true);
     }
 
+    const EDGE_DRAG_ZONE_PX = 52;
     const onStagePointerDown = (e: Event) => {
       const target = e.target as HTMLElement | null;
       if (
         target?.closest('[data-toc-page]') ||
         target?.closest('.page-postit') ||
-        target?.closest('a[href]')
+        target?.closest('a[href]') ||
+        target?.closest('button')
       ) {
-        // Prevent StPageFlip from hijacking TOC, Post-It, or source link clicks as a page-drag gesture
+        // Prevent StPageFlip from hijacking TOC, Post-It, or link clicks as a page-drag gesture
         e.stopPropagation();
+        return;
+      }
+
+      // Allow native text selection everywhere inside the page body;
+      // only let StPageFlip initiate a page-drag when clicking near the outer left/right page edge.
+      if ('clientX' in e && typeof (e as MouseEvent).clientX === 'number') {
+        const rect = stage.getBoundingClientRect();
+        if (rect.width > 0) {
+          const relX = (e as MouseEvent).clientX - rect.left;
+          const isOuterEdge =
+            relX <= EDGE_DRAG_ZONE_PX || relX >= rect.width - EDGE_DRAG_ZONE_PX;
+          if (!isOuterEdge) {
+            e.stopPropagation();
+          }
+        }
       }
     };
 
@@ -462,10 +444,6 @@ export function StoryFlipBook({
           window.setTimeout(() => postItEl.classList.remove('is-peeling'), 520);
         } else if (action === 'close' && postItEl) {
           postItEl.setAttribute('data-expanded', 'false');
-        } else if (action === 'switch-to-product') {
-          onChangePerspectiveRef.current('product');
-        } else if (action === 'switch-to-developer') {
-          onChangePerspectiveRef.current('developer');
         }
         return;
       }
@@ -559,32 +537,6 @@ export function StoryFlipBook({
           </span>
         </div>
 
-        {/* Perspective Switcher: Developer vs. Product / Business */}
-        <div
-          className="perspective-switcher"
-          role="tablist"
-          aria-label="Reading perspective"
-        >
-          <button
-            type="button"
-            role="tab"
-            className="perspective-btn"
-            aria-selected={perspective === 'developer'}
-            onClick={() => onChangePerspective('developer')}
-          >
-            Developer
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className="perspective-btn"
-            aria-selected={perspective === 'product'}
-            onClick={() => onChangePerspective('product')}
-          >
-            Product / Business
-          </button>
-        </div>
-
         <div className="reader-nav-group">
           <button
             type="button"
@@ -620,8 +572,6 @@ export function StoryFlipBook({
             includeTestId
             onNavigateToPage={navigateToPage}
             postIt={postItsByPageIndex.get(mobilePageIndex) ?? null}
-            activePerspective={perspective}
-            onTogglePerspective={onChangePerspective}
           />
         </div>
       ) : (
@@ -643,8 +593,6 @@ export function StoryFlipBook({
                   includeTestId
                   onNavigateToPage={navigateToPage}
                   postIt={postItsByPageIndex.get(spreadIndex * 2) ?? null}
-                  activePerspective={perspective}
-                  onTogglePerspective={onChangePerspective}
                 />
                 <EditorialPageView
                   page={evenPages[spreadIndex * 2 + 1] ?? null}
@@ -654,8 +602,6 @@ export function StoryFlipBook({
                   includeTestId
                   onNavigateToPage={navigateToPage}
                   postIt={postItsByPageIndex.get(spreadIndex * 2 + 1) ?? null}
-                  activePerspective={perspective}
-                  onTogglePerspective={onChangePerspective}
                 />
               </div>
             )}

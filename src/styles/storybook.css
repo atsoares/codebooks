@@ -1024,6 +1024,19 @@ body,
   display: flex;
   flex-direction: column;
   gap: 10px;
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  cursor: text;
+}
+
+.ed-sheet-body * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+
+.ed-sheet-body a,
+.ed-sheet-body button {
+  cursor: pointer;
 }
 
 .ed-editorial-rule {
@@ -1448,6 +1461,19 @@ body,
   text-overflow: ellipsis;
 }
 
+.ed-person-link {
+  text-decoration: none;
+  border-bottom: 1px dotted rgba(47, 101, 135, 0.45);
+  width: fit-content;
+  max-width: 100%;
+  transition: color 0.15s ease, border-color 0.15s ease;
+}
+
+.ed-person-link:hover {
+  color: var(--page-accent, #2f6587);
+  border-bottom-color: currentColor;
+}
+
 .ed-person-role {
   font-size: 10.5px;
   color: #6b6459;
@@ -1867,6 +1893,12 @@ body,
   z-index: 12;
   pointer-events: auto;
   transform-origin: top left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.page-postit[data-expanded='true'] {
+  z-index: 20;
 }
 
 /* Varied, organic hand-placed margin slots on LEFT pages (e.g. Chapter Openings) */

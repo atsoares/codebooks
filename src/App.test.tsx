@@ -79,12 +79,11 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
     expect(screen.getByText('Source & Credibility:')).toBeInTheDocument();
 
-    // Screen 03: Flipbook Reading Experience + Click TOC Chapter + Perspective Switch
+    // Screen 03: Flipbook Reading Experience + Click TOC Chapter + Dual Post-Its (no top perspective tabs)
     fireEvent.click(screen.getByRole('button', { name: 'Open Book →' }));
-    expect(await screen.findByRole('tab', { name: 'Developer' })).toHaveAttribute(
-      'aria-selected',
-      'true'
-    );
+    expect(await screen.findByRole('button', { name: 'Table of Contents' })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Developer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: 'Product / Business' })).not.toBeInTheDocument();
 
     // Clicking Chapter 02 in Table of Contents navigates to its spread (where Developer & Product differ)
     const tocButtons = await screen.findAllByRole('button', { name: /Go to Chapter/i });
@@ -92,20 +91,22 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     fireEvent.click(tocButtons[1]);
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
-    // Post-It starts closed (collapsed tab) by default and expands on click
-    const postIt = screen.getByTestId('perspective-postit');
-    expect(postIt).toHaveAttribute('data-expanded', 'false');
-    fireEvent.click(screen.getByRole('button', { name: /Expand perspective margin note/i }));
-    expect(postIt).toHaveAttribute('data-expanded', 'true');
+    // Both Developer & Product Post-Its appear in distinct slots, start closed, and expand independently
+    const devPostIt = screen.getByTestId('perspective-postit-developer');
+    const prodPostIt = screen.getByTestId('perspective-postit-product');
+    expect(devPostIt).toHaveAttribute('data-expanded', 'false');
+    expect(prodPostIt).toHaveAttribute('data-expanded', 'false');
+    expect(devPostIt.className).not.toBe(prodPostIt.className);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Product / Business' }));
-    expect(screen.getByRole('tab', { name: 'Product / Business' })).toHaveAttribute(
-      'aria-selected',
-      'true'
+    fireEvent.click(screen.getByRole('button', { name: /Expand Developer margin note/i }));
+    expect(devPostIt).toHaveAttribute('data-expanded', 'true');
+    expect(prodPostIt).toHaveAttribute('data-expanded', 'false');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /Expand Product and Business margin note/i })
     );
-    // Switching perspective preserves the currently open spread & updates the in-page Post-It
+    expect(prodPostIt).toHaveAttribute('data-expanded', 'true');
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
-    expect(postIt).toHaveAttribute('data-perspective', 'product');
 
     // Close book with closing animation -> returns to Project Book Cover
     fireEvent.click(screen.getByRole('button', { name: /Close book and return to cover/i }));

@@ -13,7 +13,8 @@ export interface PagePostItNote {
 }
 
 export interface PagePostItData {
-  slot: 0 | 1 | 2 | 3;
+  developerSlot: 0 | 1 | 2 | 3;
+  productSlot: 0 | 1 | 2 | 3;
   developer: PagePostItNote;
   product: PagePostItNote;
 }
@@ -27,7 +28,6 @@ interface EditorialPageViewProps {
   onNavigateToPage?: (pageNumber: number) => void;
   postIt?: PagePostItData | null;
   activePerspective?: ReadingPerspective;
-  onTogglePerspective?: (next: ReadingPerspective) => void;
 }
 
 function classificationTag(c: EvidenceClassification): string {
@@ -55,10 +55,9 @@ export function EditorialPageView({
   includeTestId = false,
   onNavigateToPage,
   postIt = null,
-  activePerspective = 'developer',
-  onTogglePerspective,
 }: EditorialPageViewProps) {
-  const [localExpanded, setLocalExpanded] = useState(false);
+  const [devExpanded, setDevExpanded] = useState(false);
+  const [prodExpanded, setProdExpanded] = useState(false);
 
   const accentVars = {
     '--page-accent': visual.accentInk,
@@ -362,19 +361,31 @@ export function EditorialPageView({
               </p>
             )}
             <ul className="ed-people-grid">
-              {page.contributors?.map((person) => (
-                <li key={person.login} className="ed-person-row">
-                  <span className="ed-person-monogram" aria-hidden="true">
-                    {person.login.slice(0, 2).toUpperCase()}
-                  </span>
-                  <div className="ed-person-details">
-                    <span className="ed-person-login">@{person.login}</span>
-                    <span className="ed-person-role">
-                      {resolveLocalizedText(person.roleLabel, readingLanguage)}
+              {page.contributors?.map((person) => {
+                const profileHref =
+                  person.profileUrl || `https://github.com/${encodeURIComponent(person.login)}`;
+                return (
+                  <li key={person.login} className="ed-person-row">
+                    <span className="ed-person-monogram" aria-hidden="true">
+                      {person.login.slice(0, 2).toUpperCase()}
                     </span>
-                  </div>
-                </li>
-              ))}
+                    <div className="ed-person-details">
+                      <a
+                        href={profileHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ed-person-login ed-person-link"
+                        title={`Open @${person.login} on GitHub`}
+                      >
+                        @{person.login} ↗
+                      </a>
+                      <span className="ed-person-role">
+                        {resolveLocalizedText(person.roleLabel, readingLanguage)}
+                      </span>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </div>
         )}
@@ -410,80 +421,93 @@ export function EditorialPageView({
         )}
       </div>
 
-      {/* Physical Post-It Margin Note stuck directly onto this page (curls & flips with the sheet) */}
+      {/* Dual Physical Post-It Margin Notes stuck directly onto this page in distinct positions */}
       {postIt && (
-        <aside
-          className={`page-postit page-postit-${side} page-postit-slot-${postIt.slot}`}
-          data-postit-page={page.pageNumber}
-          data-perspective={activePerspective}
-          data-expanded={localExpanded ? 'true' : 'false'}
-          data-testid={includeTestId ? 'perspective-postit' : undefined}
-          aria-label="Perspective margin note"
-        >
-          {/* Collapsed discreet sticky tab (default state) */}
-          <button
-            type="button"
-            className="page-postit-tab"
-            data-postit-action="open"
-            onClick={() => setLocalExpanded(true)}
-            aria-label="Expand perspective margin note"
+        <>
+          <aside
+            className={`page-postit page-postit-${side} page-postit-slot-${postIt.developerSlot}`}
+            data-postit-page={page.pageNumber}
+            data-perspective="developer"
+            data-expanded={devExpanded ? 'true' : 'false'}
+            data-testid={includeTestId ? 'perspective-postit-developer' : undefined}
+            aria-label="Developer perspective margin note"
           >
-            <span className="page-postit-tab-fold" aria-hidden="true" />
-            <span className="page-postit-tab-label page-postit-for-developer">Dev Note</span>
-            <span className="page-postit-tab-label page-postit-for-product">Product Note</span>
-          </button>
+            <button
+              type="button"
+              className="page-postit-tab"
+              data-postit-action="open"
+              onClick={() => setDevExpanded(true)}
+              aria-label="Expand Developer margin note"
+            >
+              <span className="page-postit-tab-fold" aria-hidden="true" />
+              <span className="page-postit-tab-label">Dev Note</span>
+            </button>
 
-          {/* Expanded sticky note card */}
-          <div className="page-postit-card">
-            <div className="postit-tape" aria-hidden="true" />
-            <div className="postit-header">
-              <span className="postit-badge page-postit-for-developer">Developer Lens</span>
-              <span className="postit-badge page-postit-for-product">Product / Business Lens</span>
-              <div className="postit-actions">
-                <button
-                  type="button"
-                  className="postit-mini-btn page-postit-for-developer"
-                  data-postit-action="switch-to-product"
-                  onClick={() => onTogglePerspective?.('product')}
-                  title="Flip note to Product / Business lens"
-                >
-                  Product ↻
-                </button>
-                <button
-                  type="button"
-                  className="postit-mini-btn page-postit-for-product"
-                  data-postit-action="switch-to-developer"
-                  onClick={() => onTogglePerspective?.('developer')}
-                  title="Flip note to Developer lens"
-                >
-                  Dev ↻
-                </button>
-                <button
-                  type="button"
-                  className="postit-mini-btn"
-                  data-postit-action="close"
-                  onClick={() => setLocalExpanded(false)}
-                  aria-label="Close perspective margin note"
-                  title="Fold note back to tab"
-                >
-                  –
-                </button>
+            <div className="page-postit-card">
+              <div className="postit-tape" aria-hidden="true" />
+              <div className="postit-header">
+                <span className="postit-badge">Developer Lens</span>
+                <div className="postit-actions">
+                  <button
+                    type="button"
+                    className="postit-mini-btn"
+                    data-postit-action="close"
+                    onClick={() => setDevExpanded(false)}
+                    aria-label="Close Developer margin note"
+                    title="Fold note back to tab"
+                  >
+                    –
+                  </button>
+                </div>
               </div>
-            </div>
-
-            <div className="page-postit-for-developer">
               <div className="postit-eyebrow">{postIt.developer.eyebrow}</div>
               <p className="postit-body">{postIt.developer.body}</p>
+              <div className="postit-corner-curl" aria-hidden="true" />
             </div>
+          </aside>
 
-            <div className="page-postit-for-product">
+          <aside
+            className={`page-postit page-postit-${side} page-postit-slot-${postIt.productSlot}`}
+            data-postit-page={page.pageNumber}
+            data-perspective="product"
+            data-expanded={prodExpanded ? 'true' : 'false'}
+            data-testid={includeTestId ? 'perspective-postit-product' : undefined}
+            aria-label="Product and Business perspective margin note"
+          >
+            <button
+              type="button"
+              className="page-postit-tab"
+              data-postit-action="open"
+              onClick={() => setProdExpanded(true)}
+              aria-label="Expand Product and Business margin note"
+            >
+              <span className="page-postit-tab-fold" aria-hidden="true" />
+              <span className="page-postit-tab-label">Product Note</span>
+            </button>
+
+            <div className="page-postit-card">
+              <div className="postit-tape" aria-hidden="true" />
+              <div className="postit-header">
+                <span className="postit-badge">Product / Business Lens</span>
+                <div className="postit-actions">
+                  <button
+                    type="button"
+                    className="postit-mini-btn"
+                    data-postit-action="close"
+                    onClick={() => setProdExpanded(false)}
+                    aria-label="Close Product and Business margin note"
+                    title="Fold note back to tab"
+                  >
+                    –
+                  </button>
+                </div>
+              </div>
               <div className="postit-eyebrow">{postIt.product.eyebrow}</div>
               <p className="postit-body">{postIt.product.body}</p>
+              <div className="postit-corner-curl" aria-hidden="true" />
             </div>
-
-            <div className="postit-corner-curl" aria-hidden="true" />
-          </div>
-        </aside>
+          </aside>
+        </>
       )}
 
       {/* Footer: Source Evidence Links + Page Number */}
