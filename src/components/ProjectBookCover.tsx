@@ -170,6 +170,17 @@ export function ProjectBookCover({
                 <code>{book.bookLanguage}</code> (multilingual-ready)
               </dd>
             </div>
+            {book.livingBook && (
+              <div>
+                <dt>Living Edition</dt>
+                <dd>
+                  Edition {book.livingBook.editionNumber} · Indexed {book.livingBook.lastIndexedAt}
+                  {book.livingBook.lastIndexedSha !== 'unknown'
+                    ? ` (${book.livingBook.lastIndexedSha.slice(0, 7)})`
+                    : ''}
+                </dd>
+              </div>
+            )}
             {book.qualityReport && (
               <div>
                 <dt>Editorial Quality Gate</dt>

@@ -16,6 +16,7 @@ import {
 } from './auth/sessionStore';
 import type { BookRepository, DiscoveryRepository } from './core/repositories';
 import { runEditorialDiscovery } from './editorial/discoveryEngine';
+import { applyLivingBookState } from './editorial/livingBookEngine';
 import { DiscoveryEntityStore } from './editorial/discoveryStore';
 import {
   deriveVisualIdentity,
@@ -610,12 +611,12 @@ export function createApp(options?: CreateAppOptions) {
 
       const session = getActiveSession(c.req.header('cookie'));
       const allowPrivateConsent = Boolean(parsedBody.data.allowPrivateConsent);
+      const existingCachedBook = !allowPrivateConsent
+        ? await bookRepository.get(target.owner, target.repo)
+        : null;
 
-      if (!parsedBody.data.forceRefresh && !allowPrivateConsent) {
-        const cached = await bookRepository.get(target.owner, target.repo);
-        if (cached) {
-          return c.json({ book: cached });
-        }
+      if (!parsedBody.data.forceRefresh && existingCachedBook) {
+        return c.json({ book: existingCachedBook });
       }
 
       try {
@@ -627,6 +628,7 @@ export function createApp(options?: CreateAppOptions) {
         const dataset = await fetchLiveGitHubDataset(target.owner, target.repo, {
           authToken: effectiveToken,
           fetchImpl: fetchFn,
+          previousHeadSha: existingCachedBook?.livingBook?.lastIndexedSha,
         });
 
         // Strict Private Repository Security Boundary (LAB-RULE-02):
@@ -646,7 +648,11 @@ export function createApp(options?: CreateAppOptions) {
             );
           }
           const catalog = runEditorialDiscovery(dataset);
-          const book = generateStoryBookFromLiveGitHub(dataset);
+          const book = applyLivingBookState(
+            generateStoryBookFromLiveGitHub(dataset),
+            null,
+            dataset
+          );
           book.isPrivate = true;
           book.provenanceNote = {
             default:
@@ -657,7 +663,11 @@ export function createApp(options?: CreateAppOptions) {
 
         const catalog = runEditorialDiscovery(dataset);
         await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
-        const book = generateStoryBookFromLiveGitHub(dataset);
+        const book = applyLivingBookState(
+          generateStoryBookFromLiveGitHub(dataset),
+          existingCachedBook,
+          dataset
+        );
         await bookRepository.save(target.owner, target.repo, book);
         return c.json({ book, discoveriesCount: catalog.discoveries.length });
       } catch (err) {

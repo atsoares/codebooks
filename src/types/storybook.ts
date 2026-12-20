@@ -223,6 +223,24 @@ export interface PerspectiveEdition {
   pages: StoryPage[];
 }
 
+export interface LivingEditionEntry {
+  editionNumber: number;
+  indexedAt: string; // YYYY-MM-DD
+  headSha: string;
+  previousSha?: string;
+  newCommitsCount: number;
+  chaptersCount: number;
+  addedChapters: string[];
+  summary: string;
+}
+
+export interface LivingBookState {
+  editionNumber: number;
+  lastIndexedSha: string;
+  lastIndexedAt: string; // YYYY-MM-DD
+  changelog: LivingEditionEntry[];
+}
+
 export interface StoryBook {
   id: string; // Stable language-independent slug: e.g. "reactjs-rfcs"
   owner: string;
@@ -251,6 +269,8 @@ export interface StoryBook {
   provenance: DataProvenance;
   provenanceNote: LocalizedText;
   latestEvidenceDate?: string;
+  /** Incremental Living Book edition state & changelog (Etapa 2C). */
+  livingBook?: LivingBookState;
   qualityReport?: import('./editorial').BookQualityReport;
   limitations: LocalizedText[];
   evidenceSummary: {

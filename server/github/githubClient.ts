@@ -180,6 +180,8 @@ export interface GitHubFetchOptions {
   enableGitArchive?: boolean;
   /** Optional custom git command runner for deterministic unit tests. */
   gitArchiveRunner?: GitCommandRunner;
+  /** Optional previous HEAD SHA to measure incremental commits (`previousHeadSha..HEAD`). */
+  previousHeadSha?: string;
 }
 
 function buildHeaders(authToken?: string): Record<string, string> {
@@ -577,14 +579,15 @@ export async function fetchLiveGitHubDataset(
     : null;
   const midDateStr = midAnchorIso ? midAnchorIso.slice(0, 10) : null;
 
-  // Etapa 2A: Launch blobless git archive analysis in parallel with secondary REST fetches.
+  // Etapa 2A + 2C: Launch blobless git archive analysis in parallel with secondary REST fetches.
   // Private repos always clone to an ephemeral os.tmpdir() directory cleaned up in finally.
   const shouldRunGitArchive =
-    options?.enableGitArchive ?? (options?.fetchImpl === undefined);
+    options?.enableGitArchive ?? (!options?.fetchImpl || options.fetchImpl === fetch);
   const gitArchivePromise: Promise<GitArchiveAnalysis | null> = shouldRunGitArchive
     ? analyzeGitBloblessArchive(owner, repo, {
         authToken: fetchOpts.authToken || undefined,
         isPrivate: Boolean(repoData.private),
+        previousHeadSha: options?.previousHeadSha,
         runGit: options?.gitArchiveRunner,
       })
     : Promise.resolve(null);

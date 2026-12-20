@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 
 const SAFE_SLUG_REGEX = /^[A-Za-z0-9._-]+$/;
+const SAFE_SHA_REGEX = /^[0-9a-f]{7,40}$/i;
 
 const BOT_AUTHOR_REGEX =
   /(\[bot\]$|dependabot|renovate|github-actions|sentry-bot|bors|mergify|semantic-release|release-please)/i;
@@ -96,6 +97,8 @@ export interface GitArchiveAnalysis {
   latestCommitDate: string;
   sampledCommitsForDiffs: number;
   ephemeral: boolean;
+  /** Number of new commits in `previousHeadSha..HEAD` when refreshing an existing Living Book (Etapa 2C). */
+  newCommitsSincePrevious?: number;
   languageSnapshots: GitLanguageSnapshot[];
   languageShifts: GitLanguageShift[];
   authorSubsystems: GitAuthorSubsystemProfile[];
@@ -114,11 +117,17 @@ export interface GitCommandRunner {
 export interface GitArchiveOptions {
   authToken?: string;
   isPrivate?: boolean;
+  /** Optional previous HEAD SHA to compute exact incremental commit delta (`previousHeadSha..HEAD`). */
+  previousHeadSha?: string;
   cacheRoot?: string;
   maxDiffCommits?: number;
   snapshotCount?: number;
   timeoutMs?: number;
   runGit?: GitCommandRunner;
+}
+
+export function validateGitSha(sha: string | undefined): sha is string {
+  return Boolean(sha && SAFE_SHA_REGEX.test(sha.trim()));
 }
 
 export function validateRepoSegment(segment: string): boolean {
@@ -611,6 +620,25 @@ export async function analyzeGitBloblessArchive(
     const latestCommitDate = timeline[0].date;
     const firstCommitDate = timeline[timeline.length - 1].date;
 
+    // Etapa 2C: Exact commit delta since previous edition (`previousHeadSha..HEAD`)
+    let newCommitsSincePrevious: number | undefined;
+    if (validateGitSha(options.previousHeadSha) && options.previousHeadSha !== headSha) {
+      try {
+        const revCountRes = await runGit(
+          ['-C', repoDir, 'rev-list', '--count', `${options.previousHeadSha.trim()}..${headSha}`],
+          { timeoutMs: 10_000 }
+        );
+        const parsedCount = Number(revCountRes.stdout.trim());
+        if (Number.isFinite(parsedCount) && parsedCount >= 0) {
+          newCommitsSincePrevious = parsedCount;
+        }
+      } catch {
+        // Previous SHA may have been force-pushed or rebased; omit exact delta safely
+      }
+    } else if (validateGitSha(options.previousHeadSha) && options.previousHeadSha === headSha) {
+      newCommitsSincePrevious = 0;
+    }
+
     // Tree snapshots across stratified chronological points (zero blobs fetched)
     const snapshotCommits = selectStratifiedSnapshots(timeline, snapshotCount);
     const languageSnapshots: GitLanguageSnapshot[] = [];
@@ -652,6 +680,7 @@ export async function analyzeGitBloblessArchive(
       latestCommitDate,
       sampledCommitsForDiffs: diffAnalysis.sampledCommits,
       ephemeral: isPrivate,
+      newCommitsSincePrevious,
       languageSnapshots,
       languageShifts,
       authorSubsystems: diffAnalysis.authorSubsystems,
