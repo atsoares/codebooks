@@ -325,13 +325,13 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     availableReadingLanguages: ['en'],
     provenance: 'live_github',
     provenanceNote: lt(
-      `Generated live via 4-level Editorial Intelligence from GitHub REST API (${discoveryCatalog.overview.totalCandidates} hypotheses evaluated, ${discoveryCatalog.overview.strongOrExceptional} strong/exceptional · Quality Gate ${qualityReport.score}/100).`
+      `Generated live via 4-level Editorial Intelligence from ${dataset.gitArchive ? `GitHub REST API + Blobless Git Archive (${dataset.gitArchive.totalCommits.toLocaleString()} commits)` : 'GitHub REST API'} (${discoveryCatalog.overview.totalCandidates} hypotheses evaluated, ${discoveryCatalog.overview.strongOrExceptional} strong/exceptional · Quality Gate ${qualityReport.score}/100).`
     ),
     latestEvidenceDate,
     qualityReport,
     limitations: limitations.map((l) => lt(l)),
     evidenceSummary: {
-      commitsAnalyzed: commits.length,
+      commitsAnalyzed: dataset.gitArchive?.totalCommits ?? commits.length,
       pullRequestsAnalyzed: pulls.length,
       issuesAnalyzed: issues.length,
       releasesAnalyzed: releases.length,

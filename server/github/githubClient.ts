@@ -1,3 +1,9 @@
+import {
+  analyzeGitBloblessArchive,
+  type GitArchiveAnalysis,
+  type GitCommandRunner,
+} from './gitArchiveAdapter';
+
 export interface RawGitHubRepo {
   name: string;
   full_name: string;
@@ -134,6 +140,8 @@ export interface RawGitHubDataset {
   migrationEvidence?: RawGitHubIssue[];
   /** Targeted incident/postmortem/outage/regression issues & PRs (P2 — T09). */
   incidentEvidence?: RawGitHubIssue[];
+  /** Full-history deterministic analysis from blobless git clone (Etapa 2A). */
+  gitArchive?: GitArchiveAnalysis | null;
   releases: RawGitHubRelease[];
   contributors: RawGitHubContributor[];
   limitations: string[];
@@ -164,6 +172,12 @@ export interface GitHubFetchOptions {
   timeoutMs?: number;
   /** Optional custom fetch implementation (useful for tests or non-Node runtimes). */
   fetchImpl?: typeof fetch;
+  /**
+   * Enable blobless git archive analysis (defaults to true for live calls when fetchImpl is not mocked).
+   */
+  enableGitArchive?: boolean;
+  /** Optional custom git command runner for deterministic unit tests. */
+  gitArchiveRunner?: GitCommandRunner;
 }
 
 function buildHeaders(authToken?: string): Record<string, string> {
@@ -561,6 +575,18 @@ export async function fetchLiveGitHubDataset(
     : null;
   const midDateStr = midAnchorIso ? midAnchorIso.slice(0, 10) : null;
 
+  // Etapa 2A: Launch blobless git archive analysis in parallel with secondary REST fetches.
+  // Private repos always clone to an ephemeral os.tmpdir() directory cleaned up in finally.
+  const shouldRunGitArchive =
+    options?.enableGitArchive ?? (options?.fetchImpl === undefined);
+  const gitArchivePromise: Promise<GitArchiveAnalysis | null> = shouldRunGitArchive
+    ? analyzeGitBloblessArchive(owner, repo, {
+        authToken: fetchOpts.authToken || undefined,
+        isPrivate: Boolean(repoData.private),
+        runGit: options?.gitArchiveRunner,
+      })
+    : Promise.resolve(null);
+
   const [
     manifestRaw,
     archRaw,
@@ -774,12 +800,20 @@ export async function fetchLiveGitHubDataset(
     issues
   );
 
+  const gitArchive = await gitArchivePromise;
+
   if (releases.length === 0) {
     limitations.push('No formal GitHub Releases were published for this repository.');
   }
-  limitations.push(
-    'GitHub Discussions and full commit-graph history require authenticated GraphQL or git clone access; current investigation reflects stratified public REST API archives.'
-  );
+  if (gitArchive) {
+    limitations.push(
+      `GitHub Discussions require GraphQL access; full commit history (${gitArchive.totalCommits.toLocaleString()} commits, ${gitArchive.firstCommitDate} → ${gitArchive.latestCommitDate}) was analyzed via blobless git archive without downloading file blobs.`
+    );
+  } else {
+    limitations.push(
+      'GitHub Discussions and full commit-graph history require authenticated GraphQL or git clone access; current investigation reflects stratified public REST API archives.'
+    );
+  }
 
   const renameCommits: RawGitHubCommit[] = Array.isArray(renameCommitSearch?.items)
     ? renameCommitSearch.items
@@ -887,6 +921,7 @@ export async function fetchLiveGitHubDataset(
     deletionCommits,
     migrationEvidence,
     incidentEvidence,
+    gitArchive,
     releases,
     contributors,
     limitations,

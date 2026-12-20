@@ -291,6 +291,24 @@ function buildContributorDomainMap(dataset: RawGitHubDataset): ContributorDomain
     recordText(c.author?.login, subject);
   }
 
+  if (dataset.gitArchive?.authorSubsystems) {
+    for (const profile of dataset.gitArchive.authorSubsystems) {
+      const key = profile.author.toLowerCase();
+      let entry = countsByAuthor.get(key);
+      if (!entry) {
+        entry = { total: 0, domains: new Map<string, number>() };
+        countsByAuthor.set(key, entry);
+      }
+      entry.total += profile.totalCommits;
+      for (const sub of profile.topSubsystems) {
+        // Record real subsystem path directly as an observed domain signal when touched >= 2 times
+        if (sub.touches >= 2) {
+          entry.domains.set(sub.subsystem, (entry.domains.get(sub.subsystem) ?? 0) + sub.touches);
+        }
+      }
+    }
+  }
+
   const profiles: ContributorDomainProfile[] = [];
   for (const [loginKey, data] of countsByAuthor.entries()) {
     const rankedDomains = [...data.domains.entries()]
@@ -349,8 +367,10 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
     .filter(Boolean)
     .join('. ');
 
-  const historicalCoverage =
-    `Public REST archive spanning ${period} (${pulls.length} high-signal PRs, ${issues.length} high-discussion issues, ${releases.length} releases, ${commits.length} recent commits sampled).`;
+  const gitArchive = dataset.gitArchive;
+  const historicalCoverage = gitArchive
+    ? `Hybrid REST + Blobless Git archive spanning ${gitArchive.firstCommitDate.slice(0, 4)}–${gitArchive.latestCommitDate.slice(0, 4)} (${gitArchive.totalCommits.toLocaleString()} total commits indexed, ${gitArchive.languageSnapshots.length} chronological tree snapshots, ${pulls.length} high-signal PRs, ${issues.length} high-discussion issues, ${releases.length} releases).`
+    : `Public REST archive spanning ${period} (${pulls.length} high-signal PRs, ${issues.length} high-discussion issues, ${releases.length} releases, ${commits.length} recent commits sampled).`;
 
   const sourcesInvestigated: string[] = [];
   if (readmeExcerpt) sourcesInvestigated.push('README.md');
@@ -373,6 +393,11 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
   if ((dataset.incidentEvidence?.length ?? 0) > 0) {
     sourcesInvestigated.push(`${dataset.incidentEvidence!.length} incident/regression threads`);
   }
+  if (gitArchive) {
+    sourcesInvestigated.push(
+      `Blobless git archive (${gitArchive.totalCommits.toLocaleString()} commits, ${gitArchive.languageSnapshots.length} tree snapshots)`
+    );
+  }
   if (releases.length > 0) sourcesInvestigated.push(`${releases.length} releases`);
   if (commits.length > 0) sourcesInvestigated.push(`${commits.length} commits`);
 
@@ -380,7 +405,11 @@ function buildRepositoryUnderstanding(dataset: RawGitHubDataset): RepositoryUnde
   if (!architectureDoc) sourcesUnavailable.push('Root ARCHITECTURE.md / CONTRIBUTING.md');
   if (!changelogDoc) sourcesUnavailable.push('Root CHANGELOG.md');
   if (releases.length === 0) sourcesUnavailable.push('GitHub Releases');
-  sourcesUnavailable.push('GitHub Discussions & full git commit graph (requires GraphQL/clone)');
+  sourcesUnavailable.push(
+    gitArchive
+      ? 'GitHub Discussions (requires authenticated GraphQL)'
+      : 'GitHub Discussions & full git commit graph (requires GraphQL/clone)'
+  );
 
   const contributorDomains = buildContributorDomainMap(dataset);
 
@@ -730,6 +759,24 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     });
   }
 
+  for (const mc of dataset.gitArchive?.magnitudeCheckpoints ?? []) {
+    if (!mc.date || seenLongUrls.has(mc.url)) continue;
+    seenLongUrls.add(mc.url);
+    const magnitudeBonus = Math.min(14, Math.floor(Math.log2(mc.filesChanged + 1) * 3));
+    const subsystemNote =
+      mc.topSubsystems.length > 0 ? ` [${mc.filesChanged} files across ${mc.topSubsystems.join(', ')}]` : ` [${mc.filesChanged} files]`;
+    longitudinalCandidates.push({
+      id: `ev-long-git-${mc.shortSha}`,
+      sourceType: 'commit',
+      identifier: `commit ${mc.shortSha}`,
+      url: mc.url,
+      date: mc.date,
+      author: mc.author,
+      summary: `${mc.subject}${subsystemNote}`,
+      signalScore: 8 + magnitudeBonus,
+    });
+  }
+
   const distinctMonths = new Set(longitudinalCandidates.map((c) => c.date.slice(0, 7)));
   if (longitudinalCandidates.length >= 3 && distinctMonths.size >= 2) {
     const sortedByDate = [...longitudinalCandidates].sort((a, b) => a.date.localeCompare(b.date));
@@ -842,25 +889,38 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
   const isInternalCodeSymbol = (token: string): boolean =>
     /^[a-z]+[A-Z]/.test(token) || token.includes('_');
 
-  const renamePool = [...(dataset.renameCommits ?? []), ...(dataset.historicalCommits ?? [])]
-    .map((c) => ({
-      sha: c.sha,
-      shortSha: c.sha.slice(0, 7),
-      url: c.html_url,
-      date: shortDate(c.commit.author?.date),
-      author: c.author?.login ?? c.commit.author?.name,
-      subject: c.commit.message.split('\n')[0]?.trim() ?? '',
-    }))
-    .filter((c, idx, arr) => {
-      if (!c.date || arr.findIndex((x) => x.sha === c.sha) !== idx) return false;
-      if (TRIVIAL_RENAME_NOISE.test(c.subject)) return false;
-      const match = c.subject.match(EXPLICIT_RENAME_REGEX);
-      if (!match) return false;
-      const fromToken = match[2] ?? '';
-      const toToken = match[3] ?? '';
-      if (isInternalCodeSymbol(fromToken) || isInternalCodeSymbol(toToken)) return false;
-      return true;
-    })
+  const gitStructuralRenames = (dataset.gitArchive?.structuralRenames ?? []).map((r) => ({
+    sha: r.sha,
+    shortSha: r.shortSha,
+    url: r.url,
+    date: r.date,
+    author: r.author,
+    subject: `${r.subject} (${r.renamedCount} files renamed${r.topSubsystems.length > 0 ? ` in ${r.topSubsystems[0]}` : ''})`,
+  }));
+
+  const renamePool = [
+    ...gitStructuralRenames,
+    ...[...(dataset.renameCommits ?? []), ...(dataset.historicalCommits ?? [])]
+      .map((c) => ({
+        sha: c.sha,
+        shortSha: c.sha.slice(0, 7),
+        url: c.html_url,
+        date: shortDate(c.commit.author?.date),
+        author: c.author?.login ?? c.commit.author?.name,
+        subject: c.commit.message.split('\n')[0]?.trim() ?? '',
+      }))
+      .filter((c) => {
+        if (!c.date) return false;
+        if (TRIVIAL_RENAME_NOISE.test(c.subject)) return false;
+        const match = c.subject.match(EXPLICIT_RENAME_REGEX);
+        if (!match) return false;
+        const fromToken = match[2] ?? '';
+        const toToken = match[3] ?? '';
+        if (isInternalCodeSymbol(fromToken) || isInternalCodeSymbol(toToken)) return false;
+        return true;
+      }),
+  ]
+    .filter((c, idx, arr) => Boolean(c.date) && arr.findIndex((x) => x.sha === c.sha) === idx)
     .sort((a, b) => a.date!.localeCompare(b.date!));
 
   if (renamePool.length >= 2) {
@@ -940,24 +1000,36 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
   const TRIVIAL_DELETION_NOISE =
     /\b(unused|dead code|console|debug|comment|whitespace|typo|duplicate|import|gem|dependency|warning|log|old test|spec|todo|margin|padding|border|style|blank line|trailing|unnecessary|extra|redundant|temporary|temp)\b/i;
 
-  const deletionPool = [...(dataset.deletionCommits ?? []), ...(dataset.historicalCommits ?? [])]
-    .map((c) => ({
-      sha: c.sha,
-      shortSha: c.sha.slice(0, 7),
-      url: c.html_url,
-      date: shortDate(c.commit.author?.date),
-      author: c.author?.login ?? c.commit.author?.name,
-      subject: c.commit.message.split('\n')[0]?.trim() ?? '',
-    }))
-    .filter(
-      (c, idx, arr) =>
-        Boolean(c.date) &&
-        arr.findIndex((x) => x.sha === c.sha) === idx &&
-        c.subject.length >= 14 &&
-        c.subject.length <= 100 &&
-        FEATURE_REMOVAL_REGEX.test(c.subject) &&
-        !TRIVIAL_DELETION_NOISE.test(c.subject)
-    )
+  const gitStructuralDeletions = (dataset.gitArchive?.structuralDeletions ?? []).map((d) => ({
+    sha: d.sha,
+    shortSha: d.shortSha,
+    url: d.url,
+    date: d.date,
+    author: d.author,
+    subject: `${d.subject} (${d.deletedCount} files deleted${d.topSubsystems.length > 0 ? ` in ${d.topSubsystems[0]}` : ''})`,
+  }));
+
+  const deletionPool = [
+    ...gitStructuralDeletions,
+    ...[...(dataset.deletionCommits ?? []), ...(dataset.historicalCommits ?? [])]
+      .map((c) => ({
+        sha: c.sha,
+        shortSha: c.sha.slice(0, 7),
+        url: c.html_url,
+        date: shortDate(c.commit.author?.date),
+        author: c.author?.login ?? c.commit.author?.name,
+        subject: c.commit.message.split('\n')[0]?.trim() ?? '',
+      }))
+      .filter(
+        (c) =>
+          Boolean(c.date) &&
+          c.subject.length >= 14 &&
+          c.subject.length <= 100 &&
+          FEATURE_REMOVAL_REGEX.test(c.subject) &&
+          !TRIVIAL_DELETION_NOISE.test(c.subject)
+      ),
+  ]
+    .filter((c, idx, arr) => Boolean(c.date) && arr.findIndex((x) => x.sha === c.sha) === idx)
     .sort((a, b) => a.date!.localeCompare(b.date!));
 
   if (deletionPool.length >= 2) {
@@ -1110,10 +1182,13 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         )
       : 0;
   const highDiscussionMigrations = migrationCandidates.filter((m) => m.comments >= 5).length;
+  const gitLanguageShifts = dataset.gitArchive?.languageShifts ?? [];
+  const hasQuantitativeShift = gitLanguageShifts.length > 0;
 
   if (
-    migrationCandidates.length >= 3 &&
-    (migSpanDays >= 180 || highDiscussionMigrations >= 2)
+    hasQuantitativeShift ||
+    (migrationCandidates.length >= 3 &&
+      (migSpanDays >= 180 || highDiscussionMigrations >= 2))
   ) {
     // Select stratified milestones: earliest + highest-comment mid + latest
     const firstMig = migrationCandidates[0];
@@ -1121,29 +1196,50 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     const middlePool = migrationCandidates
       .slice(1, -1)
       .sort((a, b) => b.comments - a.comments || a.date.localeCompare(b.date));
-    const selectedMigs = [firstMig, ...middlePool.slice(0, 2), lastMig].sort((a, b) =>
-      a.date.localeCompare(b.date)
-    );
+    const selectedMigs =
+      migrationCandidates.length >= 2
+        ? [firstMig, ...middlePool.slice(0, 2), lastMig].sort((a, b) =>
+            a.date.localeCompare(b.date)
+          )
+        : migrationCandidates;
 
-    const migEv: DiscoveryEvidenceItem[] = selectedMigs.map((m) => ({
-      id: `ev-mig-${m.id}`,
-      sourceType: m.sourceType,
-      identifier: m.identifier,
-      url: m.url,
-      date: m.date,
-      author: m.author,
-      summary: `${cleanExcerpt(m.title, 110)}${m.comments > 0 ? ` (${m.comments} comments)` : ''}`,
+    const shiftEv: DiscoveryEvidenceItem[] = gitLanguageShifts.slice(0, 2).map((shift, idx) => ({
+      id: `ev-mig-shift-${idx}`,
+      sourceType: 'commit',
+      identifier: `Git tree curve (${shift.startQuarter} → ${shift.endQuarter})`,
+      url: repo.html_url,
+      date: dataset.gitArchive?.latestCommitDate,
+      summary: shift.summary,
       role: 'direct',
-      proves: `${m.identifier} (${m.date}) records a concrete migration or rewrite milestone in ${repo.name}.`,
+      proves: `Verified git ls-tree file-extension counts across ${dataset.gitArchive?.languageSnapshots.length ?? 2} chronological snapshots: ${shift.summary}`,
       doesNotProve:
-        'Individual migration PRs do not by themselves establish percentage completion or internal rollout friction.',
+        'File-extension ratios measure code migration progress quantitatively, not the internal engineering debates that initiated it.',
     }));
 
-    const migSpanLabel = `${firstMig.date.slice(0, 4)}–${lastMig.date.slice(0, 4)}`;
+    const migEv: DiscoveryEvidenceItem[] = [
+      ...shiftEv,
+      ...selectedMigs.slice(0, Math.max(2, 4 - shiftEv.length)).map((m) => ({
+        id: `ev-mig-${m.id}`,
+        sourceType: m.sourceType,
+        identifier: m.identifier,
+        url: m.url,
+        date: m.date,
+        author: m.author,
+        summary: `${cleanExcerpt(m.title, 110)}${m.comments > 0 ? ` (${m.comments} comments)` : ''}`,
+        role: 'direct' as const,
+        proves: `${m.identifier} (${m.date}) records a concrete migration or rewrite milestone in ${repo.name}.`,
+        doesNotProve:
+          'Individual migration PRs do not by themselves establish percentage completion or internal rollout friction.',
+      })),
+    ];
+
+    const migSpanLabel = firstMig && lastMig
+      ? `${firstMig.date.slice(0, 4)}–${lastMig.date.slice(0, 4)}`
+      : `${gitLanguageShifts[0].startQuarter.slice(0, 4)}–${gitLanguageShifts[0].endQuarter.slice(0, 4)}`;
     const migScores = buildScorecard({
-      historicalSignificance: migSpanDays >= 365 ? 5 : 4,
+      historicalSignificance: migSpanDays >= 365 || hasQuantitativeShift ? 5 : 4,
       technicalOrProductDepth: 5,
-      evidenceStrength: migEv.length >= 4 ? 5 : 4,
+      evidenceStrength: migEv.length >= 3 || hasQuantitativeShift ? 5 : 4,
       narrativePotential: 5,
       readerValue: 5,
       originality: 5,
@@ -1151,18 +1247,25 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     });
     const migStatus = deriveLifecycleStatus(migScores);
 
+    const leadShiftNote = gitLanguageShifts[0] ? ` Quantitative curve: ${gitLanguageShifts[0].summary}` : '';
+
     discoveries.push({
       id: nextId(),
       title: `Long-Running Migrations & Architectural Rewrites (${migSpanLabel})`,
       category: 'architectural_evolution',
       status: migStatus,
-      editorialHypothesis: `Across ${migrationCandidates.length} observed migration and rewrite milestones spanning ${migSpanLabel}, ${repo.name} executed incremental transitions rather than a single big-bang rewrite.`,
-      discoverySummary: `Traced ${migrationCandidates.length} migration milestones from "${cleanExcerpt(firstMig.title, 70)}" (${firstMig.date}) to "${cleanExcerpt(lastMig.title, 70)}" (${lastMig.date}).`,
+      editorialHypothesis: `Across ${migrationCandidates.length} observed migration milestones${hasQuantitativeShift ? ' and verified git tree snapshots' : ''} spanning ${migSpanLabel}, ${repo.name} executed incremental transitions rather than a single big-bang rewrite.${leadShiftNote}`,
+      discoverySummary:
+        firstMig && lastMig
+          ? `Traced ${migrationCandidates.length} migration milestones from "${cleanExcerpt(firstMig.title, 70)}" (${firstMig.date}) to "${cleanExcerpt(lastMig.title, 70)}" (${lastMig.date}).${leadShiftNote}`
+          : `Measured verified language/architecture shift across git tree snapshots: ${gitLanguageShifts[0].summary}`,
       whyItMatters:
         'Multi-year migrations reveal how engineering teams pay down architectural debt, adopt new languages or backends, and keep shipping while replacing core foundations.',
       evidence: migEv,
       evidenceLimitations: [
-        'Observed PRs and commits prove migration milestones along the timeline, not percentage completion or internal rollout friction unless documented in linked threads.',
+        hasQuantitativeShift
+          ? 'Git ls-tree snapshots measure exact file-extension ratios over time; internal rollout friction and rejected migration tooling remain Unknown unless documented in linked threads.'
+          : 'Observed PRs and commits prove migration milestones along the timeline, not percentage completion or internal rollout friction unless documented in linked threads.',
       ],
       scores: migScores,
       perspectiveRelevance: {
@@ -1178,18 +1281,26 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         },
       },
       researchGaps: [
-        'Inspect file-extension ratios or subsystem diffs across early vs. late migration PRs to quantify transition progress.',
+        'Link migration checkpoints with RFCs or closing PR discussions to capture why specific intermediate strategies were chosen.',
       ],
       recommendedResearch: [
-        `Compare ${migEv[0].identifier} (${migEv[0].date}) against ${migEv[migEv.length - 1].identifier} (${migEv[migEv.length - 1].date}) to trace how the migration strategy evolved.`,
+        migEv.length >= 2
+          ? `Compare ${migEv[0].identifier} against ${migEv[migEv.length - 1].identifier} to trace how the migration strategy evolved.`
+          : `Inspect ${migEv[0].identifier} to verify the migration curve.`,
       ],
       chapterPotential: {
         format: 'timeline',
         placement: derivePlacement(migScores, migStatus),
         outline: [
-          `Earliest observed migration milestone (${firstMig.date})`,
-          'Mid-transition pull requests and compatibility trade-offs',
-          `Later migration phase (${lastMig.date}) and remaining unknowns`,
+          firstMig
+            ? `Earliest observed migration milestone (${firstMig.date})`
+            : `Baseline snapshot (${gitLanguageShifts[0].startQuarter})`,
+          hasQuantitativeShift
+            ? `Quantitative transition curve (${gitLanguageShifts[0].fromExt} → ${gitLanguageShifts[0].toExt})`
+            : 'Mid-transition pull requests and compatibility trade-offs',
+          lastMig
+            ? `Later migration phase (${lastMig.date}) and remaining unknowns`
+            : `Latest snapshot (${gitLanguageShifts[0].endQuarter}) and remaining unknowns`,
         ],
         readerTakeaway: `How ${repo.name} navigated multi-phase migrations and rewrites across ${migSpanLabel} using verifiable git evidence.`,
       },
