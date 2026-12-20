@@ -239,6 +239,10 @@ export interface StoryBook {
   topics: string[];
   starsCount?: number;
   contributorsCount?: number;
+  /** True when generated from a private GitHub repository (zero disk persistence). */
+  isPrivate?: boolean;
+  /** True when opened via a redacted share link (all repo/PR/commit links stripped server-side). */
+  isRedactedShare?: boolean;
   /** Multilingual architecture fields (ADR-0002 §1.3) */
   sourceLanguage: string;
   bookLanguage: string;
@@ -280,4 +284,6 @@ export interface LibraryBookSummary {
   userRelationship: LocalizedText;
   userContributionsLabel?: string;
   contributorsCount?: number;
+  /** True for private repositories shown on the authenticated user's own shelf (never persisted). */
+  isPrivate?: boolean;
 }

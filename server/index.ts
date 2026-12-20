@@ -3,23 +3,108 @@ import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { LibraryBookSummary, StoryBook } from '../src/types/storybook';
+import {
+  InMemoryRedactedShareStore,
+} from './auth/redactedShareStore';
+import {
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  InMemorySessionStore,
+  parseCookieValue,
+  SESSION_COOKIE_NAME,
+  type AuthUser,
+} from './auth/sessionStore';
 import type { BookRepository, DiscoveryRepository } from './core/repositories';
 import { runEditorialDiscovery } from './editorial/discoveryEngine';
 import { DiscoveryEntityStore } from './editorial/discoveryStore';
-import { generateStoryBookFromLiveGitHub } from './github/bookGenerator';
+import {
+  deriveVisualIdentity,
+  generateStoryBookFromLiveGitHub,
+} from './github/bookGenerator';
 import { BookCacheStore } from './github/cacheStore';
 import {
   getCuratedFallbackBook,
   listCuratedFallbackBooks,
 } from './github/curatedFallbacks';
-import { fetchLiveGitHubDataset, GitHubApiError } from './github/githubClient';
+import {
+  fetchLiveGitHubDataset,
+  GitHubApiError,
+  type RawGitHubRepo,
+} from './github/githubClient';
 import { parseGitHubRepoUrl } from './github/urlParser';
 
 const AnalyzeRepoRequestSchema = z.object({
   url: z.string().trim().min(3).max(300),
   forceRefresh: z.boolean().optional(),
   useIllustrativeFallback: z.boolean().optional(),
+  /** Must be explicitly true after user confirms the Private Repository Consent modal. */
+  allowPrivateConsent: z.boolean().optional(),
 });
+
+const CreatePrivateShareSchema = z.object({
+  allowSharePrivate: z.literal(true),
+  book: z.object({
+    id: z.string().min(1),
+    owner: z.string().min(1),
+    repo: z.string().min(1),
+    editions: z.object({
+      developer: z.any(),
+      product: z.any(),
+    }),
+    contributors: z.array(z.any()),
+    footprint: z.any(),
+  }).passthrough(),
+});
+
+const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/;
+
+function mapGitHubRepoToShelfSummary(repo: RawGitHubRepo, isOwnerShelf: boolean): LibraryBookSummary {
+  const owner = repo.owner.login;
+  const prettyName = repo.name
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const startYear = (repo.created_at ?? '').slice(0, 4) || '2020';
+  const endYear = (repo.pushed_at || repo.updated_at || '').slice(0, 4) || startYear;
+  const visual = deriveVisualIdentity(owner, repo.name, repo.language);
+
+  return {
+    id: `${owner.toLowerCase()}-${repo.name.toLowerCase()}`,
+    owner,
+    repo: repo.name,
+    repoUrl: repo.private ? '' : repo.html_url,
+    title: { default: `The Story of ${prettyName}` },
+    subtitle: {
+      default:
+        repo.description?.trim() ||
+        `Decisions, milestones and collaborative work inside ${repo.full_name}.`,
+    },
+    description: {
+      default:
+        repo.description?.trim() ||
+        (repo.private
+          ? 'Private repository — click to review privacy consent before generating an in-memory book.'
+          : `Public ${repo.language ?? 'software'} repository by @${owner}.`),
+    },
+    period: `${startYear}–${endYear}`,
+    updatedAt: repo.pushed_at || repo.updated_at || new Date().toISOString(),
+    primaryLanguage: repo.language ?? 'Markdown',
+    provenance: 'live_github',
+    visual,
+    userRelationship: {
+      default: repo.private
+        ? 'Private Repository · Zero Disk Storage'
+        : isOwnerShelf
+          ? 'Your Public Repository'
+          : `Public Repository · @${owner}`,
+    },
+    userContributionsLabel: repo.private
+      ? 'Private · Consent required'
+      : repo.stargazers_count > 0
+        ? `★ ${repo.stargazers_count} · Click to generate book`
+        : 'Click to generate book',
+    isPrivate: Boolean(repo.private),
+  };
+}
 
 const DiscoveryPatchSchema = z.object({
   status: z
@@ -71,6 +156,12 @@ export interface CreateAppOptions {
   discoveryRepository?: DiscoveryRepository;
   /** Injectable GitHub token provider (defaults to process.env.GITHUB_TOKEN for local mode). */
   resolveGitHubToken?: () => string | undefined;
+  /** Injectable in-memory OAuth session store (defaults to fresh InMemorySessionStore). */
+  sessionStore?: InMemorySessionStore;
+  /** Injectable in-memory redacted share store (defaults to fresh InMemoryRedactedShareStore). */
+  redactedShareStore?: InMemoryRedactedShareStore;
+  /** Injectable fetch implementation for deterministic unit/security testing. */
+  fetchImpl?: typeof fetch;
 }
 
 export function createApp(options?: CreateAppOptions) {
@@ -81,6 +172,20 @@ export function createApp(options?: CreateAppOptions) {
     options?.discoveryRepository ?? new DiscoveryEntityStore(options?.discoveriesDir);
   const resolveGitHubToken =
     options?.resolveGitHubToken ?? (() => process.env.GITHUB_TOKEN?.trim() || undefined);
+  const sessionStore = options?.sessionStore ?? new InMemorySessionStore();
+  const redactedShareStore = options?.redactedShareStore ?? new InMemoryRedactedShareStore();
+  const fetchFn = options?.fetchImpl ?? fetch;
+
+  const getActiveSession = (cookieHeader: string | undefined) => {
+    const sid = parseCookieValue(cookieHeader, SESSION_COOKIE_NAME);
+    return sessionStore.getSession(sid);
+  };
+
+  const oauthClientId = () => process.env.GITHUB_OAUTH_CLIENT_ID?.trim() || '';
+  const oauthClientSecret = () => process.env.GITHUB_OAUTH_CLIENT_SECRET?.trim() || '';
+  const frontendOrigin = () => process.env.FRONTEND_ORIGIN?.trim() || 'http://127.0.0.1:5174';
+  const apiOrigin = () =>
+    process.env.API_ORIGIN?.trim() || `http://127.0.0.1:${process.env.PORT ?? 3002}`;
 
   // Localhost CSRF protection: reject cross-origin requests and non-JSON mutations
   app.use('/api/*', async (c, next) => {
@@ -88,7 +193,10 @@ export function createApp(options?: CreateAppOptions) {
     if (origin && !LOCAL_ORIGIN_REGEX.test(origin)) {
       return c.json({ error: 'Unauthorized origin.' }, 403);
     }
-    if (c.req.method === 'POST' || c.req.method === 'PATCH') {
+    if (
+      (c.req.method === 'POST' || c.req.method === 'PATCH') &&
+      c.req.path !== '/api/auth/logout'
+    ) {
       const contentType = c.req.header('content-type') ?? '';
       if (!contentType.toLowerCase().includes('application/json')) {
         return c.json({ error: 'Content-Type application/json is required.' }, 415);
@@ -103,7 +211,257 @@ export function createApp(options?: CreateAppOptions) {
       host: '127.0.0.1',
       mode: 'github-storybook-hybrid',
       githubTokenConfigured: Boolean(resolveGitHubToken()),
+      oauthConfigured: Boolean(oauthClientId() && oauthClientSecret()),
     });
+  });
+
+  // =========================================================================
+  // GitHub OAuth 2.0 Authentication (RAM-only Sessions — Zero Token Storage)
+  // =========================================================================
+  app.get('/api/auth/me', (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    return c.json({
+      authenticated: Boolean(session),
+      oauthConfigured: Boolean(oauthClientId() && oauthClientSecret()),
+      user: session ? session.user : null,
+    });
+  });
+
+  app.get('/api/auth/github/start', (c) => {
+    const clientId = oauthClientId();
+    const clientSecret = oauthClientSecret();
+    if (!clientId || !clientSecret) {
+      return c.json(
+        {
+          error:
+            'GitHub OAuth is not configured on this local server. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to .env, or use Public Profile Explorer mode.',
+          code: 'OAUTH_NOT_CONFIGURED',
+        },
+        503
+      );
+    }
+    const state = sessionStore.createOAuthState('/');
+    const redirectUri = `${apiOrigin()}/api/auth/github/callback`;
+    const authorizeUrl = new URL('https://github.com/login/oauth/authorize');
+    authorizeUrl.searchParams.set('client_id', clientId);
+    authorizeUrl.searchParams.set('redirect_uri', redirectUri);
+    authorizeUrl.searchParams.set('scope', 'read:user repo');
+    authorizeUrl.searchParams.set('state', state);
+    return c.redirect(authorizeUrl.toString(), 302);
+  });
+
+  app.get('/api/auth/github/callback', async (c) => {
+    const code = c.req.query('code') ?? '';
+    const state = c.req.query('state') ?? '';
+    const stateResult = sessionStore.consumeOAuthState(state);
+    if (!code || !stateResult.valid) {
+      return c.redirect(`${frontendOrigin()}/?auth_error=invalid_state`, 302);
+    }
+
+    const clientId = oauthClientId();
+    const clientSecret = oauthClientSecret();
+    if (!clientId || !clientSecret) {
+      return c.redirect(`${frontendOrigin()}/?auth_error=oauth_not_configured`, 302);
+    }
+
+    try {
+      const tokenRes = await fetchFn('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: clientId,
+          client_secret: clientSecret,
+          code,
+          redirect_uri: `${apiOrigin()}/api/auth/github/callback`,
+        }),
+      });
+      if (!tokenRes.ok) {
+        return c.redirect(`${frontendOrigin()}/?auth_error=token_exchange_failed`, 302);
+      }
+      const tokenJson = (await tokenRes.json()) as { access_token?: string };
+      if (!tokenJson.access_token) {
+        return c.redirect(`${frontendOrigin()}/?auth_error=missing_token`, 302);
+      }
+
+      const userRes = await fetchFn('https://api.github.com/user', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${tokenJson.access_token}`,
+          'User-Agent': 'github-storybook-oauth',
+        },
+      });
+      if (!userRes.ok) {
+        return c.redirect(`${frontendOrigin()}/?auth_error=profile_fetch_failed`, 302);
+      }
+      const ghUser = (await userRes.json()) as {
+        login: string;
+        name?: string | null;
+        avatar_url?: string;
+        html_url: string;
+      };
+      const authUser: AuthUser = {
+        login: ghUser.login,
+        name: ghUser.name,
+        avatarUrl: ghUser.avatar_url,
+        profileUrl: ghUser.html_url,
+      };
+      const session = sessionStore.createSession(authUser, tokenJson.access_token);
+      c.header('Set-Cookie', buildSessionCookieHeader(session.sessionId));
+      return c.redirect(`${frontendOrigin()}/?auth=ok`, 302);
+    } catch {
+      return c.redirect(`${frontendOrigin()}/?auth_error=network_error`, 302);
+    }
+  });
+
+  app.post('/api/auth/logout', (c) => {
+    const sid = parseCookieValue(c.req.header('cookie'), SESSION_COOKIE_NAME);
+    sessionStore.deleteSession(sid);
+    c.header('Set-Cookie', buildClearSessionCookieHeader());
+    return c.json({ ok: true });
+  });
+
+  // Authenticated user's personal shelf (public + private repos; NEVER persisted to disk)
+  app.get('/api/auth/repos', async (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    if (!session) {
+      return c.json({ error: 'Authentication required to list your repositories.' }, 401);
+    }
+    try {
+      const res = await fetchFn(
+        'https://api.github.com/user/repos?affiliation=owner,collaborator&sort=pushed&per_page=24',
+        {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${session.accessToken}`,
+            'User-Agent': 'github-storybook-oauth',
+          },
+        }
+      );
+      if (!res.ok) {
+        return c.json({ error: 'Unable to list your GitHub repositories.' }, 502);
+      }
+      const repos = (await res.json()) as RawGitHubRepo[];
+      const books = repos.map((r) => mapGitHubRepoToShelfSummary(r, true));
+      return c.json({ user: session.user, books });
+    } catch {
+      return c.json({ error: 'Failed to reach GitHub API.' }, 503);
+    }
+  });
+
+  // Public Profile Shelf Explorer (strictly public repos only — works with or without login)
+  app.get('/api/profiles/:username/books', async (c) => {
+    const username = c.req.param('username').trim();
+    if (!GITHUB_USERNAME_REGEX.test(username)) {
+      return c.json({ error: 'Invalid GitHub username.' }, 400);
+    }
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'github-storybook-profile',
+    };
+    const publicToken = resolveGitHubToken();
+    if (publicToken) {
+      headers.Authorization = `Bearer ${publicToken}`;
+    }
+
+    try {
+      const [userRes, reposRes] = await Promise.all([
+        fetchFn(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers }),
+        fetchFn(
+          `https://api.github.com/users/${encodeURIComponent(username)}/repos?type=owner&sort=pushed&per_page=24`,
+          { headers }
+        ),
+      ]);
+      if (userRes.status === 404 || reposRes.status === 404) {
+        return c.json({ error: `GitHub profile @${username} not found.` }, 404);
+      }
+      if (!userRes.ok || !reposRes.ok) {
+        return c.json({ error: `Unable to load public repositories for @${username}.` }, 502);
+      }
+      const ghUser = (await userRes.json()) as {
+        login: string;
+        name?: string | null;
+        avatar_url?: string;
+        html_url: string;
+      };
+      const rawRepos = (await reposRes.json()) as RawGitHubRepo[];
+      // Defense-in-depth: strictly exclude any private repository in public profile mode
+      const publicRepos = rawRepos.filter((r) => r.private !== true);
+      const books = publicRepos.map((r) => mapGitHubRepoToShelfSummary(r, false));
+      return c.json({
+        profile: {
+          login: ghUser.login,
+          name: ghUser.name ?? null,
+          avatarUrl: ghUser.avatar_url,
+          profileUrl: ghUser.html_url,
+        },
+        books,
+      });
+    } catch {
+      return c.json({ error: 'Failed to reach GitHub API.' }, 503);
+    }
+  });
+
+  // =========================================================================
+  // Ephemeral In-Memory Redacted Share Links for Private Repository Books
+  // =========================================================================
+  app.post('/api/shares/private', async (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    if (!session) {
+      return c.json(
+        { error: 'Sign in with GitHub to create a redacted share link for a private book.' },
+        401
+      );
+    }
+    try {
+      const body = await c.req.json();
+      const parsed = CreatePrivateShareSchema.safeParse(body);
+      if (!parsed.success) {
+        return c.json(
+          { error: 'Explicit sharing consent (allowSharePrivate: true) and valid book are required.' },
+          400
+        );
+      }
+      const entry = redactedShareStore.create(
+        session.user.login,
+        parsed.data.book as unknown as StoryBook
+      );
+      return c.json({
+        token: entry.token,
+        sharePath: `/?share=${encodeURIComponent(entry.token)}`,
+        expiresAt: new Date(entry.expiresAt).toISOString(),
+        book: entry.book,
+      });
+    } catch {
+      return c.json({ error: 'Invalid redacted share payload.' }, 400);
+    }
+  });
+
+  app.get('/api/shares/:token', (c) => {
+    const token = c.req.param('token');
+    const entry = redactedShareStore.get(token);
+    if (!entry) {
+      return c.json({ error: 'Shared book link not found or expired.' }, 404);
+    }
+    return c.json({ book: entry.book, expiresAt: new Date(entry.expiresAt).toISOString() });
+  });
+
+  app.delete('/api/shares/:token', (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    if (!session) {
+      return c.json({ error: 'Authentication required to revoke a share link.' }, 401);
+    }
+    const token = c.req.param('token');
+    const result = redactedShareStore.revoke(token, session.user.login);
+    if (result === 'not_found') {
+      return c.json({ error: 'Share link not found.' }, 404);
+    }
+    if (result === 'forbidden') {
+      return c.json({ error: 'You do not have permission to revoke this share link.' }, 403);
+    }
+    return c.json({ revoked: true });
   });
 
   // =========================================================================
@@ -244,7 +602,10 @@ export function createApp(options?: CreateAppOptions) {
         );
       }
 
-      if (!parsedBody.data.forceRefresh) {
+      const session = getActiveSession(c.req.header('cookie'));
+      const allowPrivateConsent = Boolean(parsedBody.data.allowPrivateConsent);
+
+      if (!parsedBody.data.forceRefresh && !allowPrivateConsent) {
         const cached = await bookRepository.get(target.owner, target.repo);
         if (cached) {
           return c.json({ book: cached });
@@ -252,9 +613,42 @@ export function createApp(options?: CreateAppOptions) {
       }
 
       try {
+        // Use the authenticated user's ephemeral OAuth token ONLY when they explicitly consented
+        // to analyze a private repository; otherwise use the public server token.
+        const effectiveToken =
+          session && allowPrivateConsent ? session.accessToken : resolveGitHubToken();
+
         const dataset = await fetchLiveGitHubDataset(target.owner, target.repo, {
-          authToken: resolveGitHubToken(),
+          authToken: effectiveToken,
+          fetchImpl: fetchFn,
         });
+
+        // Strict Private Repository Security Boundary (LAB-RULE-02):
+        // 1) Require explicit user consent before transforming a private repo into a book.
+        // 2) NEVER persist private repository data or discoveries to disk.
+        if (dataset.repo.private) {
+          if (!allowPrivateConsent) {
+            return c.json(
+              {
+                error:
+                  'Explicit consent is required before generating a book from a private repository.',
+                code: 'PRIVATE_CONSENT_REQUIRED',
+                owner: target.owner,
+                repo: target.repo,
+              },
+              403
+            );
+          }
+          const catalog = runEditorialDiscovery(dataset);
+          const book = generateStoryBookFromLiveGitHub(dataset);
+          book.isPrivate = true;
+          book.provenanceNote = {
+            default:
+              'Generated ephemerally in memory from your private GitHub repository — zero repository data is saved to disk.',
+          };
+          return c.json({ book, discoveriesCount: catalog.discoveries.length, ephemeral: true });
+        }
+
         const catalog = runEditorialDiscovery(dataset);
         await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
         const book = generateStoryBookFromLiveGitHub(dataset);

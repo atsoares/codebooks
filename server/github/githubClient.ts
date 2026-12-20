@@ -13,6 +13,7 @@ export interface RawGitHubRepo {
   forks_count: number;
   open_issues_count: number;
   default_branch: string;
+  private?: boolean;
   archived?: boolean;
   homepage?: string | null;
 }

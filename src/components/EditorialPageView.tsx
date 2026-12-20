@@ -217,18 +217,31 @@ export function EditorialPageView({
               {page.referenceIndex?.map((ref, idx) => (
                 <li key={ref.id} className="ed-ref-item">
                   <span className="ed-ref-num">{String(idx + 1).padStart(2, '0')}</span>
-                  <a
-                    href={ref.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ed-ref-link"
-                  >
-                    <span className="ed-ref-label">{ref.label}</span>
-                    <span className="ed-ref-meta">
-                      {ref.kind.replace('_', ' ')}
-                      {ref.date ? ` · ${ref.date}` : ''} ↗
+                  {ref.url ? (
+                    <a
+                      href={ref.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="ed-ref-link"
+                    >
+                      <span className="ed-ref-label">{ref.label}</span>
+                      <span className="ed-ref-meta">
+                        {ref.kind.replace('_', ' ')}
+                        {ref.date ? ` · ${ref.date}` : ''} ↗
+                      </span>
+                    </a>
+                  ) : (
+                    <span
+                      className="ed-ref-link ed-link-redacted"
+                      title="Private repository source link disabled in shared edition"
+                    >
+                      <span className="ed-ref-label">🔒 {ref.label}</span>
+                      <span className="ed-ref-meta">
+                        {ref.kind.replace('_', ' ')}
+                        {ref.date ? ` · ${ref.date}` : ''} · private
+                      </span>
                     </span>
-                  </a>
+                  )}
                 </li>
               ))}
             </ol>
@@ -458,18 +471,28 @@ export function EditorialPageView({
       {/* Footer: Source Evidence Links + Page Number */}
       <footer className="ed-sheet-footer">
         <div className="ed-evidence-strip">
-          {page.evidence.slice(0, 2).map((ev) => (
-            <a
-              key={ev.id}
-              href={ev.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ed-evidence-link"
-              title={ev.note ? resolveLocalizedText(ev.note, readingLanguage) : ev.label}
-            >
-              ↗ {ev.label}
-            </a>
-          ))}
+          {page.evidence.slice(0, 2).map((ev) =>
+            ev.url ? (
+              <a
+                key={ev.id}
+                href={ev.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ed-evidence-link"
+                title={ev.note ? resolveLocalizedText(ev.note, readingLanguage) : ev.label}
+              >
+                ↗ {ev.label}
+              </a>
+            ) : (
+              <span
+                key={ev.id}
+                className="ed-evidence-link ed-link-redacted"
+                title="Private repository link disabled in shared edition"
+              >
+                🔒 {ev.label}
+              </span>
+            )
+          )}
         </div>
         <span className="ed-page-num">{page.pageNumber}</span>
       </footer>

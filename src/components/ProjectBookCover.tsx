@@ -8,9 +8,11 @@ interface ProjectBookCoverProps {
   book: StoryBook;
   isRefreshingLive: boolean;
   shareFeedback: string | null;
+  activeShareToken?: string | null;
   onOpenBook: (originRect?: BookOriginRect | null) => void;
   onRefreshFromGitHub: () => Promise<void>;
   onShareBook: () => void;
+  onRevokeShare?: () => void;
   onBackToLibrary: () => void;
 }
 
@@ -18,9 +20,11 @@ export function ProjectBookCover({
   book,
   isRefreshingLive,
   shareFeedback,
+  activeShareToken = null,
   onOpenBook,
   onRefreshFromGitHub,
   onShareBook,
+  onRevokeShare,
   onBackToLibrary,
 }: ProjectBookCoverProps) {
   const bookButtonRef = useRef<HTMLButtonElement | null>(null);
@@ -40,12 +44,15 @@ export function ProjectBookCover({
     '--book-accent': book.visual.coverAccent,
   } as CSSProperties;
 
-  const provenanceText =
-    book.provenance === 'live_github'
-      ? 'Verified Live GitHub Analysis'
-      : book.provenance === 'cached_github'
-        ? 'Cached Live GitHub Analysis'
-        : 'Illustrative Prototype Edition';
+  const provenanceText = book.isRedactedShare
+    ? '🔒 Private Edition · Links Disabled'
+    : book.isPrivate
+      ? '🔒 Private Repo · Zero Disk Storage'
+      : book.provenance === 'live_github'
+        ? 'Verified Live GitHub Analysis'
+        : book.provenance === 'cached_github'
+          ? 'Cached Live GitHub Analysis'
+          : 'Illustrative Prototype Edition';
 
   return (
     <div className="cover-screen">
@@ -58,9 +65,20 @@ export function ProjectBookCover({
           <span className={`provenance-pill provenance-${book.provenance}`}>
             {provenanceText}
           </span>
-          <button type="button" className="editorial-link-btn" onClick={onShareBook}>
-            Share Book
-          </button>
+          {activeShareToken && onRevokeShare && (
+            <button
+              type="button"
+              className="editorial-link-btn"
+              onClick={onRevokeShare}
+            >
+              Revoke Share Link
+            </button>
+          )}
+          {!book.isRedactedShare && (
+            <button type="button" className="editorial-link-btn" onClick={onShareBook}>
+              {book.isPrivate ? 'Share Private Book' : 'Share Book'}
+            </button>
+          )}
         </div>
       </div>
 
@@ -170,18 +188,20 @@ export function ProjectBookCover({
             <button type="button" className="editorial-primary-btn" onClick={handleTriggerOpen}>
               Open Book →
             </button>
-            <button
-              type="button"
-              className="editorial-secondary-btn"
-              disabled={isRefreshingLive}
-              onClick={() => void onRefreshFromGitHub()}
-            >
-              {isRefreshingLive
-                ? 'Fetching Live GitHub…'
-                : book.provenance === 'illustrative_demo'
-                  ? 'Analyze Live from GitHub'
-                  : 'Refresh Live from GitHub'}
-            </button>
+            {!book.isRedactedShare && (
+              <button
+                type="button"
+                className="editorial-secondary-btn"
+                disabled={isRefreshingLive}
+                onClick={() => void onRefreshFromGitHub()}
+              >
+                {isRefreshingLive
+                  ? 'Fetching Live GitHub…'
+                  : book.provenance === 'illustrative_demo'
+                    ? 'Analyze Live from GitHub'
+                    : 'Refresh Live from GitHub'}
+              </button>
+            )}
             <button
               type="button"
               className="editorial-secondary-btn"
