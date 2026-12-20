@@ -125,6 +125,8 @@ export interface RawGitHubDataset {
   changelogDoc?: RepoDocExcerpt | null;
   /** Top non-bot review/discussion comments from anchor PRs/issues (P1.1). */
   anchorDiscussions?: RepoDiscussionExcerpt[];
+  /** Closing non-bot human comments from closed unmerged PRs (Etapa 2B — T07). */
+  closedUnmergedComments?: RepoDiscussionExcerpt[];
   latestEvidenceDate?: string;
   languages: string[];
   pulls: RawGitHubPull[];
@@ -854,24 +856,43 @@ export async function fetchLiveGitHubDataset(
     });
   }
 
-  const rawCommentsPerAnchor = await Promise.all(
-    anchorTargets.map((target) =>
-      fetchOptional<
-        Array<{
-          html_url: string;
-          created_at: string;
-          body: string | null;
-          user: { login: string; type?: string } | null;
-        }>
-      >(
-        `${base}/issues/${target.number}/comments?per_page=8`,
-        [],
-        limitations,
-        `Discussion comments (#${target.number})`,
-        fetchOpts
+  // Etapa 2B (T07): Fetch closing human comments from up to 2 closed unmerged PRs
+  const unmergedTargets = mergedPulls
+    .filter((p) => p.state === 'closed' && !p.merged_at)
+    .sort((a, b) => (b.comments ?? 0) - (a.comments ?? 0))
+    .slice(0, 2);
+
+  type RawCommentItem = {
+    html_url: string;
+    created_at: string;
+    body: string | null;
+    user: { login: string; type?: string } | null;
+  };
+
+  const [rawCommentsPerAnchor, rawCommentsPerUnmerged] = await Promise.all([
+    Promise.all(
+      anchorTargets.map((target) =>
+        fetchOptional<RawCommentItem[]>(
+          `${base}/issues/${target.number}/comments?per_page=8`,
+          [],
+          limitations,
+          `Discussion comments (#${target.number})`,
+          fetchOpts
+        )
       )
-    )
-  );
+    ),
+    Promise.all(
+      unmergedTargets.map((pr) =>
+        fetchOptional<RawCommentItem[]>(
+          `${base}/issues/${pr.number}/comments?per_page=10`,
+          [],
+          limitations,
+          `Closing comments (PR #${pr.number})`,
+          fetchOpts
+        )
+      )
+    ),
+  ]);
 
   const AUTOMATED_COMMENTER_REGEX =
     /(\[bot\]$|^(ghost|claassistant|codecov|coveralls|danger|bors|mergify|stale|vercel|netlify|sentry-io|k8s-ci-robot|facebook-github-bot|dependabot|renovate)$|-bot$)/i;
@@ -901,6 +922,37 @@ export async function fetchLiveGitHubDataset(
     }
   });
 
+  // Pick the latest substantive human comment (closest to closure) for each unmerged PR
+  const closedUnmergedComments: RepoDiscussionExcerpt[] = [];
+  rawCommentsPerUnmerged.forEach((commentList, idx) => {
+    const pr = unmergedTargets[idx];
+    if (!pr || !Array.isArray(commentList)) return;
+    const humanComments = commentList.filter((c) => {
+      const login = c.user?.login ?? '';
+      const body = (c.body ?? '').trim();
+      return (
+        Boolean(login) &&
+        c.user?.type !== 'Bot' &&
+        !AUTOMATED_COMMENTER_REGEX.test(login) &&
+        body.length >= 30 &&
+        !AUTOMATED_BODY_REGEX.test(body)
+      );
+    });
+    const closing = humanComments[humanComments.length - 1];
+    if (closing && closing.user?.login) {
+      closedUnmergedComments.push({
+        parentType: 'pull_request',
+        parentNumber: pr.number,
+        parentTitle: pr.title,
+        parentUrl: pr.html_url,
+        commentUrl: closing.html_url,
+        author: closing.user.login,
+        date: (closing.created_at ?? '').slice(0, 10),
+        body: (closing.body ?? '').trim().slice(0, 500),
+      });
+    }
+  });
+
   return {
     repo: repoData,
     readmeExcerpt,
@@ -911,6 +963,7 @@ export async function fetchLiveGitHubDataset(
     architectureDoc,
     changelogDoc,
     anchorDiscussions,
+    closedUnmergedComments,
     latestEvidenceDate,
     languages,
     pulls: mergedPulls,

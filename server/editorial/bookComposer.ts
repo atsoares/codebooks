@@ -12,7 +12,12 @@ import type {
   StoryChapter,
   StoryPage,
 } from '../../src/types/storybook';
-import type { RawGitHubDataset } from '../github/githubClient';
+import type { RawGitHubDataset, RepoDiscussionExcerpt } from '../github/githubClient';
+import {
+  buildRepositoryCausalGraph,
+  findCausalArcForDiscovery,
+  type CausalArc,
+} from './causalGraph';
 
 const lt = (text: string): LocalizedText => ({ default: text });
 
@@ -55,7 +60,9 @@ function composeChapterPages(
   period: string,
   perspective: ReadingPerspective,
   contributors: BookContributor[],
-  includePeoplePage: boolean
+  includePeoplePage: boolean,
+  causalArc: CausalArc | null,
+  closingComments: RepoDiscussionExcerpt[]
 ): StoryPage[] {
   const isDev = perspective === 'developer';
   const refs = toEvidenceRefs(discovery);
@@ -265,6 +272,175 @@ function composeChapterPages(
     });
   }
 
+  // 3-4. Multi-page Causal Deep-Dive Spread (Etapa 2B — T15 / T07)
+  // Triggered only when a chapter has a verified cross-artifact causal arc (>= 2 nodes)
+  // OR verbatim closing rationale comments on unmerged proposals. Always adds a balanced 2-page spread
+  // so the next chapter's opening still lands cleanly on an odd LEFT page.
+  const isUnshippedChapter = discovery.title.includes('Proposals That Never Shipped');
+  const relevantClosingComments = isUnshippedChapter ? closingComments.slice(0, 3) : [];
+
+  if (causalArc && causalArc.nodes.length >= 2) {
+    const arcRefs: EvidenceReference[] = causalArc.nodes.slice(0, 4).map((node) => ({
+      id: `ev-causal-${chapterId}-${node.id}`,
+      kind:
+        node.kind === 'pull_request'
+          ? 'pull_request'
+          : node.kind === 'issue'
+            ? 'issue'
+            : node.kind === 'release'
+              ? 'release'
+              : 'commit',
+      label: node.identifier,
+      url: node.url,
+      date: node.date,
+      classification: causalArc.hasDirectCausalLinks ? 'verified_fact' : 'evidence_interpretation',
+      note: lt(node.title),
+    }));
+
+    pages.push({
+      id: `p-${perspective}-${chapterId}-causal-chain`,
+      pageNumber: 0,
+      chapterId,
+      chapterNumber,
+      layout: 'timeline',
+      eyebrow: lt(
+        causalArc.hasDirectCausalLinks
+          ? 'Causal Chain · Verified Cross-Artifact Links'
+          : 'Subsystem Sequence · Chronological Trace'
+      ),
+      headline: lt(
+        causalArc.hasDirectCausalLinks
+          ? 'How Linked Events Connected Across Issues, PRs & Commits'
+          : 'How Structural Changes Unfolded Across the Same Subsystem'
+      ),
+      lead: lt(trimFit(causalArc.summary, 165)),
+      timelineEvents: causalArc.nodes.slice(0, 4).map((node) => {
+        const outgoing = causalArc.edges.find((e) => e.fromId === node.id);
+        const detailText = outgoing
+          ? `${trimFit(node.title, 78)} — ${trimFit(outgoing.evidenceNote, 68)}`
+          : trimFit(node.title, 118);
+        return {
+          date: node.date || period,
+          title: lt(trimFit(node.identifier, 48)),
+          detail: lt(detailText),
+          classification:
+            outgoing?.verifiedDirect || causalArc.hasDirectCausalLinks
+              ? 'verified_fact'
+              : 'evidence_interpretation',
+        };
+      }),
+      evidence: arcRefs,
+      classification: causalArc.hasDirectCausalLinks ? 'verified_fact' : 'evidence_interpretation',
+    });
+
+    if (relevantClosingComments.length > 0) {
+      pages.push({
+        id: `p-${perspective}-${chapterId}-closing-rationale`,
+        pageNumber: 0,
+        chapterId,
+        chapterNumber,
+        layout: 'discussion',
+        eyebrow: lt('Rejected Alternatives · Verbatim Closing Rationale'),
+        headline: lt('Why Alternative Proposals Were Closed Without Merging'),
+        lead: lt(
+          'Direct closing comments preserved from unmerged pull requests clarify documented trade-offs without speculating on private debates.'
+        ),
+        discussions: relevantClosingComments.map((c) => ({
+          author: c.author,
+          originalQuote: trimFit(c.body, 200),
+          context: lt(`Closing comment on PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`),
+          evidenceUrl: c.commentUrl,
+          evidenceLabel: `PR #${c.parentNumber} closing note`,
+          classification: 'verified_fact',
+        })),
+        evidence: relevantClosingComments.map((c) => ({
+          id: `ev-closing-${chapterId}-${c.parentNumber}`,
+          kind: 'pull_request' as const,
+          label: `PR #${c.parentNumber} (@${c.author})`,
+          url: c.commentUrl,
+          date: c.date,
+          classification: 'verified_fact' as const,
+        })),
+        classification: 'verified_fact',
+      });
+    } else {
+      pages.push({
+        id: `p-${perspective}-${chapterId}-causal-implications`,
+        pageNumber: 0,
+        chapterId,
+        chapterNumber,
+        layout: 'decision',
+        eyebrow: lt(isDev ? 'Causal Trace · Engineering Consequences' : 'Causal Trace · Product Impact'),
+        headline: lt('What the Connected Evidence Proves — and What Stays Open'),
+        decision: {
+          question: lt(
+            causalArc.hasDirectCausalLinks
+              ? `What do ${causalArc.edges.length} linked cross-artifact transitions establish in ${discovery.title}?`
+              : `What does the sequential subsystem trail reveal about ${discovery.title}?`
+          ),
+          context: lt(
+            trimFit(
+              causalArc.edges
+                .slice(0, 2)
+                .map((e) => e.evidenceNote)
+                .join(' '),
+              175
+            )
+          ),
+          alternatives: [
+            lt(
+              trimFit(
+                `Verified Scope: ${causalArc.hasDirectCausalLinks ? 'Explicit GitHub #NNN/fix/revert/supersedes references link these artifacts directly.' : 'Artifacts share the same subsystem chronologically; direct causation is not assumed.'}`,
+                125
+              )
+            ),
+            lt(
+              trimFit(
+                `Open Gap: ${discovery.researchGaps[0] ?? 'Full code review threads remain outside the sampled summary.'}`,
+                115
+              )
+            ),
+          ],
+          outcome: lt(trimFit(discovery.whyItMatters, 130)),
+          classification: 'evidence_interpretation',
+        },
+        evidence: arcRefs.slice(0, 3),
+        classification: 'evidence_interpretation',
+      });
+    }
+  } else if (relevantClosingComments.length > 0) {
+    // Dedicated closing-rationale spread when unmerged PRs have verbatim closing comments
+    pages.push({
+      id: `p-${perspective}-${chapterId}-closing-rationale`,
+      pageNumber: 0,
+      chapterId,
+      chapterNumber,
+      layout: 'discussion',
+      eyebrow: lt('Rejected Alternatives · Verbatim Closing Rationale'),
+      headline: lt('Why Alternative Proposals Were Closed Without Merging'),
+      lead: lt(
+        'Direct closing comments preserved from unmerged pull requests clarify documented trade-offs without speculating on private debates.'
+      ),
+      discussions: relevantClosingComments.map((c) => ({
+        author: c.author,
+        originalQuote: trimFit(c.body, 200),
+        context: lt(`Closing comment on PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`),
+        evidenceUrl: c.commentUrl,
+        evidenceLabel: `PR #${c.parentNumber} closing note`,
+        classification: 'verified_fact',
+      })),
+      evidence: relevantClosingComments.map((c) => ({
+        id: `ev-closing-${chapterId}-${c.parentNumber}`,
+        kind: 'pull_request' as const,
+        label: `PR #${c.parentNumber} (@${c.author})`,
+        url: c.commentUrl,
+        date: c.date,
+        classification: 'verified_fact' as const,
+      })),
+      classification: 'verified_fact',
+    });
+  }
+
   return pages;
 }
 
@@ -296,9 +472,20 @@ export function composePerspectiveEdition(
   ).length;
   const hasFrontContributorsPage = eligibleChapterCount > TOC_PER_PAGE;
 
+  const causalGraph = buildRepositoryCausalGraph(dataset);
+  const usedCausalArcIds = new Set<string>();
+  const closingComments = dataset.closedUnmergedComments ?? [];
+
   for (const planned of plan.chapters) {
     const discovery = discoveryById.get(planned.primaryDiscoveryId);
     if (!discovery) continue;
+
+    const candidateArc = findCausalArcForDiscovery(causalGraph, discovery);
+    const assignedArc =
+      candidateArc && !usedCausalArcIds.has(candidateArc.id) ? candidateArc : null;
+    if (assignedArc) {
+      usedCausalArcIds.add(assignedArc.id);
+    }
 
     const storyChapter: StoryChapter = {
       id: planned.id,
@@ -318,7 +505,9 @@ export function composePerspectiveEdition(
       planned.period,
       perspective,
       contributors,
-      !hasFrontContributorsPage
+      !hasFrontContributorsPage,
+      assignedArc,
+      closingComments
     );
     chapterGroups.push({ chapter: storyChapter, pages });
   }

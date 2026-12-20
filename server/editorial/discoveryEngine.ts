@@ -1461,27 +1461,40 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     });
   }
 
-  // 3. Paths Explored & Unshipped Proposals (closed unmerged PRs)
+  // 3. Paths Explored & Unshipped Proposals (closed unmerged PRs + T07 closing rationale comments)
   const closedUnmerged = substantivePulls.filter((p) => p.state === 'closed' && !p.merged_at);
+  const closingCommentByPr = new Map(
+    (dataset.closedUnmergedComments ?? []).map((c) => [c.parentNumber, c])
+  );
   if (closedUnmerged.length >= 2) {
-    const unshippedEv: DiscoveryEvidenceItem[] = closedUnmerged.slice(0, 4).map((pr) => ({
-      id: `ev-unshipped-${pr.number}`,
-      sourceType: 'pull_request',
-      identifier: `PR #${pr.number} (closed unmerged)`,
-      url: pr.html_url,
-      date: shortDate(pr.updated_at),
-      author: pr.user?.login,
-      summary: pr.title,
-      role: 'direct',
-      proves: `PR #${pr.number} was proposed and closed without merging.`,
-      doesNotProve: 'Does not prove whether the idea was rejected, superseded by another PR, or abandoned by the author.',
-    }));
+    const hasClosingRationale = closingCommentByPr.size > 0;
+    const unshippedEv: DiscoveryEvidenceItem[] = closedUnmerged.slice(0, 4).map((pr) => {
+      const closing = closingCommentByPr.get(pr.number);
+      return {
+        id: `ev-unshipped-${pr.number}`,
+        sourceType: 'pull_request',
+        identifier: `PR #${pr.number} (closed unmerged)`,
+        url: closing ? closing.commentUrl : pr.html_url,
+        date: closing ? shortDate(closing.date) : shortDate(pr.updated_at),
+        author: closing ? closing.author : pr.user?.login,
+        summary: closing
+          ? `${pr.title} — Closing note (@${closing.author}): "${cleanExcerpt(closing.body, 140)}"`
+          : pr.title,
+        role: 'direct',
+        proves: closing
+          ? `PR #${pr.number} was closed without merging; @${closing.author} left a verbatim closing comment on ${shortDate(closing.date)}.`
+          : `PR #${pr.number} was proposed and closed without merging.`,
+        doesNotProve: closing
+          ? 'A single closing comment captures the stated reason at closure, not private side discussions.'
+          : 'Does not prove whether the idea was rejected, superseded by another PR, or abandoned by the author.',
+      };
+    });
 
     const scores = buildScorecard({
       historicalSignificance: 4,
-      technicalOrProductDepth: 4,
-      evidenceStrength: closedUnmerged.length >= 3 ? 4 : 3,
-      narrativePotential: 4,
+      technicalOrProductDepth: hasClosingRationale ? 5 : 4,
+      evidenceStrength: hasClosingRationale ? 5 : closedUnmerged.length >= 3 ? 4 : 3,
+      narrativePotential: hasClosingRationale ? 5 : 4,
       readerValue: 5,
       originality: 5,
       researchPotential: 5,
@@ -1493,12 +1506,18 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       title: `Paths Explored & Proposals That Never Shipped`,
       category: 'technical_decisions',
       status,
-      editorialHypothesis: `${closedUnmerged.length} substantive pull requests in ${repo.full_name} were closed without merging — offering rare evidence of alternative designs that were explored, split, or set aside.`,
-      discoverySummary: `Identified ${closedUnmerged.length} closed unmerged pull requests including ${closedUnmerged.slice(0, 2).map((p) => `#${p.number}`).join(' and ')}.`,
+      editorialHypothesis: hasClosingRationale
+        ? `${closedUnmerged.length} substantive pull requests in ${repo.full_name} were closed without merging, with verbatim closing comments documenting why alternative approaches were declined or superseded.`
+        : `${closedUnmerged.length} substantive pull requests in ${repo.full_name} were closed without merging — offering rare evidence of alternative designs that were explored, split, or set aside.`,
+      discoverySummary: hasClosingRationale
+        ? `Identified ${closedUnmerged.length} closed unmerged pull requests and captured ${closingCommentByPr.size} verbatim closing comment(s) explaining why proposals did not ship.`
+        : `Identified ${closedUnmerged.length} closed unmerged pull requests including ${closedUnmerged.slice(0, 2).map((p) => `#${p.number}`).join(' and ')}.`,
       whyItMatters: 'Understanding what a project chose NOT to merge often teaches more about its architectural taste than reading merged code.',
       evidence: unshippedEv,
       evidenceLimitations: [
-        'PR closure status alone does not distinguish rejected proposals from superseded implementations; review comments must be inspected.',
+        hasClosingRationale
+          ? 'Closing comments reflect the documented reason on GitHub; PRs without closing comments still leave exact rejection vs. superseding intent Unknown.'
+          : 'PR closure status alone does not distinguish rejected proposals from superseded implementations; review comments must be inspected.',
       ],
       scores,
       perspectiveRelevance: {
