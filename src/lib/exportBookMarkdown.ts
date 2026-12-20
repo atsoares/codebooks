@@ -96,9 +96,11 @@ function renderPageMarkdown(page: StoryPage, lang?: string): string {
   }
 
   if (page.contributors && page.contributors.length > 0) {
-    lines.push(
-      `**Observed Contributors:** ${page.contributors.map((c) => `[@${c.login}](${c.profileUrl})`).join(', ')}`
-    );
+    lines.push('**Observed Contributors & Subsystem Focus:**');
+    for (const c of page.contributors) {
+      const role = resolveLocalizedText(c.roleLabel, lang);
+      lines.push(`- [@${c.login}](${c.profileUrl}) — ${role}`);
+    }
     lines.push('');
   }
 

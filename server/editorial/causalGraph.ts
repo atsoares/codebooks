@@ -94,7 +94,12 @@ export function extractIssueReferences(text: string): ExtractedRef[] {
   return [...byNumber.entries()].map(([number, linkType]) => ({ number, linkType }));
 }
 
-function describeLink(linkType: CausalLinkType, from: CausalNode, to: CausalNode): string {
+function describeLink(
+  linkType: CausalLinkType,
+  from: CausalNode,
+  to: CausalNode,
+  sharedSubsystem?: string
+): string {
   switch (linkType) {
     case 'explicit_fix':
       return `${from.identifier} explicitly references fixing/closing ${to.identifier}.`;
@@ -105,7 +110,9 @@ function describeLink(linkType: CausalLinkType, from: CausalNode, to: CausalNode
     case 'explicit_reference':
       return `${from.identifier} explicitly cites ${to.identifier}.`;
     case 'subsystem_sequence':
-      return `${from.identifier} and ${to.identifier} modified the same subsystem sequentially (temporal sequence, not proven direct causation).`;
+      return sharedSubsystem
+        ? `${from.identifier} followed ${to.identifier} in \`${sharedSubsystem}\` (chronological sequence, not proven direct causation).`
+        : `${from.identifier} and ${to.identifier} modified the same subsystem sequentially (chronological sequence, not proven direct causation).`;
   }
 }
 
@@ -236,7 +243,13 @@ export function buildRepositoryCausalGraph(dataset: RawGitHubDataset): Repositor
   const edges: CausalEdge[] = [];
   const edgeKeys = new Set<string>();
 
-  const addEdge = (from: CausalNode, to: CausalNode, linkType: CausalLinkType, verifiedDirect: boolean) => {
+  const addEdge = (
+    from: CausalNode,
+    to: CausalNode,
+    linkType: CausalLinkType,
+    verifiedDirect: boolean,
+    sharedSubsystem?: string
+  ) => {
     if (from.id === to.id) return;
     const key = `${from.id}->${to.id}:${linkType}`;
     if (edgeKeys.has(key)) return;
@@ -245,7 +258,7 @@ export function buildRepositoryCausalGraph(dataset: RawGitHubDataset): Repositor
       fromId: from.id,
       toId: to.id,
       linkType,
-      evidenceNote: describeLink(linkType, from, to),
+      evidenceNote: describeLink(linkType, from, to, sharedSubsystem),
       verifiedDirect,
     });
   };
@@ -273,7 +286,7 @@ export function buildRepositoryCausalGraph(dataset: RawGitHubDataset): Repositor
     if (!primarySub || primarySub === '(root)') continue;
     const prev = lastBySubsystem.get(primarySub);
     if (prev && prev.id !== node.id && prev.date !== node.date) {
-      addEdge(node, prev, 'subsystem_sequence', false);
+      addEdge(node, prev, 'subsystem_sequence', false, primarySub);
     }
     lastBySubsystem.set(primarySub, node);
   }
@@ -318,9 +331,10 @@ export function buildRepositoryCausalGraph(dataset: RawGitHubDataset): Repositor
     const hasDirectCausalLinks = compEdges.some((e) => e.verifiedDirect);
     const first = compNodes[0];
     const last = compNodes[compNodes.length - 1];
+    const primarySub = compNodes.find((n) => n.subsystems?.[0])?.subsystems?.[0];
     const summary = hasDirectCausalLinks
       ? `Verified cross-artifact chain (${compNodes.length} events, ${first.date} → ${last.date}): ${first.identifier} connects through explicit GitHub references to ${last.identifier}.`
-      : `Chronological subsystem sequence (${compNodes.length} events, ${first.date} → ${last.date}) from ${first.identifier} to ${last.identifier}.`;
+      : `Chronological sequence in ${primarySub ? `\`${primarySub}\`` : 'a shared subsystem'} (${compNodes.length} events, ${first.date} → ${last.date}) from ${first.identifier} to ${last.identifier}.`;
 
     arcs.push({
       id: `arc-${arcIdx++}`,

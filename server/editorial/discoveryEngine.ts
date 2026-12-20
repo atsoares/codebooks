@@ -573,7 +573,9 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       whyItMatters: pattern.whyTemplate,
       evidence,
       evidenceLimitations: [
-        'Public REST sample captures highest-engagement issues and PRs rather than the entire multi-year commit graph.',
+        dataset.gitArchive
+          ? `Full commit history (${dataset.gitArchive.totalCommits.toLocaleString()} commits) was indexed via blobless git; full PR review comments and GitHub Discussions remain outside this summary.`
+          : 'Public REST sample captures highest-engagement issues and PRs rather than the entire multi-year commit graph.',
         'Causal links between separate issues and pull requests require reading full thread discussions before claiming direct causation.',
       ],
       scores,
