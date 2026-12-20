@@ -344,7 +344,11 @@ export function createApp(options?: CreateAppOptions) {
         return c.json({ error: 'Unable to list your GitHub repositories.' }, 502);
       }
       const repos = (await res.json()) as RawGitHubRepo[];
-      const books = repos.map((r) => mapGitHubRepoToShelfSummary(r, true));
+      // Exclude GitHub's special profile README repository (owner/owner, e.g. octocat/octocat)
+      const projectRepos = repos.filter(
+        (r) => r.name.toLowerCase() !== r.owner.login.toLowerCase()
+      );
+      const books = projectRepos.map((r) => mapGitHubRepoToShelfSummary(r, true));
       return c.json({ user: session.user, books });
     } catch {
       return c.json({ error: 'Failed to reach GitHub API.' }, 503);
@@ -387,8 +391,10 @@ export function createApp(options?: CreateAppOptions) {
         html_url: string;
       };
       const rawRepos = (await reposRes.json()) as RawGitHubRepo[];
-      // Defense-in-depth: strictly exclude any private repository in public profile mode
-      const publicRepos = rawRepos.filter((r) => r.private !== true);
+      // Defense-in-depth: strictly exclude private repos AND GitHub's special profile README repo (user/user)
+      const publicRepos = rawRepos.filter(
+        (r) => r.private !== true && r.name.toLowerCase() !== r.owner.login.toLowerCase()
+      );
       const books = publicRepos.map((r) => mapGitHubRepoToShelfSummary(r, false));
       return c.json({
         profile: {
