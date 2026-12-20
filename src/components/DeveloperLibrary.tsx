@@ -34,18 +34,22 @@ interface DeveloperLibraryProps {
 }
 
 function provenanceLabel(provenance: LibraryBookSummary['provenance']): string {
-  if (provenance === 'live_github') return 'LIVE GITHUB';
-  if (provenance === 'cached_github') return 'CACHED GITHUB';
-  return 'ILLUSTRATIVE DEMO';
+  if (provenance === 'live_github') return 'Verified Live GitHub';
+  if (provenance === 'cached_github') return 'Cached GitHub Analysis';
+  return 'Illustrative Demo';
 }
 
-function chunkBooksIntoTiers(books: LibraryBookSummary[], perTier = 7): LibraryBookSummary[][] {
+function chunkIntoBays(books: LibraryBookSummary[], perBay = 9): LibraryBookSummary[][] {
   if (books.length === 0) return [[]];
-  const tiers: LibraryBookSummary[][] = [];
-  for (let i = 0; i < books.length; i += perTier) {
-    tiers.push(books.slice(i, i + perTier));
+  const bays: LibraryBookSummary[][] = [];
+  for (let i = 0; i < books.length; i += perBay) {
+    bays.push(books.slice(i, i + perBay));
   }
-  return tiers;
+  // Ensure at least 2 architectural bays when there is space so the reading room feels authentic
+  if (bays.length === 1 && bays[0].length >= 6) {
+    bays.push([]);
+  }
+  return bays;
 }
 
 export function DeveloperLibrary({
@@ -90,14 +94,13 @@ export function DeveloperLibrary({
   const activePreview =
     sortedBooks.find((b) => b.id === hoveredId) ?? sortedBooks[0] ?? null;
 
-  const shelfTiers = useMemo(() => chunkBooksIntoTiers(sortedBooks, 7), [sortedBooks]);
+  const shelfBays = useMemo(() => chunkIntoBays(sortedBooks, 9), [sortedBooks]);
 
   const handleUnifiedSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const raw = commandInput.trim();
     if (!raw || isAnalyzing) return;
 
-    // Smart detection: if user explicitly switched to @Profile mode OR typed "@username" without "/"
     const looksLikeProfile =
       commandMode === 'profile' || (raw.startsWith('@') && !raw.includes('/'));
 
@@ -111,64 +114,59 @@ export function DeveloperLibrary({
     await onAnalyzeRepo(raw);
   };
 
-  const activeThemeLabel =
-    LIBRARY_THEMES.find((t) => t.id === libraryTheme)?.name ?? 'Midnight Atelier';
-
   return (
-    <div className="atelier-library-screen" data-library-theme={libraryTheme}>
-      {/* Concept 03 — Midnight Atelier Top Bar */}
-      <header className="atelier-top-bar">
-        <div className="atelier-brand-group">
-          <span className="atelier-brass-dot" aria-hidden="true" />
-          <span className="atelier-brand-title">ATELIER LIBRARY</span>
-          <span className="atelier-brand-sep" aria-hidden="true">/</span>
-          {viewingProfile?.avatarUrl || authUser?.avatarUrl ? (
-            <img
-              src={viewingProfile?.avatarUrl ?? authUser?.avatarUrl}
-              alt={viewingProfile?.login ?? authUser?.login ?? 'GitHub user'}
-              className="atelier-mini-avatar"
-            />
-          ) : null}
-          <span className="atelier-brand-user">
-            @{viewingProfile?.login ?? authUser?.login ?? 'developer'}
-          </span>
-          {shelfSource === 'public-profile' && (
-            <span className="shelf-mode-badge">Public Shelf</span>
-          )}
-          {shelfSource === 'my-github' && (
-            <span className="shelf-mode-badge shelf-mode-personal">My GitHub</span>
-          )}
+    <div className="study-library-screen" data-library-theme={libraryTheme}>
+      {/* Concept 01 — The Green Reading Room Top Bar */}
+      <header className="study-top-bar">
+        <div className="study-brand">
+          <h1 className="study-brand-title">The Developer Library</h1>
+          <p className="study-brand-sub">
+            A lifetime in repositories.
+            {viewingProfile ? (
+              <span className="study-context-pill">@{viewingProfile.login} · Public Shelf</span>
+            ) : authUser ? (
+              <span className="study-context-pill study-context-personal">
+                @{authUser.login} · {books.length} {books.length === 1 ? 'book' : 'books'}
+              </span>
+            ) : null}
+          </p>
         </div>
 
-        <div className="atelier-top-actions">
+        <nav className="study-top-nav" aria-label="Library controls">
           <button
             type="button"
-            className="atelier-outline-btn"
+            className={`study-pill-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
+            onClick={onResetToDefaultLibrary}
+          >
+            The Shelf
+          </button>
+
+          <button
+            type="button"
+            className="study-pill-btn"
             onClick={() => setShowThemeSettings((v) => !v)}
             aria-expanded={showThemeSettings}
           >
-            Theme: {activeThemeLabel}
+            Theme: Study
           </button>
-          <button
-            type="button"
-            className="atelier-outline-btn"
-            onClick={onShareLibrary}
-          >
-            Share
+
+          <button type="button" className="study-pill-btn" onClick={onShareLibrary}>
+            Share Library
           </button>
+
           {authUser ? (
             <>
               <button
                 type="button"
-                className={`atelier-outline-btn ${shelfSource === 'my-github' ? 'is-active' : ''}`}
+                className={`study-pill-btn ${shelfSource === 'my-github' ? 'is-active' : ''}`}
                 onClick={() => void onLoadMyGitHubShelf()}
                 disabled={isAnalyzing}
               >
-                My Shelf
+                My GitHub
               </button>
               <button
                 type="button"
-                className="atelier-outline-btn"
+                className="study-pill-btn"
                 onClick={() => void onLogout()}
               >
                 Sign Out
@@ -177,7 +175,7 @@ export function DeveloperLibrary({
           ) : (
             <button
               type="button"
-              className="atelier-light-cta"
+              className="study-cta-pill"
               onClick={() => setShowLoginModal(true)}
             >
               Sign in with GitHub
@@ -186,7 +184,7 @@ export function DeveloperLibrary({
 
           {showThemeSettings && (
             <div
-              className="library-theme-popover atelier-theme-popover"
+              className="library-theme-popover study-theme-popover"
               role="dialog"
               aria-label="Library Theme Settings"
             >
@@ -219,16 +217,16 @@ export function DeveloperLibrary({
               </div>
             </div>
           )}
-        </div>
+        </nav>
       </header>
 
-      {/* Unified Aligned Command Ribbon (Repo URL | @Profile) */}
-      <section className="atelier-command-ribbon" aria-label="Analyze repository or explore public profile">
-        <form className="atelier-command-shell" onSubmit={handleUnifiedSubmit}>
-          <div className="atelier-mode-switch" role="group" aria-label="Input mode">
+      {/* Unified Command Bar (Repo URL | @Profile + Sort) */}
+      <section className="study-command-bar" aria-label="Add repository or explore public profile">
+        <form className="study-command-shell" onSubmit={handleUnifiedSubmit}>
+          <div className="study-mode-switch" role="group" aria-label="Input mode">
             <button
               type="button"
-              className={`atelier-mode-btn ${commandMode === 'repo' ? 'is-active' : ''}`}
+              className={`study-mode-btn ${commandMode === 'repo' ? 'is-active' : ''}`}
               aria-pressed={commandMode === 'repo'}
               onClick={() => setCommandMode('repo')}
             >
@@ -236,7 +234,7 @@ export function DeveloperLibrary({
             </button>
             <button
               type="button"
-              className={`atelier-mode-btn ${commandMode === 'profile' ? 'is-active' : ''}`}
+              className={`study-mode-btn ${commandMode === 'profile' ? 'is-active' : ''}`}
               aria-pressed={commandMode === 'profile'}
               onClick={() => setCommandMode('profile')}
             >
@@ -244,20 +242,16 @@ export function DeveloperLibrary({
             </button>
           </div>
 
-          <span className="atelier-command-prefix" aria-hidden="true">
-            {commandMode === 'repo' ? 'github.com/' : '@'}
-          </span>
-
           <input
             ref={commandInputRef}
             type="text"
-            className="atelier-command-input"
+            className="study-command-input"
             value={commandInput}
             onChange={(e) => setCommandInput(e.target.value)}
             placeholder={
               commandMode === 'repo'
-                ? 'owner/repo or full URL to generate a book (e.g. reactjs/rfcs)'
-                : 'username to browse their public repositories as a bookshelf'
+                ? 'https://github.com/reactjs/rfcs or paste any repository...'
+                : 'Enter any GitHub @username to browse their public shelf...'
             }
             aria-label={
               commandMode === 'repo'
@@ -269,32 +263,43 @@ export function DeveloperLibrary({
 
           <button
             type="submit"
-            className="atelier-brass-cta"
+            className="study-command-submit"
             disabled={isAnalyzing || !commandInput.trim()}
           >
             {isAnalyzing
-              ? 'Working…'
+              ? 'Analyzing…'
               : commandMode === 'repo'
-                ? 'Generate / Open'
-                : 'View Public Shelf'}
+                ? 'Create Book'
+                : 'View Shelf'}
           </button>
         </form>
 
-        {shelfSource !== 'local' && (
-          <button
-            type="button"
-            className="atelier-outline-btn"
-            onClick={onResetToDefaultLibrary}
-          >
-            Reset Shelf
-          </button>
-        )}
+        <div className="study-sort-group" role="group" aria-label="Sort bookshelf">
+          <span className="study-sort-label">SORT:</span>
+          {(
+            [
+              ['recent', 'Recent'],
+              ['chronological', 'Chronological'],
+              ['category', 'Category'],
+            ] as Array<[SortMode, string]>
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className={`study-sort-btn ${sortMode === id ? 'is-active' : ''}`}
+              aria-pressed={sortMode === id}
+              onClick={() => setSortMode(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </section>
 
-      {shareFeedback && <div className="atelier-toast">{shareFeedback}</div>}
+      {shareFeedback && <div className="study-toast">{shareFeedback}</div>}
 
       {analyzeFailure && (
-        <div className="atelier-error-wrap">
+        <div className="study-error-wrap">
           <div className="library-error-banner" role="alert">
             <span>{analyzeFailure.error}</span>
             {analyzeFailure.hasIllustrativeFallback &&
@@ -314,233 +319,154 @@ export function DeveloperLibrary({
         </div>
       )}
 
-      {/* Spotlight "On the Reading Table" Hero Section */}
+      {/* Forest-Green Architectural Bookcase with Brass Under-Shelf Lighting & Walnut Ledges */}
+      <main className="study-bookcase" aria-label="Project books shelf">
+        {shelfBays.map((bayBooks, bayIdx) => {
+          const isLastBay = bayIdx === shelfBays.length - 1;
+          return (
+            <section key={bayIdx} className="study-shelf-bay" aria-label={`Bookshelf row ${bayIdx + 1}`}>
+              <div className="study-brass-light" aria-hidden="true" />
+
+              <div className="study-bay-books">
+                {bayBooks.map((book) => {
+                  const isSelected = activePreview?.id === book.id;
+                  const spineHeight = Math.max(236, Math.min(308, book.visual.spineHeight - 18));
+                  const spineWidth = Math.max(54, Math.min(72, book.visual.spineWidth + 10));
+                  const spineStyle = {
+                    '--spine-bg': book.visual.spineColor,
+                    '--spine-text': book.visual.textColor,
+                    '--spine-accent': book.visual.coverAccent,
+                    height: `${spineHeight}px`,
+                    width: `${spineWidth}px`,
+                  } as CSSProperties;
+
+                  return (
+                    <button
+                      key={book.id}
+                      type="button"
+                      className={`study-book-spine${isSelected ? ' is-selected' : ''}`}
+                      style={spineStyle}
+                      onMouseEnter={() => setHoveredId(book.id)}
+                      onFocus={() => setHoveredId(book.id)}
+                      onClick={() => onSelectBook(book)}
+                      aria-label={`Open ${resolveLocalizedText(book.title)} (${book.owner}/${book.repo})`}
+                    >
+                      {book.isPrivate ? (
+                        <span className="study-spine-priv" title="Private repository">
+                          PRIV
+                        </span>
+                      ) : (
+                        <span className="study-spine-band" aria-hidden="true" />
+                      )}
+                      <span className="study-spine-title">
+                        {resolveLocalizedText(book.title)}
+                      </span>
+                      <span className="study-spine-owner">{book.owner}</span>
+                    </button>
+                  );
+                })}
+
+                {isLastBay && (
+                  <button
+                    type="button"
+                    className="study-empty-slot"
+                    onClick={() => commandInputRef.current?.focus()}
+                  >
+                    <span className="study-empty-title">Space for your next repository</span>
+                    <span className="study-empty-sub">
+                      Paste any GitHub URL above or sign in to fill your shelf
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              <div className="study-walnut-ledge" aria-hidden="true" />
+            </section>
+          );
+        })}
+      </main>
+
+      {/* Bottom Reading Desk Inspector Dock */}
       {activePreview && (
-        <section className="atelier-spotlight" aria-label="Selected publication spotlight">
-          <button
-            type="button"
-            className="atelier-spotlight-book"
-            style={
-              {
-                '--book-cover': activePreview.visual.coverColor,
-                '--book-spine': activePreview.visual.spineColor,
-                '--book-text': activePreview.visual.textColor,
-                '--book-accent': activePreview.visual.coverAccent,
-              } as CSSProperties
-            }
-            onClick={() => onSelectBook(activePreview)}
-            aria-label={`Inspect ${resolveLocalizedText(activePreview.title)}`}
-          >
-            <div className="atelier-spotlight-book-top">
-              <span>
+        <aside className="study-reading-dock" aria-label="Selected book details">
+          <div className="study-dock-left">
+            <button
+              type="button"
+              className="study-dock-cover"
+              style={
+                {
+                  '--book-cover': activePreview.visual.coverColor,
+                  '--book-spine': activePreview.visual.spineColor,
+                  '--book-text': activePreview.visual.textColor,
+                  '--book-accent': activePreview.visual.coverAccent,
+                } as CSSProperties
+              }
+              onClick={() => onSelectBook(activePreview)}
+              aria-label={`Inspect ${resolveLocalizedText(activePreview.title)}`}
+            >
+              <span className="study-dock-cover-repo">
                 {activePreview.owner}/{activePreview.repo}
               </span>
-              <span>{activePreview.period}</span>
-            </div>
-            <div className="atelier-spotlight-book-art">
               <CoverArtwork
                 motif={activePreview.visual.motif}
                 accent={activePreview.visual.coverAccent}
-                className="atelier-spotlight-artwork-svg"
+                className="study-dock-cover-art"
               />
-            </div>
-            <div className="atelier-spotlight-book-bottom">
-              <span className="atelier-spotlight-book-rule" aria-hidden="true" />
-              <span className="atelier-spotlight-book-title">
-                {resolveLocalizedText(activePreview.title)}
-              </span>
-              <span className="atelier-spotlight-book-sub">
-                {resolveLocalizedText(activePreview.subtitle)}
-              </span>
-            </div>
-          </button>
-
-          <div className="atelier-spotlight-details">
-            <div className="atelier-spotlight-eyebrow-row">
-              <span className="atelier-spotlight-eyebrow">ON THE READING TABLE</span>
-              {activePreview.isPrivate ? (
-                <span className="provenance-pill provenance-private">
-                  🔒 PRIVATE · ZERO DISK STORAGE
+              <div className="study-dock-cover-bottom">
+                <span className="study-dock-cover-title">
+                  {resolveLocalizedText(activePreview.title)}
                 </span>
-              ) : (
-                <span className={`provenance-pill provenance-${activePreview.provenance}`}>
-                  {provenanceLabel(activePreview.provenance)}
-                </span>
-              )}
-            </div>
-
-            <h1 className="atelier-spotlight-title">
-              {resolveLocalizedText(activePreview.title)}
-            </h1>
-
-            <p className="atelier-spotlight-copy">
-              {resolveLocalizedText(activePreview.description)}
-            </p>
-
-            <div className="atelier-spotlight-chips">
-              <span className="atelier-chip">{activePreview.primaryLanguage}</span>
-              <span className="atelier-chip">{activePreview.period}</span>
-              <span className="atelier-chip">
-                {resolveLocalizedText(activePreview.userRelationship)}
-              </span>
-              {activePreview.userContributionsLabel && (
-                <span className="atelier-chip">{activePreview.userContributionsLabel}</span>
-              )}
-            </div>
-
-            <div className="atelier-spotlight-actions">
-              <button
-                type="button"
-                className="atelier-light-cta atelier-light-cta-lg"
-                onClick={() => onSelectBook(activePreview)}
-              >
-                {activePreview.isPrivate ? 'Authorize & Open →' : 'Inspect Publication →'}
-              </button>
-              <button
-                type="button"
-                className="atelier-outline-btn atelier-outline-btn-lg"
-                onClick={onShareLibrary}
-              >
-                Share Shelf
-              </button>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Multi-Tier Full-Width Dark-Brass Bookshelf (Zero Horizontal Scrollbar) */}
-      <main className="atelier-archive-section" aria-label="Project books shelf">
-        <div className="atelier-archive-header">
-          <div className="atelier-archive-heading-group">
-            <span className="atelier-archive-eyebrow">
-              COLLECTION ARCHIVE · {books.length} {books.length === 1 ? 'VOLUME' : 'VOLUMES'}
-            </span>
-            <span className="atelier-archive-tagline">A lifetime in repositories.</span>
-          </div>
-
-          <div className="atelier-sort-tabs" role="group" aria-label="Arrange shelf">
-            {(
-              [
-                ['recent', 'RECENT'],
-                ['chronological', 'CHRONOLOGICAL'],
-                ['category', 'CATEGORY'],
-              ] as Array<[SortMode, string]>
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                className={`atelier-sort-tab ${sortMode === id ? 'is-active' : ''}`}
-                aria-pressed={sortMode === id}
-                onClick={() => setSortMode(id)}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        <div className="atelier-tiers-stack">
-          {shelfTiers.map((tierBooks, tierIdx) => {
-            const isLastTier = tierIdx === shelfTiers.length - 1;
-            const globalOffset = tierIdx * 7;
-            return (
-              <div key={tierIdx} className="atelier-tier">
-                <div className="atelier-tier-books">
-                  {tierBooks.map((book, idxInTier) => {
-                    const isSelected = activePreview?.id === book.id;
-                    const volNum = String(globalOffset + idxInTier + 1).padStart(2, '0');
-
-                    if (book.isPrivate) {
-                      return (
-                        <button
-                          key={book.id}
-                          type="button"
-                          className={`atelier-faceout-book${isSelected ? ' is-active' : ''}`}
-                          style={
-                            {
-                              '--book-cover': book.visual.coverColor,
-                              '--book-spine': book.visual.spineColor,
-                              '--book-text': book.visual.textColor,
-                              '--book-accent': book.visual.coverAccent,
-                            } as CSSProperties
-                          }
-                          onMouseEnter={() => setHoveredId(book.id)}
-                          onFocus={() => setHoveredId(book.id)}
-                          onClick={() => onSelectBook(book)}
-                          aria-label={`Open ${resolveLocalizedText(book.title)} (${book.owner}/${book.repo})`}
-                        >
-                          <div className="atelier-faceout-top">
-                            <span>🔒 PRIVATE</span>
-                            <span>ZERO DISK</span>
-                          </div>
-                          <div className="atelier-faceout-bottom">
-                            <span className="atelier-faceout-title">
-                              {resolveLocalizedText(book.title)}
-                            </span>
-                            <span className="atelier-faceout-sub">
-                              Click to authorize in-memory book
-                            </span>
-                          </div>
-                        </button>
-                      );
-                    }
-
-                    const spineHeight = Math.max(228, Math.min(286, book.visual.spineHeight - 38));
-                    const spineWidth = Math.max(58, Math.min(74, book.visual.spineWidth + 12));
-                    const spineStyle = {
-                      '--spine-bg': book.visual.spineColor,
-                      '--spine-text': book.visual.textColor,
-                      '--spine-accent': book.visual.coverAccent,
-                      height: `${spineHeight}px`,
-                      width: `${spineWidth}px`,
-                    } as CSSProperties;
-
-                    return (
-                      <button
-                        key={book.id}
-                        type="button"
-                        className={`atelier-spine${isSelected ? ' is-active' : ''}`}
-                        style={spineStyle}
-                        onMouseEnter={() => setHoveredId(book.id)}
-                        onFocus={() => setHoveredId(book.id)}
-                        onClick={() => onSelectBook(book)}
-                        aria-label={`Open ${resolveLocalizedText(book.title)} (${book.owner}/${book.repo})`}
-                      >
-                        <span className="atelier-spine-num">{volNum}</span>
-                        <span className="atelier-spine-title">
-                          {resolveLocalizedText(book.title)}
-                        </span>
-                        <span className="atelier-spine-owner">{book.owner}</span>
-                      </button>
-                    );
-                  })}
-
-                  {isLastTier && (
-                    <button
-                      type="button"
-                      className="atelier-add-slot"
-                      onClick={() => commandInputRef.current?.focus()}
-                    >
-                      <div className="atelier-add-slot-copy">
-                        <span className="atelier-add-slot-title">
-                          Add any GitHub repository or public profile
-                        </span>
-                        <span className="atelier-add-slot-sub">
-                          Public repos cache locally · Private repos stay 100% in memory
-                        </span>
-                      </div>
-                      <span className="atelier-add-slot-pill">+ Add Book</span>
-                    </button>
-                  )}
-                </div>
-
-                <div className="atelier-brass-ledge" aria-hidden="true" />
-                <div className="atelier-walnut-base" aria-hidden="true" />
+                <span className="study-dock-cover-period">{activePreview.period}</span>
               </div>
-            );
-          })}
-        </div>
-      </main>
+            </button>
+
+            <div className="study-dock-meta">
+              <div className="study-dock-badges">
+                {activePreview.isPrivate ? (
+                  <span className="provenance-pill provenance-private">
+                    🔒 Private · Zero Disk Storage
+                  </span>
+                ) : (
+                  <span className={`provenance-pill provenance-${activePreview.provenance}`}>
+                    {provenanceLabel(activePreview.provenance)} · {activePreview.period}
+                  </span>
+                )}
+                <span className="study-dock-lang">{activePreview.primaryLanguage}</span>
+              </div>
+
+              <h2 className="study-dock-title">
+                {resolveLocalizedText(activePreview.title)}
+              </h2>
+              <p className="study-dock-desc">
+                {resolveLocalizedText(activePreview.description)}
+              </p>
+              <p className="study-dock-rel">
+                {resolveLocalizedText(activePreview.userRelationship)}
+                {activePreview.userContributionsLabel
+                  ? ` · ${activePreview.userContributionsLabel}`
+                  : ''}
+              </p>
+            </div>
+          </div>
+
+          <div className="study-dock-actions">
+            <button
+              type="button"
+              className="study-cta-pill study-dock-primary"
+              onClick={() => onSelectBook(activePreview)}
+            >
+              {activePreview.isPrivate ? 'Authorize & Open →' : 'Inspect Publication →'}
+            </button>
+            <button
+              type="button"
+              className="study-pill-btn study-dock-secondary"
+              onClick={onShareLibrary}
+            >
+              Share Shelf
+            </button>
+          </div>
+        </aside>
+      )}
 
       {/* GitHub Login & Privacy Architecture Modal */}
       {showLoginModal && (
