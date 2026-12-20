@@ -108,6 +108,20 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     expect(prodPostIt).toHaveAttribute('data-expanded', 'true');
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
+    // Margin Notes toggle hides/shows Post-Its and highlights smoothly
+    const notesToggle = screen.getByRole('button', { name: /Margin Notes: On/i });
+    expect(notesToggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(notesToggle);
+    expect(screen.getByRole('button', { name: /Margin Notes: Off/i })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Margin Notes: Off/i }));
+    expect(screen.getByRole('button', { name: /Margin Notes: On/i })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+
     // Close book with closing animation -> returns to Project Book Cover
     fireEvent.click(screen.getByRole('button', { name: /Close book and return to cover/i }));
     expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();

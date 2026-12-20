@@ -27,6 +27,7 @@ interface EditorialPageViewProps {
   includeTestId?: boolean;
   onNavigateToPage?: (pageNumber: number) => void;
   postIt?: PagePostItData | null;
+  highlightLens?: 'developer' | 'product' | null;
   activePerspective?: ReadingPerspective;
 }
 
@@ -55,9 +56,28 @@ export function EditorialPageView({
   includeTestId = false,
   onNavigateToPage,
   postIt = null,
+  highlightLens = null,
 }: EditorialPageViewProps) {
   const [devExpanded, setDevExpanded] = useState(false);
   const [prodExpanded, setProdExpanded] = useState(false);
+
+  const renderHighlightedLead = (text: string, lens: 'developer' | 'product' | null) => {
+    if (!lens) return text;
+    const tooltip =
+      lens === 'developer'
+        ? 'Developer insight — open the blue Dev Note post-it for details'
+        : 'Product / Business insight — open the amber Product Note post-it for details';
+    return (
+      <mark
+        className={`ed-highlighter ed-highlighter-${lens}`}
+        data-highlight-lens={lens}
+        data-tooltip={tooltip}
+        title={tooltip}
+      >
+        {text}
+      </mark>
+    );
+  };
 
   const accentVars = {
     '--page-accent': visual.accentInk,
@@ -118,7 +138,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-page-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
             <ol className="ed-toc-list">
@@ -154,7 +177,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-page-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
             <div className="ed-orientation-grid">
@@ -194,7 +220,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-page-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
             <ol className="ed-ref-list">
@@ -228,7 +257,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-chapter-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
           </div>
@@ -241,7 +273,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-page-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
             <div className="ed-timeline-rail">
@@ -304,7 +339,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-page-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
             <div className="ed-discussion-list">
@@ -357,7 +395,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-page-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
             <ul className="ed-people-grid">
@@ -399,7 +440,10 @@ export function EditorialPageView({
             </h2>
             {page.lead && (
               <p className="ed-page-lead">
-                {resolveLocalizedText(page.lead, readingLanguage)}
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  highlightLens
+                )}
               </p>
             )}
             {page.body?.map((para, i) => (

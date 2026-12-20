@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpenCloseStage, type BookOriginRect } from './components/BookOpenCloseStage';
 import { DeveloperLibrary } from './components/DeveloperLibrary';
 import { MyFootprintView } from './components/MyFootprintView';
@@ -64,12 +64,29 @@ export function App() {
     right: StoryPage | null;
   }>({ left: null, right: null });
 
+  // Performance & race-condition guards:
+  // 1) In-memory book cache makes reopening previously visited books instantaneous (0ms).
+  // 2) AbortController + monotonic requestId ensures clicking another book or opening/closing
+  //    cancels any stale in-flight fetch so old requests never hijack the active screen.
+  const bookCacheRef = useRef<Map<string, StoryBook>>(new Map());
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const cancelPendingBookRequest = useCallback(() => {
+    requestIdRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+    setIsAnalyzing(false);
+  }, []);
+
   const handleOpenComplete = useCallback(() => {
-    setScreen('reader');
+    setScreen((prev) => (prev === 'opening' ? 'reader' : prev));
   }, []);
 
   const handleCloseComplete = useCallback(() => {
-    setScreen('cover');
+    setScreen((prev) => (prev === 'closing' ? 'cover' : prev));
   }, []);
 
   useEffect(() => {
@@ -121,15 +138,43 @@ export function App() {
   }, []);
 
   const handleSelectBook = async (summary: LibraryBookSummary) => {
+    const cacheKey = `${summary.owner.toLowerCase()}/${summary.repo.toLowerCase()}`;
+    cancelPendingBookRequest();
     setAnalyzeFailure(null);
+
+    const cached = bookCacheRef.current.get(cacheKey);
+    if (cached) {
+      setActiveBook(cached);
+      setPerspective('developer');
+      setScreen('cover');
+      return;
+    }
+
+    const reqId = ++requestIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setIsAnalyzing(true);
+    showShareToast(`Opening ${summary.owner}/${summary.repo}…`);
+
     try {
-      const fullBook = await fetchStoryBook(summary.owner, summary.repo);
+      const fullBook = await fetchStoryBook(summary.owner, summary.repo, controller.signal);
+      if (reqId !== requestIdRef.current) return;
+      bookCacheRef.current.set(cacheKey, fullBook);
       setActiveBook(fullBook);
       setPerspective('developer');
       setScreen('cover');
-    } catch {
-      // If not cached, trigger live analysis
+      setShareFeedback(null);
+    } catch (err) {
+      if (reqId !== requestIdRef.current || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
+      // If not cached on server yet, trigger live analysis under the same sequence lock
       await handleAnalyzeRepo(`${summary.owner}/${summary.repo}`);
+    } finally {
+      if (reqId === requestIdRef.current) {
+        abortControllerRef.current = null;
+        setIsAnalyzing(false);
+      }
     }
   };
 
@@ -138,6 +183,10 @@ export function App() {
     useIllustrativeFallback = false,
     forceRefresh = false
   ) => {
+    cancelPendingBookRequest();
+    const reqId = ++requestIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
     setIsAnalyzing(true);
     setAnalyzeFailure(null);
     try {
@@ -145,23 +194,33 @@ export function App() {
         url,
         useIllustrativeFallback,
         forceRefresh,
+        signal: controller.signal,
       });
+      if (reqId !== requestIdRef.current) return;
 
       if (book) {
+        const key = `${book.owner.toLowerCase()}/${book.repo.toLowerCase()}`;
+        bookCacheRef.current.set(key, book);
         setActiveBook(book);
         setPerspective('developer');
         setScreen('cover');
-        await refreshLibrary();
+        void refreshLibrary();
       } else if (failure) {
         setAnalyzeFailure(failure);
       }
-    } catch {
+    } catch (err) {
+      if (reqId !== requestIdRef.current || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
       setAnalyzeFailure({
         error: 'Could not reach the local analysis server.',
         code: 'NETWORK_ERROR',
       });
     } finally {
-      setIsAnalyzing(false);
+      if (reqId === requestIdRef.current) {
+        abortControllerRef.current = null;
+        setIsAnalyzing(false);
+      }
     }
   };
 
@@ -217,6 +276,8 @@ export function App() {
         isRefreshingLive={isAnalyzing}
         shareFeedback={shareFeedback}
         onOpenBook={(rect) => {
+          if (screen !== 'cover') return;
+          cancelPendingBookRequest();
           setOpenOriginRect(rect ?? null);
           setScreen('opening');
         }}
@@ -224,7 +285,10 @@ export function App() {
           handleAnalyzeRepo(`${activeBook.owner}/${activeBook.repo}`, false, true)
         }
         onShareBook={() => void handleShareBook()}
-        onBackToLibrary={() => setScreen('library')}
+        onBackToLibrary={() => {
+          cancelPendingBookRequest();
+          setScreen('library');
+        }}
       />
     );
   }

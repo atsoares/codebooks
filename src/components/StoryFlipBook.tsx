@@ -98,6 +98,7 @@ export function StoryFlipBook({
 
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [mobilePageIndex, setMobilePageIndex] = useState(0);
+  const [notesEnabled, setNotesEnabled] = useState(true);
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 820
   );
@@ -115,9 +116,10 @@ export function StoryFlipBook({
 
   const totalSpreads = Math.max(1, evenPages.length / 2);
 
-  // Precompute per-page physical Post-Its (stuck directly onto each sheet with varied organic slots)
-  const postItsByPageIndex = useMemo(() => {
+  // Precompute per-page physical Post-Its and color-matched text highlighter lenses per spread
+  const { postItsByPageIndex, highlightLensByPageIndex } = useMemo(() => {
     const map = new Map<number, PagePostItData>();
+    const highlightMap = new Map<number, 'developer' | 'product'>();
     const findMatchingProduct = (devPage: StoryPage, index: number): StoryPage | null => {
       if (devPage.chapterId) {
         return (
@@ -155,8 +157,8 @@ export function StoryFlipBook({
         if (!devNote || !prodNote) continue;
         if (devNote.eyebrow === prodNote.eyebrow && devNote.body === prodNote.body) continue;
 
-        // Place BOTH Developer & Product Post-Its on the sheet in guaranteed distinct slots
-        // (0↔2 or 1↔3) so they never overlap and both curl naturally with the page.
+        // Place BOTH Developer & Product Post-Its in vertically opposite slots (TOP vs BOTTOM: 0↔2, 1↔3)
+        // so they can NEVER overlap even when both are expanded simultaneously.
         const targetIdx =
           leftPage && leftPage.layout === 'chapter-opening' ? leftIdx : idx;
         const developerSlot = (postItOrdinal % 4) as 0 | 1 | 2 | 3;
@@ -168,10 +170,16 @@ export function StoryFlipBook({
           developer: devNote,
           product: prodNote,
         });
+
+        // Color-match key passages on this spread to the corresponding Post-It lens:
+        // Amber highlight on the left chapter-opening framing (Product/Business),
+        // Blue highlight on the right technical/evidence lead (Developer).
+        if (leftPage?.lead) highlightMap.set(leftIdx, 'product');
+        if (rightPage?.lead) highlightMap.set(rightIdx, 'developer');
         break;
       }
     }
-    return map;
+    return { postItsByPageIndex: map, highlightLensByPageIndex: highlightMap };
   }, [evenPages, totalSpreads, productEdition.pages, readingLanguage]);
 
   useEffect(() => {
@@ -509,7 +517,10 @@ export function StoryFlipBook({
     : spreadIndex < totalSpreads - 1;
 
   return (
-    <div className="reader-screen">
+    <div
+      className="reader-screen"
+      data-notes-visible={notesEnabled ? 'true' : 'false'}
+    >
       {/* Minimal editorial top bar */}
       <header className="reader-top-bar">
         <div className="reader-nav-group">
@@ -538,6 +549,16 @@ export function StoryFlipBook({
         </div>
 
         <div className="reader-nav-group">
+          <button
+            type="button"
+            className={`editorial-notes-toggle ${notesEnabled ? 'is-active' : ''}`}
+            aria-pressed={notesEnabled}
+            onClick={() => setNotesEnabled((prev) => !prev)}
+            title="Show or hide Developer & Product margin post-its and highlights"
+          >
+            <span className="notes-toggle-dot" aria-hidden="true" />
+            {notesEnabled ? 'Margin Notes: On' : 'Margin Notes: Off'}
+          </button>
           <button
             type="button"
             className="editorial-footprint-btn"
@@ -572,6 +593,7 @@ export function StoryFlipBook({
             includeTestId
             onNavigateToPage={navigateToPage}
             postIt={postItsByPageIndex.get(mobilePageIndex) ?? null}
+            highlightLens={highlightLensByPageIndex.get(mobilePageIndex) ?? null}
           />
         </div>
       ) : (
@@ -593,6 +615,7 @@ export function StoryFlipBook({
                   includeTestId
                   onNavigateToPage={navigateToPage}
                   postIt={postItsByPageIndex.get(spreadIndex * 2) ?? null}
+                  highlightLens={highlightLensByPageIndex.get(spreadIndex * 2) ?? null}
                 />
                 <EditorialPageView
                   page={evenPages[spreadIndex * 2 + 1] ?? null}
@@ -602,6 +625,7 @@ export function StoryFlipBook({
                   includeTestId
                   onNavigateToPage={navigateToPage}
                   postIt={postItsByPageIndex.get(spreadIndex * 2 + 1) ?? null}
+                  highlightLens={highlightLensByPageIndex.get(spreadIndex * 2 + 1) ?? null}
                 />
               </div>
             )}
@@ -619,6 +643,7 @@ export function StoryFlipBook({
                     side={idx % 2 === 0 ? 'left' : 'right'}
                     readingLanguage={readingLanguage}
                     postIt={postItsByPageIndex.get(idx) ?? null}
+                    highlightLens={highlightLensByPageIndex.get(idx) ?? null}
                     activePerspective={perspective}
                   />
                 </div>

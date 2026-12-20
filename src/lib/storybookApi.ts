@@ -17,9 +17,14 @@ export async function fetchLibraryBooks(): Promise<LibraryBookSummary[]> {
   return data.books;
 }
 
-export async function fetchStoryBook(owner: string, repo: string): Promise<StoryBook> {
+export async function fetchStoryBook(
+  owner: string,
+  repo: string,
+  signal?: AbortSignal
+): Promise<StoryBook> {
   const res = await fetch(
-    `/api/books/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
+    `/api/books/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`,
+    signal ? { signal } : undefined
   );
   if (!res.ok) {
     throw new Error(`Book ${owner}/${repo} not found (${res.status})`);
@@ -32,11 +37,14 @@ export async function analyzeGitHubRepository(options: {
   url: string;
   forceRefresh?: boolean;
   useIllustrativeFallback?: boolean;
+  signal?: AbortSignal;
 }): Promise<{ book?: StoryBook; failure?: AnalyzeErrorResult }> {
+  const { signal, ...payload } = options;
   const res = await fetch('/api/books/analyze', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(options),
+    body: JSON.stringify(payload),
+    ...(signal ? { signal } : {}),
   });
   const rawText = await res.text();
   let data: ({ book?: StoryBook } & AnalyzeErrorResult) | null = null;

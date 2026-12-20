@@ -1895,65 +1895,140 @@ body,
   transform-origin: top left;
   user-select: none;
   -webkit-user-select: none;
+  opacity: 1;
+  transform: scale(1) translateY(0);
+  transition: opacity 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.reader-screen[data-notes-visible='false'] .page-postit {
+  opacity: 0;
+  transform: scale(0.84) translateY(-8px);
+  pointer-events: none;
 }
 
 .page-postit[data-expanded='true'] {
   z-index: 20;
 }
 
-/* Varied, organic hand-placed margin slots on LEFT pages (e.g. Chapter Openings) */
-.page-postit-left.page-postit-slot-0 {
-  left: 26px;
-  bottom: 48px;
-  --postit-tilt: -1.8deg;
-}
-
-.page-postit-left.page-postit-slot-1 {
-  right: 34px;
-  bottom: 62px;
-  --postit-tilt: 1.5deg;
-  transform-origin: top right;
-}
-
-.page-postit-left.page-postit-slot-2 {
-  right: 32px;
-  top: 56px;
-  --postit-tilt: 2.1deg;
-  transform-origin: top right;
-}
-
-.page-postit-left.page-postit-slot-3 {
-  left: 38px;
-  bottom: 84px;
-  --postit-tilt: -1.1deg;
-}
-
-/* Varied, organic hand-placed margin slots on RIGHT pages */
+/* Vertically separated slots (0 & 1 at TOP, 2 & 3 at BOTTOM) so paired Post-Its (0<->2, 1<->3)
+   can NEVER overlap horizontally or vertically even when both are expanded simultaneously. */
+.page-postit-left.page-postit-slot-0,
 .page-postit-right.page-postit-slot-0 {
-  right: 22px;
-  bottom: 46px;
-  --postit-tilt: 1.6deg;
+  top: 52px;
+  right: 24px;
+  --postit-tilt: 1.8deg;
   transform-origin: top right;
 }
 
+.page-postit-left.page-postit-slot-1,
 .page-postit-right.page-postit-slot-1 {
-  right: 22px;
-  top: 44px;
-  --postit-tilt: -1.4deg;
-  transform-origin: top right;
-}
-
-.page-postit-right.page-postit-slot-2 {
+  top: 54px;
   left: 26px;
-  bottom: 46px;
-  --postit-tilt: -1.7deg;
+  --postit-tilt: -1.6deg;
+  transform-origin: top left;
 }
 
+.page-postit-left.page-postit-slot-2,
+.page-postit-right.page-postit-slot-2 {
+  bottom: 52px;
+  left: 26px;
+  --postit-tilt: -1.5deg;
+  transform-origin: bottom left;
+}
+
+.page-postit-left.page-postit-slot-3,
 .page-postit-right.page-postit-slot-3 {
-  right: 34px;
-  bottom: 64px;
-  --postit-tilt: 1.2deg;
-  transform-origin: top right;
+  bottom: 54px;
+  right: 24px;
+  --postit-tilt: 1.4deg;
+  transform-origin: bottom right;
+}
+
+/* Margin Notes Toggle Button in Reader Top Bar */
+.editorial-notes-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(90, 82, 70, 0.28);
+  background: rgba(255, 252, 245, 0.6);
+  color: #4a443b;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.editorial-notes-toggle.is-active {
+  background: rgba(255, 244, 198, 0.78);
+  border-color: rgba(164, 114, 42, 0.45);
+  color: #5e3f0f;
+}
+
+.editorial-notes-toggle:hover {
+  border-color: rgba(90, 82, 70, 0.55);
+}
+
+.notes-toggle-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a99f91;
+  transition: background 0.18s ease;
+}
+
+.editorial-notes-toggle.is-active .notes-toggle-dot {
+  background: #c2841f;
+}
+
+/* Color-matched Book Highlighter (syncs with Developer blue & Product amber Post-Its) */
+.ed-highlighter {
+  position: relative;
+  color: inherit;
+  padding: 0 3px;
+  border-radius: 3px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+  transition: background-color 0.28s ease, box-shadow 0.28s ease;
+}
+
+.ed-highlighter-developer {
+  background: rgba(173, 214, 241, 0.42);
+  box-shadow: inset 0 -2px 0 rgba(47, 101, 135, 0.28);
+}
+
+.ed-highlighter-product {
+  background: rgba(252, 226, 138, 0.48);
+  box-shadow: inset 0 -2px 0 rgba(164, 114, 42, 0.3);
+}
+
+.reader-screen[data-notes-visible='false'] .ed-highlighter {
+  background: transparent;
+  box-shadow: none;
+}
+
+.reader-screen[data-notes-visible='true'] .ed-highlighter:hover::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 30;
+  width: max-content;
+  max-width: 240px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #23201c;
+  color: #faf6ee;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  line-height: 1.35;
+  font-style: normal;
+  font-weight: 400;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  white-space: normal;
 }
 
 /* Show only the active perspective's label/body inside the sticky note */
