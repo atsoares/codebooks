@@ -54,7 +54,8 @@ function composeChapterPages(
   chapterNumber: string,
   period: string,
   perspective: ReadingPerspective,
-  contributors: BookContributor[]
+  contributors: BookContributor[],
+  includePeoplePage: boolean
 ): StoryPage[] {
   const isDev = perspective === 'developer';
   const refs = toEvidenceRefs(discovery);
@@ -164,7 +165,7 @@ function composeChapterPages(
       classification: 'verified_fact',
     });
 
-    if (contributors.length > 0) {
+    if (includePeoplePage && contributors.length > 0) {
       pages.push({
         id: `p-${perspective}-${chapterId}-people`,
         pageNumber: 0,
@@ -289,6 +290,12 @@ export function composePerspectiveEdition(
   const storyChapters: StoryChapter[] = [];
   const chapterGroups: Array<{ chapter: StoryChapter; pages: StoryPage[] }> = [];
 
+  const TOC_PER_PAGE = 6;
+  const eligibleChapterCount = plan.chapters.filter((p) =>
+    discoveryById.has(p.primaryDiscoveryId)
+  ).length;
+  const hasFrontContributorsPage = eligibleChapterCount > TOC_PER_PAGE;
+
   for (const planned of plan.chapters) {
     const discovery = discoveryById.get(planned.primaryDiscoveryId);
     if (!discovery) continue;
@@ -310,7 +317,8 @@ export function composePerspectiveEdition(
       storyChapter.number,
       planned.period,
       perspective,
-      contributors
+      contributors,
+      !hasFrontContributorsPage
     );
     chapterGroups.push({ chapter: storyChapter, pages });
   }
@@ -457,7 +465,6 @@ export function composePerspectiveEdition(
   // Paginate Table of Contents cleanly (max 6 chapters per sheet so Flipbook pages never clip).
   // When > 6 chapters exist, use a full 2-page TOC spread (p.3-p.4) + Scope & Contributors spread (p.5-p.6)
   // so Chapter 01 always starts on an odd LEFT page and pairs cleanly with its body on the RIGHT page.
-  const TOC_PER_PAGE = 6;
   const needsMultiPageToc = chapterGroups.length > TOC_PER_PAGE;
   const frontMatterCount = needsMultiPageToc ? 6 : 4;
 
@@ -594,7 +601,8 @@ export function composePerspectiveEdition(
   pages.push(closingPage);
   pageNum += 1;
 
-  // Deduplicated, traceable Reference Index of all cited GitHub sources across the book
+  // Deduplicated, traceable Reference Index collected round-robin across ALL chapters
+  // so every chapter in a multi-chapter book is represented instead of exhausting 10 slots in Ch. 01-03.
   const seenUrls = new Set<string>();
   const refEntries: Array<{
     id: string;
@@ -603,18 +611,40 @@ export function composePerspectiveEdition(
     url: string;
     date?: string;
   }> = [];
+  const pushRef = (ev: EvidenceReference) => {
+    if (!ev.url || seenUrls.has(ev.url) || refEntries.length >= 10) return false;
+    seenUrls.add(ev.url);
+    refEntries.push({
+      id: ev.id,
+      kind: ev.kind,
+      label: ev.label,
+      url: ev.url,
+      date: ev.date,
+    });
+    return true;
+  };
+
+  // Pass 1: 1 primary non-repository citation from each chapter
+  for (const group of chapterGroups) {
+    const primaryEv = group.pages
+      .flatMap((p) => p.evidence)
+      .find((ev) => ev.kind !== 'repository' && ev.url && !seenUrls.has(ev.url));
+    if (primaryEv) pushRef(primaryEv);
+  }
+  // Pass 2: fill remaining slots with secondary non-repository citations across chapters
+  for (const group of chapterGroups) {
+    for (const ev of group.pages.flatMap((p) => p.evidence)) {
+      if (ev.kind === 'repository') continue;
+      if (refEntries.length >= 10) break;
+      pushRef(ev);
+    }
+    if (refEntries.length >= 10) break;
+  }
+  // Pass 3: fallback to remaining page sources (e.g. manifest/README/repo) if < 10
   for (const p of pages) {
     for (const ev of p.evidence) {
-      if (!ev.url || seenUrls.has(ev.url)) continue;
-      seenUrls.add(ev.url);
-      refEntries.push({
-        id: ev.id,
-        kind: ev.kind,
-        label: ev.label,
-        url: ev.url,
-        date: ev.date,
-      });
       if (refEntries.length >= 10) break;
+      pushRef(ev);
     }
     if (refEntries.length >= 10) break;
   }

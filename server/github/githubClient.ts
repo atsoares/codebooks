@@ -654,7 +654,14 @@ export async function fetchLiveGitHubDataset(
       : Promise.resolve(null),
   ]);
 
-  // Run feature-removal commit search right after the batch to stay within GitHub Search concurrency limits
+  const pauseForSearchRateLimit = async () => {
+    if (!options?.fetchImpl) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  };
+
+  // Run targeted searches sequentially with brief spacing to stay within GitHub Search secondary rate limits
+  if (isMultiMonth) await pauseForSearchRateLimit();
   const deletionCommitSearch = isMultiMonth
     ? await fetchOptional<{ items?: RawGitHubCommit[] } | null>(
         `https://api.github.com/search/commits?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+remove&sort=committer-date&order=desc&per_page=15`,
@@ -666,6 +673,7 @@ export async function fetchLiveGitHubDataset(
     : null;
 
   // P2 (T08 & T09): Sequential title-scoped searches for multi-year migrations and incidents/postmortems
+  if (isMultiMonth) await pauseForSearchRateLimit();
   const migrationSearch = isMultiMonth
     ? await fetchOptional<{ items?: RawGitHubIssue[] } | null>(
         `https://api.github.com/search/issues?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+is:pr+is:merged+(migrate+OR+migration+OR+rewrite+OR+convert)+in:title&sort=comments&order=desc&per_page=15`,
@@ -676,6 +684,7 @@ export async function fetchLiveGitHubDataset(
       )
     : null;
 
+  if (isMultiMonth) await pauseForSearchRateLimit();
   const incidentSearch = isMultiMonth
     ? await fetchOptional<{ items?: RawGitHubIssue[] } | null>(
         `https://api.github.com/search/issues?q=repo:${encodeURIComponent(owner)}/${encodeURIComponent(repo)}+is:issue+(postmortem+OR+outage+OR+incident+OR+regression)+in:title&sort=comments&order=desc&per_page=15`,

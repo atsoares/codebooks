@@ -519,12 +519,27 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     const status = deriveLifecycleStatus(scores);
     const id = nextId();
 
+    const matchedParts = [
+      matchedIssues.length > 0
+        ? `${matchedIssues.length} high-discussion ${matchedIssues.length === 1 ? 'issue' : 'issues'}`
+        : null,
+      matchedPulls.length > 0
+        ? `${matchedPulls.length} ${matchedPulls.length === 1 ? 'pull request' : 'pull requests'}`
+        : null,
+      matchedCommits.length > 0 && matchedIssues.length === 0 && matchedPulls.length === 0
+        ? `${matchedCommits.length} commits`
+        : null,
+      matchedDirs.length > 0
+        ? `dedicated module structure (${matchedDirs.map((d) => `${d.name}/`).join(', ')})`
+        : null,
+    ].filter(Boolean);
+
     discoveries.push({
       id,
       title: `${pattern.label} in ${repo.name}`,
       category: pattern.category,
       status,
-      editorialHypothesis: `Across ${matchedIssues.length} high-discussion issues, ${matchedPulls.length} pull requests${matchedDirs.length > 0 ? `, and dedicated module structure (${matchedDirs.map((d) => `${d.name}/`).join(', ')})` : ''}, ${repo.full_name} reveals how ${pattern.label.toLowerCase()} shaped recurring engineering decisions and system boundaries.`,
+      editorialHypothesis: `Across ${matchedParts.join(', ') || `${evidence.length} verified artifacts`}, ${repo.full_name} reveals how ${pattern.label.toLowerCase()} shaped recurring engineering decisions and system boundaries.`,
       discoverySummary: `Connected ${evidence.length} repository artifacts around ${pattern.label.toLowerCase()}, led by ${evidence[0]?.identifier ?? 'public changes'}.`,
       whyItMatters: pattern.whyTemplate,
       evidence,
