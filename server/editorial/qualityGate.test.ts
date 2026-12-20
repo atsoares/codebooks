@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
+import type { EditorialDiscoveryCatalog } from '../../src/types/editorial';
 import { generateStoryBookFromLiveGitHub } from '../github/bookGenerator';
 import { parseManifestContent, type RawGitHubDataset } from '../github/githubClient';
+import { composePerspectiveEdition } from './bookComposer';
 import { runEditorialDiscovery } from './discoveryEngine';
+import { buildEditorialBookPlan } from './planningEngine';
 import { evaluateBookQuality } from './qualityGate';
 
 describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index & Quality Gate', () => {
@@ -690,5 +693,138 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     expect(incDisc?.evidence.some((e) => e.identifier === 'Issue #7100')).toBe(true);
     expect(incDisc?.evidence.some((e) => e.identifier === 'PR #7450')).toBe(true);
     expect(incDisc?.evidence.some((e) => e.identifier === 'PR #7499')).toBe(false);
+  });
+
+  it('Dynamic chapter/page scaling: exceeds 5 chapters and 16 pages with 2-page TOC when evidence warrants it', () => {
+    const richCatalog: EditorialDiscoveryCatalog = {
+      repoFullName: 'org/rich-repo',
+      generatedAt: '2026-12-18T00:00:00Z',
+      understanding: {
+        fullName: 'org/rich-repo',
+        whatItDoes: 'Large distributed system.',
+        documentedPurpose: 'Large distributed system.',
+        technicalNature: 'Primary language: Rust.',
+        topLevelModules: ['core', 'api', 'ui'],
+        historicalCoverage: 'Public REST archive spanning 2018–2026.',
+        researchLimitations: ['Public REST sample only.'],
+      },
+      overview: {
+        totalCandidates: 8,
+        strongOrExceptional: 8,
+        needsMoreResearch: 0,
+        rejected: 0,
+        mainThemes: ['origins', 'architectural_evolution'],
+        mostPromisingNarratives: [],
+      },
+      discoveries: Array.from({ length: 8 }, (_, idx) => ({
+        id: `DISC-${String(idx + 1).padStart(3, '0')}`,
+        title: `Verified Story ${idx + 1}`,
+        category: idx === 0 ? 'origins' : 'architectural_evolution',
+        status: 'chapter_ready',
+        editorialHypothesis: `Distinct hypothesis ${idx + 1}.`,
+        discoverySummary: `Summary ${idx + 1}.`,
+        whyItMatters: `Matters ${idx + 1}.`,
+        evidence: [
+          {
+            id: `ev-${idx + 1}-a`,
+            sourceType: 'pull_request',
+            identifier: `PR #${idx * 10 + 1}`,
+            url: `https://github.com/org/rich-repo/pull/${idx * 10 + 1}`,
+            date: '2024-01-10',
+            summary: `Evidence A for story ${idx + 1}`,
+            role: 'direct',
+            proves: 'Proves A',
+            doesNotProve: 'Does not prove B',
+          },
+          {
+            id: `ev-${idx + 1}-b`,
+            sourceType: 'pull_request',
+            identifier: `PR #${idx * 10 + 2}`,
+            url: `https://github.com/org/rich-repo/pull/${idx * 10 + 2}`,
+            date: '2025-06-15',
+            summary: `Evidence B for story ${idx + 1}`,
+            role: 'direct',
+            proves: 'Proves B',
+            doesNotProve: 'Does not prove C',
+          },
+        ],
+        evidenceLimitations: ['Public REST sample only.'],
+        scores: {
+          historicalSignificance: 5,
+          technicalOrProductDepth: 5,
+          evidenceStrength: 5,
+          narrativePotential: 4,
+          readerValue: 5,
+          originality: 4,
+          researchPotential: 4,
+          total: 32,
+          classification: 'Exceptional',
+        },
+        perspectiveRelevance: {
+          developer: { relevant: true, angle: 'Dev angle', score: 5 },
+          product: { relevant: true, angle: 'Product angle', score: 4 },
+        },
+        researchGaps: [],
+        recommendedResearch: [],
+        chapterPotential: {
+          format: idx % 2 === 0 ? 'technical-deep-dive' : 'timeline',
+          placement: 'standalone-chapter',
+          outline: ['Part 1', 'Part 2'],
+          readerTakeaway: `Takeaway ${idx + 1}`,
+        },
+        relatedDiscoveryIds: [],
+      })),
+      narrativeMap: [],
+      researchPriorities: [],
+    };
+
+    const plan = buildEditorialBookPlan(richCatalog, 'developer', '2018–2026');
+    expect(plan.chapters.length).toBe(8);
+
+    const minimalDataset: RawGitHubDataset = {
+      repo: {
+        name: 'rich-repo',
+        full_name: 'org/rich-repo',
+        owner: { login: 'org', html_url: 'https://github.com/org' },
+        html_url: 'https://github.com/org/rich-repo',
+        description: 'Large distributed system.',
+        created_at: '2018-01-01T00:00:00Z',
+        updated_at: '2026-06-01T00:00:00Z',
+        pushed_at: '2026-06-01T00:00:00Z',
+        language: 'Rust',
+        topics: [],
+        stargazers_count: 1000,
+        forks_count: 100,
+        open_issues_count: 10,
+        default_branch: 'main',
+      },
+      readmeExcerpt: 'Large distributed system.',
+      topLevelEntries: [],
+      languages: ['Rust'],
+      pulls: [],
+      issues: [],
+      commits: [],
+      releases: [],
+      contributors: [{ login: 'dev1', html_url: 'https://github.com/dev1', contributions: 100 }],
+      limitations: ['Public REST sample only.'],
+    };
+
+    const edition = composePerspectiveEdition(
+      minimalDataset,
+      richCatalog,
+      plan,
+      'The Story of Rich Repo',
+      'Subtitle',
+      '2018–2026',
+      []
+    );
+    expect(edition.chapters.length).toBe(8);
+    // 6 front-matter + 8*2 chapter pages + 2 back-matter = 24 pages
+    expect(edition.pages.length).toBe(24);
+    const tocPages = edition.pages.filter((p) => p.layout === 'table-of-contents');
+    expect(tocPages.length).toBe(2);
+    expect(tocPages[0].pageNumber).toBe(3);
+    expect(tocPages[1].pageNumber).toBe(4);
+    expect(tocPages[0].tocEntries?.[0]?.startPageNumber).toBe(7);
   });
 });

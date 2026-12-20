@@ -314,8 +314,10 @@ export function StoryFlipBook({
   );
 
   const jumpToToc = useCallback(() => {
-    navigateToPage(2);
-  }, [navigateToPage]);
+    const tocPageNum =
+      edition.pages.find((p) => p.layout === 'table-of-contents')?.pageNumber ?? 2;
+    navigateToPage(tocPageNum);
+  }, [edition.pages, navigateToPage]);
 
   // Mount StPageFlip cleanly once per book (never tears down when switching perspective)
   const signature = `${book.id}|${evenPages.length}`;

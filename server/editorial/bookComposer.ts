@@ -454,8 +454,14 @@ export function composePerspectiveEdition(
     classification: 'verified_fact',
   };
 
-  // Chapters start on Page 5 (odd LEFT page) so every Chapter Opening pairs with its Body on the RIGHT page
-  let cursor = 5;
+  // Paginate Table of Contents cleanly (max 6 chapters per sheet so Flipbook pages never clip).
+  // When > 6 chapters exist, use a full 2-page TOC spread (p.3-p.4) + Scope & Contributors spread (p.5-p.6)
+  // so Chapter 01 always starts on an odd LEFT page and pairs cleanly with its body on the RIGHT page.
+  const TOC_PER_PAGE = 6;
+  const needsMultiPageToc = chapterGroups.length > TOC_PER_PAGE;
+  const frontMatterCount = needsMultiPageToc ? 6 : 4;
+
+  let cursor = frontMatterCount + 1;
   const tocEntries = chapterGroups.map(({ chapter, pages }) => {
     const entry = {
       chapterId: chapter.id,
@@ -469,22 +475,84 @@ export function composePerspectiveEdition(
     return entry;
   });
 
-  const tocPage: StoryPage = {
-    id: `p-${perspective}-toc`,
-    pageNumber: 2,
-    layout: 'table-of-contents',
-    eyebrow: lt('Contents · Planned From Verified Discoveries'),
-    headline: lt('Table of Contents'),
-    lead: lt(
-      `${storyChapters.length} chapters selected from ${catalog.overview.totalCandidates} investigated hypotheses.`
-    ),
-    tocEntries,
-    evidence: [],
-    classification: 'editorial_summary',
-  };
+  const pages: StoryPage[] = [];
+  if (!needsMultiPageToc) {
+    const tocPage: StoryPage = {
+      id: `p-${perspective}-toc`,
+      pageNumber: 2,
+      layout: 'table-of-contents',
+      eyebrow: lt('Contents · Planned From Verified Discoveries'),
+      headline: lt('Table of Contents'),
+      lead: lt(
+        `${storyChapters.length} chapters selected from ${catalog.overview.totalCandidates} investigated hypotheses.`
+      ),
+      tocEntries,
+      evidence: [],
+      classification: 'editorial_summary',
+    };
+    pages.push(
+      { ...openingPage, pageNumber: 1 },
+      tocPage,
+      { ...orientationPage, pageNumber: 3 },
+      { ...scopePage, pageNumber: 4 }
+    );
+  } else {
+    const tocPage1: StoryPage = {
+      id: `p-${perspective}-toc-1`,
+      pageNumber: 3,
+      layout: 'table-of-contents',
+      eyebrow: lt('Contents (Part I) · Planned From Verified Discoveries'),
+      headline: lt('Table of Contents'),
+      lead: lt(
+        `${storyChapters.length} chapters selected from ${catalog.overview.totalCandidates} investigated hypotheses.`
+      ),
+      tocEntries: tocEntries.slice(0, TOC_PER_PAGE),
+      evidence: [],
+      classification: 'editorial_summary',
+    };
+    const tocPage2: StoryPage = {
+      id: `p-${perspective}-toc-2`,
+      pageNumber: 4,
+      layout: 'table-of-contents',
+      eyebrow: lt('Contents (Part II) · Continued'),
+      headline: lt('Table of Contents (cont.)'),
+      lead: lt(`Chapters ${String(TOC_PER_PAGE + 1).padStart(2, '0')}–${String(storyChapters.length).padStart(2, '0')} based on verified archive volume.`),
+      tocEntries: tocEntries.slice(TOC_PER_PAGE),
+      evidence: [],
+      classification: 'editorial_summary',
+    };
+    const contributorsFrontPage: StoryPage = {
+      id: `p-${perspective}-contributors-overview`,
+      pageNumber: 6,
+      layout: 'people',
+      eyebrow: lt('Collective Authorship · Observed Domains'),
+      headline: lt('Contributors & Subsystem Footprint'),
+      lead: lt(
+        'Observed public contributors and their verified domain focus across sampled pull requests and commits.'
+      ),
+      contributors: contributors.slice(0, 8),
+      evidence: [
+        {
+          id: `ev-front-contrib-${repo.name}`,
+          kind: 'repository',
+          label: `${repo.full_name} contributors`,
+          url: `${repo.html_url}/graphs/contributors`,
+          classification: 'verified_fact',
+        },
+      ],
+      classification: 'verified_fact',
+    };
+    pages.push(
+      { ...openingPage, pageNumber: 1 },
+      { ...orientationPage, pageNumber: 2 },
+      tocPage1,
+      tocPage2,
+      { ...scopePage, pageNumber: 5 },
+      contributorsFrontPage
+    );
+  }
 
-  const pages: StoryPage[] = [openingPage, tocPage, orientationPage, scopePage];
-  let pageNum = 5;
+  let pageNum = frontMatterCount + 1;
   for (const group of chapterGroups) {
     for (const p of group.pages) {
       pages.push({ ...p, pageNumber: pageNum });

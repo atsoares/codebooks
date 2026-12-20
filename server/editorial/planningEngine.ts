@@ -36,13 +36,15 @@ export function buildEditorialBookPlan(
     return bWeighted - aWeighted;
   });
 
-  // Order narratively: Origins first (if present), then strongest core arcs (max 5 chapters to prevent bloat)
+  // Order narratively: Origins first (if present), then all non-overlapping verified core arcs.
+  // Chapter count scales dynamically with verified evidence volume (safety ceiling: 12 chapters
+  // so small repos stay compact and rich multi-year repos produce fuller, multi-chapter books).
+  const MAX_DYNAMIC_CHAPTERS = 12;
   const origin = ranked.find((d) => d.category === 'origins');
   const corePool = ranked.filter((d) => d.id !== origin?.id);
 
-  // Deduplicate by keeping top distinct stories (max 4 core + 1 origin = 5 cohesive chapters).
-  // Reject any candidate whose cited evidence overlaps > 40% with an already selected chapter
-  // (attaching it as a supporting discovery instead of generating redundant chapters from the same PRs).
+  // Deduplicate by keeping distinct stories; reject any candidate whose cited evidence overlaps
+  // > 40% with an already selected chapter (attaching it as a supporting discovery instead).
   const selected: DiscoveryItem[] = [];
   const supportingByPrimary = new Map<string, string[]>();
   const claimedUrlsByChapter: Array<{ primaryId: string; urls: Set<string> }> = [];
@@ -59,7 +61,7 @@ export function buildEditorialBookPlan(
   if (origin) registerSelected(origin);
 
   for (const item of corePool) {
-    if (selected.length >= 5) break;
+    if (selected.length >= MAX_DYNAMIC_CHAPTERS) break;
 
     const itemUrls = Array.from(new Set(item.evidence.map((e) => e.url).filter(Boolean)));
     let overlappingPrimaryId: string | null = null;
