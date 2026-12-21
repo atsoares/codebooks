@@ -1,0 +1,309 @@
+/**
+ * Multilingual-ready text container (ADR-0002 §1.3).
+ * Preserves stable book/chapter/page IDs independent of reading language.
+ * Original code, identifiers, names, GitHub URLs, and source quotations stay untranslated.
+ */
+export interface LocalizedText {
+  default: string;
+  translations?: Record<string, string>;
+}
+
+export function resolveLocalizedText(
+  text: LocalizedText | string | undefined,
+  readingLanguage?: string
+): string {
+  if (!text) return '';
+  if (typeof text === 'string') return text;
+  if (readingLanguage && text.translations?.[readingLanguage]) {
+    return text.translations[readingLanguage];
+  }
+  return text.default;
+}
+
+export type ReadingPerspective = 'developer' | 'product';
+
+export type FuturePerspective =
+  | ReadingPerspective
+  | 'engineering-manager'
+  | 'founder'
+  | 'new-member';
+
+export type EvidenceClassification =
+  | 'verified_fact'
+  | 'evidence_interpretation'
+  | 'editorial_summary'
+  | 'illustrative_demo';
+
+export type DataProvenance = 'live_github' | 'cached_github' | 'illustrative_demo';
+
+export type GitHubEvidenceKind =
+  | 'repository'
+  | 'pull_request'
+  | 'issue'
+  | 'discussion'
+  | 'commit'
+  | 'release'
+  | 'contributor';
+
+export interface EvidenceReference {
+  id: string; // Stable language-independent ID
+  kind: GitHubEvidenceKind;
+  label: string;
+  url: string;
+  date?: string;
+  classification: EvidenceClassification;
+  note?: LocalizedText;
+}
+
+export interface BookVisualIdentity {
+  coverColor: string;
+  coverAccent: string;
+  spineColor: string;
+  textColor: string;
+  accentInk: string;
+  /** Visual artwork motif rendered procedurally on the coffee-table cover */
+  motif: 'constellation' | 'blueprint-grid' | 'waveform' | 'editorial-lines' | 'monolith';
+  /** Relative physical spine height (px) and width (px) on the Dark Gallery shelf */
+  spineHeight: number;
+  spineWidth: number;
+  category: 'framework' | 'developer-tools' | 'creative-software' | 'library' | 'application';
+}
+
+export interface BookContributor {
+  login: string;
+  avatarUrl?: string;
+  profileUrl: string;
+  contributionsCount?: number;
+  roleLabel: LocalizedText;
+  isIllustrative?: boolean;
+}
+
+export interface FootprintItem {
+  id: string;
+  date: string;
+  type: 'pull_request' | 'issue' | 'review' | 'discussion' | 'documentation';
+  title: string;
+  description: LocalizedText;
+  milestoneConnection?: LocalizedText;
+  collaborators?: string[];
+  evidenceUrl: string;
+  evidenceLabel: string;
+  classification: EvidenceClassification;
+}
+
+export interface MyFootprintData {
+  username: string;
+  relationshipSummary: LocalizedText;
+  period: string;
+  isIllustrative: boolean;
+  items: FootprintItem[];
+}
+
+export type EditorialPageLayout =
+  | 'opening'
+  | 'table-of-contents'
+  | 'reader-orientation'
+  | 'chapter-opening'
+  | 'narrative'
+  | 'timeline'
+  | 'decision'
+  | 'discussion'
+  | 'evolution'
+  | 'people'
+  | 'technical'
+  | 'footprint'
+  | 'closing'
+  | 'reference-index';
+
+export interface ReaderOrientationBlock {
+  audience: LocalizedText;
+  prerequisites: LocalizedText;
+  learningOutcomes: LocalizedText[];
+  latestEvidenceDate: string;
+  sourcesInvestigated: string[];
+  sourcesUnavailable: string[];
+}
+
+export interface ReferenceIndexEntry {
+  id: string;
+  kind: GitHubEvidenceKind;
+  label: string;
+  url: string;
+  date?: string;
+}
+
+export interface TimelineEvent {
+  date: string;
+  title: LocalizedText;
+  detail: LocalizedText;
+  classification: EvidenceClassification;
+  evidence?: EvidenceReference;
+}
+
+export interface DecisionBlock {
+  question: LocalizedText;
+  context: LocalizedText;
+  alternatives: LocalizedText[];
+  outcome: LocalizedText;
+  classification: EvidenceClassification;
+}
+
+export interface DiscussionExcerpt {
+  author: string;
+  originalQuote: string;
+  isTranslated?: boolean;
+  context: LocalizedText;
+  evidenceUrl: string;
+  evidenceLabel: string;
+  classification: EvidenceClassification;
+}
+
+export interface EvolutionComparison {
+  beforeLabel: LocalizedText;
+  beforeText: LocalizedText;
+  afterLabel: LocalizedText;
+  afterText: LocalizedText;
+  whyItChanged: LocalizedText;
+}
+
+export interface StoryPage {
+  id: string; // Stable language-independent ID
+  pageNumber: number;
+  chapterId?: string;
+  chapterNumber?: string;
+  layout: EditorialPageLayout;
+  eyebrow?: LocalizedText;
+  headline: LocalizedText;
+  lead?: LocalizedText;
+  body?: LocalizedText[];
+  pullQuote?: {
+    text: string;
+    attribution: string;
+    isIllustrative?: boolean;
+  };
+  timelineEvents?: TimelineEvent[];
+  decision?: DecisionBlock;
+  discussions?: DiscussionExcerpt[];
+  evolution?: EvolutionComparison;
+  contributors?: BookContributor[];
+  codeSnippet?: {
+    caption: LocalizedText;
+    language: string;
+    code: string;
+  };
+  tocEntries?: Array<{
+    chapterId: string;
+    chapterNumber: string;
+    title: LocalizedText;
+    period: string;
+    startPageNumber: number;
+    category: string;
+  }>;
+  orientation?: ReaderOrientationBlock;
+  referenceIndex?: ReferenceIndexEntry[];
+  evidence: EvidenceReference[];
+  classification: EvidenceClassification;
+}
+
+export interface StoryChapter {
+  id: string; // Stable language-independent ID
+  number: string; // e.g. "01"
+  title: LocalizedText;
+  introduction: LocalizedText;
+  period: string;
+  category: string;
+  evidenceCount: number;
+}
+
+export interface PerspectiveEdition {
+  perspective: ReadingPerspective;
+  subtitle: LocalizedText;
+  editorialNote: LocalizedText;
+  chapters: StoryChapter[];
+  pages: StoryPage[];
+}
+
+export interface LivingEditionEntry {
+  editionNumber: number;
+  indexedAt: string; // YYYY-MM-DD
+  headSha: string;
+  previousSha?: string;
+  newCommitsCount: number;
+  chaptersCount: number;
+  addedChapters: string[];
+  summary: string;
+}
+
+export interface LivingBookState {
+  editionNumber: number;
+  lastIndexedSha: string;
+  lastIndexedAt: string; // YYYY-MM-DD
+  changelog: LivingEditionEntry[];
+}
+
+export interface StoryBook {
+  id: string; // Stable language-independent slug: e.g. "reactjs-rfcs"
+  owner: string;
+  repo: string;
+  repoUrl: string;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  description: LocalizedText;
+  period: string;
+  createdAt: string;
+  updatedAt: string;
+  primaryLanguage: string;
+  languages: string[];
+  topics: string[];
+  starsCount?: number;
+  contributorsCount?: number;
+  /** True when generated from a private GitHub repository (zero disk persistence). */
+  isPrivate?: boolean;
+  /** True when opened via a redacted share link (all repo/PR/commit links stripped server-side). */
+  isRedactedShare?: boolean;
+  /** Multilingual architecture fields (ADR-0002 §1.3) */
+  sourceLanguage: string;
+  bookLanguage: string;
+  availableReadingLanguages: string[];
+  /** Provenance & honesty badges */
+  provenance: DataProvenance;
+  provenanceNote: LocalizedText;
+  latestEvidenceDate?: string;
+  /** Incremental Living Book edition state & changelog (Etapa 2C). */
+  livingBook?: LivingBookState;
+  qualityReport?: import('./editorial').BookQualityReport;
+  limitations: LocalizedText[];
+  evidenceSummary: {
+    commitsAnalyzed: number;
+    pullRequestsAnalyzed: number;
+    issuesAnalyzed: number;
+    releasesAnalyzed: number;
+    contributorsObserved: number;
+  };
+  visual: BookVisualIdentity;
+  contributors: BookContributor[];
+  userRelationship: LocalizedText;
+  userContributionsLabel?: string;
+  editions: Record<ReadingPerspective, PerspectiveEdition>;
+  footprint: MyFootprintData;
+}
+
+export interface LibraryBookSummary {
+  id: string;
+  owner: string;
+  repo: string;
+  repoUrl: string;
+  title: LocalizedText;
+  subtitle: LocalizedText;
+  description: LocalizedText;
+  period: string;
+  updatedAt: string;
+  primaryLanguage: string;
+  provenance: DataProvenance;
+  visual: BookVisualIdentity;
+  userRelationship: LocalizedText;
+  userContributionsLabel?: string;
+  contributorsCount?: number;
+  /** True for private repositories shown on the authenticated user's own shelf (never persisted). */
+  isPrivate?: boolean;
+}

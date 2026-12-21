@@ -2,180 +2,702 @@ import 'dotenv/config';
 import { serve } from '@hono/node-server';
 import { Hono } from 'hono';
 import { z } from 'zod';
+import type { LibraryBookSummary, StoryBook } from '../src/types/storybook';
 import {
-  ALLOWED_SECTIONS,
-  RepoAccessService,
-  RepoSecurityError,
-} from './repoAccess';
+  InMemoryRedactedShareStore,
+} from './auth/redactedShareStore';
 import {
-  buildLocalEntryDraft,
-  buildLocalWeeklyReviewDraft,
-} from './templateDrafts';
+  buildClearSessionCookieHeader,
+  buildSessionCookieHeader,
+  InMemorySessionStore,
+  parseCookieValue,
+  SESSION_COOKIE_NAME,
+  type AuthUser,
+} from './auth/sessionStore';
+import type { BookRepository, DiscoveryRepository } from './core/repositories';
+import { runEditorialDiscovery } from './editorial/discoveryEngine';
+import { applyLivingBookState } from './editorial/livingBookEngine';
+import { DiscoveryEntityStore } from './editorial/discoveryStore';
+import {
+  deriveVisualIdentity,
+  generateStoryBookFromLiveGitHub,
+} from './github/bookGenerator';
+import { BookCacheStore } from './github/cacheStore';
+import {
+  getCuratedFallbackBook,
+  listCuratedFallbackBooks,
+} from './github/curatedFallbacks';
+import {
+  fetchLiveGitHubDataset,
+  GitHubApiError,
+  type RawGitHubRepo,
+} from './github/githubClient';
+import { parseGitHubRepoUrl } from './github/urlParser';
 
-const EntryDraftRequestSchema = z.object({
-  rawText: z
-    .string()
-    .trim()
-    .min(3, 'Escreva ou cole algum texto livre antes de estruturar.')
-    .max(50_000, 'Texto excede o limite máximo de 50.000 caracteres.'),
-  targetSection: z.enum(ALLOWED_SECTIONS).optional(),
+const AnalyzeRepoRequestSchema = z.object({
+  url: z.string().trim().min(3).max(300),
+  forceRefresh: z.boolean().optional(),
+  useIllustrativeFallback: z.boolean().optional(),
+  /** Must be explicitly true after user confirms the Private Repository Consent modal. */
+  allowPrivateConsent: z.boolean().optional(),
 });
 
-const WeeklyReviewRequestSchema = z.object({
-  weekId: z
-    .string()
-    .regex(/^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/)
+const CreatePrivateShareSchema = z.object({
+  allowSharePrivate: z.literal(true),
+  book: z.object({
+    id: z.string().min(1),
+    owner: z.string().min(1),
+    repo: z.string().min(1),
+    editions: z.object({
+      developer: z.any(),
+      product: z.any(),
+    }),
+    contributors: z.array(z.any()),
+    footprint: z.any(),
+  }).passthrough(),
+});
+
+const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/;
+
+function mapGitHubRepoToShelfSummary(repo: RawGitHubRepo, isOwnerShelf: boolean): LibraryBookSummary {
+  const owner = repo.owner.login;
+  const prettyName = repo.name
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+  const startYear = (repo.created_at ?? '').slice(0, 4) || '2020';
+  const endYear = (repo.pushed_at || repo.updated_at || '').slice(0, 4) || startYear;
+  const visual = deriveVisualIdentity(owner, repo.name, repo.language);
+
+  return {
+    id: `${owner.toLowerCase()}-${repo.name.toLowerCase()}`,
+    owner,
+    repo: repo.name,
+    repoUrl: repo.private ? '' : repo.html_url,
+    title: { default: `The Story of ${prettyName}` },
+    subtitle: {
+      default:
+        repo.description?.trim() ||
+        `Decisions, milestones and collaborative work inside ${repo.full_name}.`,
+    },
+    description: {
+      default:
+        repo.description?.trim() ||
+        (repo.private
+          ? 'Private repository — click to review privacy consent before generating an in-memory book.'
+          : `Public ${repo.language ?? 'software'} repository by @${owner}.`),
+    },
+    period: `${startYear}–${endYear}`,
+    updatedAt: repo.pushed_at || repo.updated_at || new Date().toISOString(),
+    primaryLanguage: repo.language ?? 'Markdown',
+    provenance: 'live_github',
+    visual,
+    userRelationship: {
+      default: repo.private
+        ? 'Private Repository · Zero Disk Storage'
+        : isOwnerShelf
+          ? 'Your Public Repository'
+          : `Public Repository · @${owner}`,
+    },
+    userContributionsLabel: repo.private
+      ? 'Private · Consent required'
+      : repo.stargazers_count > 0
+        ? `★ ${repo.stargazers_count} · Click to generate book`
+        : 'Click to generate book',
+    isPrivate: Boolean(repo.private),
+  };
+}
+
+const DiscoveryPatchSchema = z.object({
+  status: z
+    .enum([
+      'candidate',
+      'investigating',
+      'evidence_verified',
+      'editorial_approved',
+      'chapter_ready',
+      'rejected',
+    ])
+    .optional(),
+  approved_for_writing: z.boolean().optional(),
+  chapter_recommendation: z
+    .enum(['standalone', 'section', 'feature', 'timeline', 'sidebar', 'needs-research'])
     .optional(),
 });
 
-const CommitEntryRequestSchema = z.object({
-  section: z.enum(ALLOWED_SECTIONS),
-  filename: z.string().min(4).max(120),
-  markdownContent: z.string().trim().min(1).max(50_000),
-  confirmedByUser: z.literal(true, {
-    errorMap: () => ({
-      message: 'Gravação bloqueada: confirmação explícita do rascunho a lápis é obrigatória.',
-    }),
-  }),
-});
+function toLibrarySummary(book: StoryBook): LibraryBookSummary {
+  return {
+    id: book.id,
+    owner: book.owner,
+    repo: book.repo,
+    repoUrl: book.repoUrl,
+    title: book.title,
+    subtitle: book.subtitle,
+    description: book.description,
+    period: book.period,
+    updatedAt: book.updatedAt,
+    primaryLanguage: book.primaryLanguage,
+    provenance: book.provenance,
+    visual: book.visual,
+    userRelationship: book.userRelationship,
+    userContributionsLabel: book.userContributionsLabel,
+    contributorsCount: book.contributorsCount,
+  };
+}
 
 const LOCAL_ORIGIN_REGEX = /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i;
 
 export interface CreateAppOptions {
-  repoPath?: string;
+  /** Local filesystem cache directory (used only when bookRepository is not injected). */
+  cacheDir?: string;
+  /** Local filesystem discoveries directory (used only when discoveryRepository is not injected). */
+  discoveriesDir?: string;
+  /** Storage-agnostic BookRepository (defaults to local BookCacheStore). */
+  bookRepository?: BookRepository;
+  /** Storage-agnostic DiscoveryRepository (defaults to local DiscoveryEntityStore). */
+  discoveryRepository?: DiscoveryRepository;
+  /** Injectable GitHub token provider (defaults to process.env.GITHUB_TOKEN for local mode). */
+  resolveGitHubToken?: () => string | undefined;
+  /** Injectable in-memory OAuth session store (defaults to fresh InMemorySessionStore). */
+  sessionStore?: InMemorySessionStore;
+  /** Injectable in-memory redacted share store (defaults to fresh InMemoryRedactedShareStore). */
+  redactedShareStore?: InMemoryRedactedShareStore;
+  /** Injectable fetch implementation for deterministic unit/security testing. */
+  fetchImpl?: typeof fetch;
 }
 
 export function createApp(options?: CreateAppOptions) {
   const app = new Hono();
+  const bookRepository: BookRepository =
+    options?.bookRepository ?? new BookCacheStore(options?.cacheDir);
+  const discoveryRepository: DiscoveryRepository =
+    options?.discoveryRepository ?? new DiscoveryEntityStore(options?.discoveriesDir);
+  const resolveGitHubToken =
+    options?.resolveGitHubToken ?? (() => process.env.GITHUB_TOKEN?.trim() || undefined);
+  const sessionStore = options?.sessionStore ?? new InMemorySessionStore();
+  const redactedShareStore = options?.redactedShareStore ?? new InMemoryRedactedShareStore();
+  const fetchFn = options?.fetchImpl ?? fetch;
 
-  // Localhost CSRF protection: reject cross-origin requests and non-JSON POSTs
+  const getActiveSession = (cookieHeader: string | undefined) => {
+    const sid = parseCookieValue(cookieHeader, SESSION_COOKIE_NAME);
+    return sessionStore.getSession(sid);
+  };
+
+  const oauthClientId = () => process.env.GITHUB_OAUTH_CLIENT_ID?.trim() || '';
+  const oauthClientSecret = () => process.env.GITHUB_OAUTH_CLIENT_SECRET?.trim() || '';
+  const frontendOrigin = () => process.env.FRONTEND_ORIGIN?.trim() || 'http://127.0.0.1:5174';
+  const apiOrigin = () =>
+    process.env.API_ORIGIN?.trim() || `http://127.0.0.1:${process.env.PORT ?? 3002}`;
+
+  // Localhost CSRF protection: reject cross-origin requests and non-JSON mutations
   app.use('/api/*', async (c, next) => {
     const origin = c.req.header('origin');
     if (origin && !LOCAL_ORIGIN_REGEX.test(origin)) {
-      return c.json({ error: 'Origem não autorizada.' }, 403);
+      return c.json({ error: 'Unauthorized origin.' }, 403);
     }
-    if (c.req.method === 'POST') {
+    if (
+      (c.req.method === 'POST' || c.req.method === 'PATCH') &&
+      c.req.path !== '/api/auth/logout'
+    ) {
       const contentType = c.req.header('content-type') ?? '';
       if (!contentType.toLowerCase().includes('application/json')) {
-        return c.json({ error: 'Content-Type application/json é obrigatório.' }, 415);
+        return c.json({ error: 'Content-Type application/json is required.' }, 415);
       }
     }
     await next();
   });
 
-  const resolveRepo = (): RepoAccessService => {
-    const repoPath = options?.repoPath ?? process.env.JOURNAL_REPO_PATH ?? '';
-    return new RepoAccessService(repoPath);
-  };
-
   app.get('/api/health', (c) => {
-    const repoPathConfigured = Boolean(
-      (options?.repoPath ?? process.env.JOURNAL_REPO_PATH)?.trim()
-    );
     return c.json({
       status: 'ok',
       host: '127.0.0.1',
-      mode: 'local-only',
-      repoPathConfigured,
+      mode: 'github-storybook-hybrid',
+      githubTokenConfigured: Boolean(resolveGitHubToken()),
+      oauthConfigured: Boolean(oauthClientId() && oauthClientSecret()),
     });
   });
 
-  app.get('/api/journal', (c) => {
-    try {
-      const repo = resolveRepo();
-      const entries = repo.listEntries();
-      return c.json({
-        repoConfigured: true,
-        entries,
-      });
-    } catch (err) {
-      const message =
-        err instanceof RepoSecurityError
-          ? err.message
-          : 'Erro ao ler repositório local.';
+  // =========================================================================
+  // GitHub OAuth 2.0 Authentication (RAM-only Sessions — Zero Token Storage)
+  // =========================================================================
+  app.get('/api/auth/me', (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    return c.json({
+      authenticated: Boolean(session),
+      oauthConfigured: Boolean(oauthClientId() && oauthClientSecret()),
+      user: session ? session.user : null,
+    });
+  });
+
+  app.get('/api/auth/github/start', (c) => {
+    const clientId = oauthClientId();
+    const clientSecret = oauthClientSecret();
+    if (!clientId || !clientSecret) {
       return c.json(
         {
-          repoConfigured: false,
-          entries: [],
-          error: message,
+          error:
+            'GitHub OAuth is not configured on this local server. Add GITHUB_OAUTH_CLIENT_ID and GITHUB_OAUTH_CLIENT_SECRET to .env, or use Public Profile Explorer mode.',
+          code: 'OAUTH_NOT_CONFIGURED',
         },
-        200
+        503
       );
     }
+    const state = sessionStore.createOAuthState('/');
+    const redirectUri = `${apiOrigin()}/api/auth/github/callback`;
+    const authorizeUrl = new URL('https://github.com/login/oauth/authorize');
+    authorizeUrl.searchParams.set('client_id', clientId);
+    authorizeUrl.searchParams.set('redirect_uri', redirectUri);
+    authorizeUrl.searchParams.set('scope', 'read:user repo');
+    authorizeUrl.searchParams.set('state', state);
+    return c.redirect(authorizeUrl.toString(), 302);
   });
 
-  // In-memory ONLY: never writes to disk (100% local template structurer)
-  app.post('/api/drafts/entry', async (c) => {
+  app.get('/api/auth/github/callback', async (c) => {
+    const code = c.req.query('code') ?? '';
+    const state = c.req.query('state') ?? '';
+    const stateResult = sessionStore.consumeOAuthState(state);
+    if (!code || !stateResult.valid) {
+      return c.redirect(`${frontendOrigin()}/?auth_error=invalid_state`, 302);
+    }
+
+    const clientId = oauthClientId();
+    const clientSecret = oauthClientSecret();
+    if (!clientId || !clientSecret) {
+      return c.redirect(`${frontendOrigin()}/?auth_error=oauth_not_configured`, 302);
+    }
+
     try {
-      const body = await c.req.json();
-      const parsed = EntryDraftRequestSchema.safeParse(body);
-      if (!parsed.success) {
-        return c.json({ error: parsed.error.issues[0]?.message ?? 'Entrada inválida.' }, 400);
+      const tokenRes = await fetchFn('https://github.com/login/oauth/access_token', {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          client_id: clientId,
+          client_secret: clientSecret,
+          code,
+          redirect_uri: `${apiOrigin()}/api/auth/github/callback`,
+        }),
+      });
+      if (!tokenRes.ok) {
+        return c.redirect(`${frontendOrigin()}/?auth_error=token_exchange_failed`, 302);
+      }
+      const tokenJson = (await tokenRes.json()) as { access_token?: string };
+      if (!tokenJson.access_token) {
+        return c.redirect(`${frontendOrigin()}/?auth_error=missing_token`, 302);
       }
 
-      const repo = resolveRepo();
-      const templates = repo.readTemplates();
-      const proposal = buildLocalEntryDraft({
-        rawText: parsed.data.rawText,
-        targetSection: parsed.data.targetSection,
-        templates,
+      const userRes = await fetchFn('https://api.github.com/user', {
+        headers: {
+          Accept: 'application/vnd.github+json',
+          Authorization: `Bearer ${tokenJson.access_token}`,
+          'User-Agent': 'github-storybook-oauth',
+        },
       });
-
-      return c.json(proposal);
+      if (!userRes.ok) {
+        return c.redirect(`${frontendOrigin()}/?auth_error=profile_fetch_failed`, 302);
+      }
+      const ghUser = (await userRes.json()) as {
+        login: string;
+        name?: string | null;
+        avatar_url?: string;
+        html_url: string;
+      };
+      const authUser: AuthUser = {
+        login: ghUser.login,
+        name: ghUser.name,
+        avatarUrl: ghUser.avatar_url,
+        profileUrl: ghUser.html_url,
+      };
+      const session = sessionStore.createSession(authUser, tokenJson.access_token);
+      c.header('Set-Cookie', buildSessionCookieHeader(session.sessionId));
+      return c.redirect(`${frontendOrigin()}/?auth=ok`, 302);
     } catch {
-      return c.json({ error: 'Erro ao montar rascunho local.' }, 500);
+      return c.redirect(`${frontendOrigin()}/?auth_error=network_error`, 302);
     }
   });
 
-  // In-memory ONLY: never writes to disk (100% local weekly review template)
-  app.post('/api/drafts/weekly-review', async (c) => {
+  app.post('/api/auth/logout', (c) => {
+    const sid = parseCookieValue(c.req.header('cookie'), SESSION_COOKIE_NAME);
+    sessionStore.deleteSession(sid);
+    c.header('Set-Cookie', buildClearSessionCookieHeader());
+    return c.json({ ok: true });
+  });
+
+  // Authenticated user's personal shelf (public + private repos; NEVER persisted to disk)
+  app.get('/api/auth/repos', async (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    if (!session) {
+      return c.json({ error: 'Authentication required to list your repositories.' }, 401);
+    }
     try {
-      const body = await c.req.json().catch(() => ({}));
-      const parsed = WeeklyReviewRequestSchema.safeParse(body);
-      if (!parsed.success) {
-        return c.json({ error: 'Formato de semana inválido (esperado YYYY-Www).' }, 400);
+      const res = await fetchFn(
+        'https://api.github.com/user/repos?affiliation=owner,collaborator&sort=pushed&per_page=24',
+        {
+          headers: {
+            Accept: 'application/vnd.github+json',
+            Authorization: `Bearer ${session.accessToken}`,
+            'User-Agent': 'github-storybook-oauth',
+          },
+        }
+      );
+      if (!res.ok) {
+        return c.json({ error: 'Unable to list your GitHub repositories.' }, 502);
       }
-
-      const repo = resolveRepo();
-      const reviewTemplate = repo.readTemplate('reviews');
-      const entries = repo.listEntries();
-      const proposal = buildLocalWeeklyReviewDraft({
-        weekId: parsed.data.weekId,
-        entries,
-        reviewTemplate,
-      });
-
-      return c.json(proposal);
+      const repos = (await res.json()) as RawGitHubRepo[];
+      // Exclude GitHub's special profile README repository (owner/owner, e.g. octocat/octocat)
+      const projectRepos = repos.filter(
+        (r) => r.name.toLowerCase() !== r.owner.login.toLowerCase()
+      );
+      const books = projectRepos.map((r) => mapGitHubRepoToShelfSummary(r, true));
+      return c.json({ user: session.user, books });
     } catch {
-      return c.json({ error: 'Erro ao montar revisão semanal local.' }, 500);
+      return c.json({ error: 'Failed to reach GitHub API.' }, 503);
     }
   });
 
-  // ONLY endpoint allowed to write to disk — strictly gated by confirmedByUser: true
-  app.post('/api/entries/commit', async (c) => {
+  // Public Profile Shelf Explorer (strictly public repos only — works with or without login)
+  app.get('/api/profiles/:username/books', async (c) => {
+    const username = c.req.param('username').trim();
+    if (!GITHUB_USERNAME_REGEX.test(username)) {
+      return c.json({ error: 'Invalid GitHub username.' }, 400);
+    }
+    const headers: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'github-storybook-profile',
+    };
+    const publicToken = resolveGitHubToken();
+    if (publicToken) {
+      headers.Authorization = `Bearer ${publicToken}`;
+    }
+
+    try {
+      const [userRes, reposRes] = await Promise.all([
+        fetchFn(`https://api.github.com/users/${encodeURIComponent(username)}`, { headers }),
+        fetchFn(
+          `https://api.github.com/users/${encodeURIComponent(username)}/repos?type=owner&sort=pushed&per_page=24`,
+          { headers }
+        ),
+      ]);
+      if (userRes.status === 404 || reposRes.status === 404) {
+        return c.json({ error: `GitHub profile @${username} not found.` }, 404);
+      }
+      if (!userRes.ok || !reposRes.ok) {
+        return c.json({ error: `Unable to load public repositories for @${username}.` }, 502);
+      }
+      const ghUser = (await userRes.json()) as {
+        login: string;
+        name?: string | null;
+        avatar_url?: string;
+        html_url: string;
+      };
+      const rawRepos = (await reposRes.json()) as RawGitHubRepo[];
+      // Defense-in-depth: strictly exclude private repos AND GitHub's special profile README repo (user/user)
+      const publicRepos = rawRepos.filter(
+        (r) => r.private !== true && r.name.toLowerCase() !== r.owner.login.toLowerCase()
+      );
+      const books = publicRepos.map((r) => mapGitHubRepoToShelfSummary(r, false));
+      return c.json({
+        profile: {
+          login: ghUser.login,
+          name: ghUser.name ?? null,
+          avatarUrl: ghUser.avatar_url,
+          profileUrl: ghUser.html_url,
+        },
+        books,
+      });
+    } catch {
+      return c.json({ error: 'Failed to reach GitHub API.' }, 503);
+    }
+  });
+
+  // =========================================================================
+  // Ephemeral In-Memory Redacted Share Links for Private Repository Books
+  // =========================================================================
+  app.post('/api/shares/private', async (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    if (!session) {
+      return c.json(
+        { error: 'Sign in with GitHub to create a redacted share link for a private book.' },
+        401
+      );
+    }
     try {
       const body = await c.req.json();
-      const parsed = CommitEntryRequestSchema.safeParse(body);
+      const parsed = CreatePrivateShareSchema.safeParse(body);
       if (!parsed.success) {
         return c.json(
-          { error: parsed.error.issues[0]?.message ?? 'Confirmação inválida.' },
+          { error: 'Explicit sharing consent (allowSharePrivate: true) and valid book are required.' },
+          400
+        );
+      }
+      const entry = redactedShareStore.create(
+        session.user.login,
+        parsed.data.book as unknown as StoryBook
+      );
+      return c.json({
+        token: entry.token,
+        sharePath: `/?share=${encodeURIComponent(entry.token)}`,
+        expiresAt: new Date(entry.expiresAt).toISOString(),
+        book: entry.book,
+      });
+    } catch {
+      return c.json({ error: 'Invalid redacted share payload.' }, 400);
+    }
+  });
+
+  app.get('/api/shares/:token', (c) => {
+    const token = c.req.param('token');
+    const entry = redactedShareStore.get(token);
+    if (!entry) {
+      return c.json({ error: 'Shared book link not found or expired.' }, 404);
+    }
+    return c.json({ book: entry.book, expiresAt: new Date(entry.expiresAt).toISOString() });
+  });
+
+  app.delete('/api/shares/:token', (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    if (!session) {
+      return c.json({ error: 'Authentication required to revoke a share link.' }, 401);
+    }
+    const token = c.req.param('token');
+    const result = redactedShareStore.revoke(token, session.user.login);
+    if (result === 'not_found') {
+      return c.json({ error: 'Share link not found.' }, 404);
+    }
+    if (result === 'forbidden') {
+      return c.json({ error: 'You do not have permission to revoke this share link.' }, 403);
+    }
+    return c.json({ revoked: true });
+  });
+
+  // =========================================================================
+  // GitHub Project Storybook API (ADR-0002 — Decoupled Core + Pluggable Storage)
+  // =========================================================================
+  app.get('/api/books', async (c) => {
+    const cachedBooks = await bookRepository.listAll();
+    const byId = new Map<string, StoryBook>();
+
+    for (const demo of listCuratedFallbackBooks()) {
+      byId.set(demo.id, demo);
+    }
+    // Persisted live GitHub analyses take precedence over illustrative previews
+    for (const live of cachedBooks) {
+      byId.set(live.id, live);
+    }
+
+    const books = Array.from(byId.values()).map(toLibrarySummary);
+    return c.json({ books });
+  });
+
+  app.get('/api/books/:owner/:repo/discovery', async (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    try {
+      const dataset = await fetchLiveGitHubDataset(owner, repo, {
+        authToken: resolveGitHubToken(),
+      });
+      const catalog = runEditorialDiscovery(dataset);
+      const entities = await discoveryRepository.saveAll(owner, repo, catalog.discoveries);
+      return c.json({ catalog, discoveries: entities });
+    } catch (err) {
+      const message =
+        err instanceof GitHubApiError
+          ? err.message
+          : 'Unable to run live discovery from GitHub.';
+      return c.json({ error: message }, 503);
+    }
+  });
+
+  app.get('/api/books/:owner/:repo/discoveries', async (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    const discoveries = await discoveryRepository.list(owner, repo);
+    return c.json({ discoveries });
+  });
+
+  app.get('/api/books/:owner/:repo/discoveries/:discoveryId', async (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    const discoveryId = c.req.param('discoveryId');
+    try {
+      const discovery = await discoveryRepository.getById(owner, repo, discoveryId);
+      if (!discovery) {
+        return c.json({ error: `Discovery ${discoveryId} not found.` }, 404);
+      }
+      return c.json({ discovery });
+    } catch {
+      return c.json({ error: 'Invalid discovery_id.' }, 400);
+    }
+  });
+
+  app.patch('/api/books/:owner/:repo/discoveries/:discoveryId', async (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    const discoveryId = c.req.param('discoveryId');
+    try {
+      const body = await c.req.json();
+      const parsed = DiscoveryPatchSchema.safeParse(body);
+      if (!parsed.success) {
+        return c.json(
+          { error: parsed.error.issues[0]?.message ?? 'Invalid discovery patch.' },
+          400
+        );
+      }
+      const updated = await discoveryRepository.update(
+        owner,
+        repo,
+        discoveryId,
+        parsed.data
+      );
+      if (!updated) {
+        return c.json({ error: `Discovery ${discoveryId} not found.` }, 404);
+      }
+      return c.json({ discovery: updated });
+    } catch {
+      return c.json({ error: 'Invalid discovery update request.' }, 400);
+    }
+  });
+
+  app.get('/api/books/:owner/:repo', async (c) => {
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+
+    const cached = await bookRepository.get(owner, repo);
+    if (cached) {
+      return c.json({ book: cached });
+    }
+
+    const curated = getCuratedFallbackBook(owner, repo);
+    if (curated) {
+      return c.json({ book: curated });
+    }
+
+    return c.json({ error: 'Book not found in local cache.' }, 404);
+  });
+
+  app.post('/api/books/analyze', async (c) => {
+    try {
+      const body = await c.req.json();
+      const parsedBody = AnalyzeRepoRequestSchema.safeParse(body);
+      if (!parsedBody.success) {
+        return c.json(
+          { error: parsedBody.error.issues[0]?.message ?? 'Invalid repository URL.' },
           400
         );
       }
 
-      const repo = resolveRepo();
-      const entry = repo.writeConfirmedEntry(
-        parsed.data.section,
-        parsed.data.filename,
-        parsed.data.markdownContent
-      );
-
-      return c.json({ entry }, 201);
-    } catch (err) {
-      if (err instanceof RepoSecurityError) {
-        return c.json({ error: err.message }, 403);
+      let target;
+      try {
+        target = parseGitHubRepoUrl(parsedBody.data.url);
+      } catch (err) {
+        return c.json(
+          { error: err instanceof Error ? err.message : 'Invalid GitHub URL.' },
+          400
+        );
       }
-      return c.json({ error: 'Erro ao gravar arquivo.' }, 500);
+
+      // Explicit user opt-in to curated illustrative fallback
+      if (parsedBody.data.useIllustrativeFallback) {
+        const curated = getCuratedFallbackBook(target.owner, target.repo);
+        if (curated) {
+          return c.json({ book: curated });
+        }
+        return c.json(
+          { error: `No curated illustrative dataset exists for ${target.owner}/${target.repo}.` },
+          404
+        );
+      }
+
+      const session = getActiveSession(c.req.header('cookie'));
+      const allowPrivateConsent = Boolean(parsedBody.data.allowPrivateConsent);
+      const existingCachedBook = !allowPrivateConsent
+        ? await bookRepository.get(target.owner, target.repo)
+        : null;
+
+      if (!parsedBody.data.forceRefresh && existingCachedBook) {
+        return c.json({ book: existingCachedBook });
+      }
+
+      try {
+        // Use the authenticated user's ephemeral OAuth token ONLY when they explicitly consented
+        // to analyze a private repository; otherwise use the public server token.
+        const effectiveToken =
+          session && allowPrivateConsent ? session.accessToken : resolveGitHubToken();
+
+        const dataset = await fetchLiveGitHubDataset(target.owner, target.repo, {
+          authToken: effectiveToken,
+          fetchImpl: fetchFn,
+          previousHeadSha: existingCachedBook?.livingBook?.lastIndexedSha,
+        });
+
+        // Strict Private Repository Security Boundary (LAB-RULE-02):
+        // 1) Require explicit user consent before transforming a private repo into a book.
+        // 2) NEVER persist private repository data or discoveries to disk.
+        if (dataset.repo.private) {
+          if (!allowPrivateConsent) {
+            return c.json(
+              {
+                error:
+                  'Explicit consent is required before generating a book from a private repository.',
+                code: 'PRIVATE_CONSENT_REQUIRED',
+                owner: target.owner,
+                repo: target.repo,
+              },
+              403
+            );
+          }
+          const catalog = runEditorialDiscovery(dataset);
+          const book = applyLivingBookState(
+            generateStoryBookFromLiveGitHub(dataset),
+            null,
+            dataset
+          );
+          book.isPrivate = true;
+          book.provenanceNote = {
+            default:
+              'Generated ephemerally in memory from your private GitHub repository — zero repository data is saved to disk.',
+          };
+          return c.json({ book, discoveriesCount: catalog.discoveries.length, ephemeral: true });
+        }
+
+        const catalog = runEditorialDiscovery(dataset);
+        await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
+        const book = applyLivingBookState(
+          generateStoryBookFromLiveGitHub(dataset),
+          existingCachedBook,
+          dataset
+        );
+        await bookRepository.save(target.owner, target.repo, book);
+        return c.json({ book, discoveriesCount: catalog.discoveries.length });
+      } catch (err) {
+        const hasFallback = Boolean(getCuratedFallbackBook(target.owner, target.repo));
+        if (err instanceof GitHubApiError) {
+          const status = err.code === 'NOT_FOUND' ? 404 : err.code === 'RATE_LIMITED' ? 429 : 503;
+          return c.json(
+            {
+              error: err.message,
+              code: err.code,
+              owner: target.owner,
+              repo: target.repo,
+              hasIllustrativeFallback: hasFallback,
+            },
+            status
+          );
+        }
+        return c.json(
+          {
+            error: 'Unable to analyze repository from GitHub right now.',
+            code: 'NETWORK_ERROR',
+            owner: target.owner,
+            repo: target.repo,
+            hasIllustrativeFallback: hasFallback,
+          },
+          503
+        );
+      }
+    } catch {
+      return c.json({ error: 'Invalid request payload.' }, 400);
     }
   });
 
@@ -186,7 +708,7 @@ const isDirectExecution =
   process.argv[1]?.endsWith('index.ts') || process.argv[1]?.endsWith('index.js');
 
 if (isDirectExecution) {
-  const port = Number(process.env.PORT ?? 3001);
+  const port = Number(process.env.PORT ?? 3002);
   const app = createApp();
   serve(
     {
@@ -195,7 +717,7 @@ if (isDirectExecution) {
       port,
     },
     (info) => {
-      console.log(`[brainstorm-gba] Local API listening on http://127.0.0.1:${info.port}`);
+      console.log(`[github-storybook] Local API listening on http://127.0.0.1:${info.port}`);
     }
   );
 }

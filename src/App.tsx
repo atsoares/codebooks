@@ -1,177 +1,635 @@
-import { useCallback, useEffect, useState } from 'react';
-import { ClosedCover } from './components/ClosedCover';
-import { NotebookSpread, type NotebookDocumentInput } from './components/NotebookSpread';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BookOpenCloseStage, type BookOriginRect } from './components/BookOpenCloseStage';
+import { DeveloperLibrary } from './components/DeveloperLibrary';
+import { MyFootprintView } from './components/MyFootprintView';
+import { ProjectBookCover } from './components/ProjectBookCover';
+import { StoryFlipBook } from './components/StoryFlipBook';
 import {
-  commitConfirmedDraft,
-  fetchJournalSnapshot,
-  requestEntryDraft,
-  requestWeeklyReviewDraft,
-  type PencilDraftProposal,
-} from './lib/api';
-import { COVER_THEMES, type CoverColorId, type JournalSection } from './types/notebook';
+  analyzeGitHubRepository,
+  createPrivateRedactedShare,
+  fetchAuthMe,
+  fetchLibraryBooks,
+  fetchMyGitHubRepos,
+  fetchPublicProfileShelf,
+  fetchRedactedSharedBook,
+  fetchStoryBook,
+  logoutGitHub,
+  revokePrivateRedactedShare,
+  type AnalyzeErrorResult,
+  type AuthUserProfile,
+} from './lib/storybookApi';
+import {
+  DEFAULT_LIBRARY_THEME,
+  LIBRARY_THEMES,
+  LIBRARY_THEME_STORAGE_KEY,
+  type LibraryThemeId,
+} from './types/libraryTheme';
+import type {
+  LibraryBookSummary,
+  ReadingPerspective,
+  StoryBook,
+  StoryPage,
+} from './types/storybook';
 
-const COVER_STORAGE_KEY = 'brainstorm-gba:cover-color';
+type ScreenState = 'library' | 'cover' | 'opening' | 'reader' | 'closing' | 'footprint';
 
-export type BookLifecycleState = 'closed' | 'opening' | 'open' | 'closing';
-
-function loadSavedCoverColor(): CoverColorId {
+function loadSavedLibraryTheme(): LibraryThemeId {
   try {
-    const saved = window.localStorage.getItem(COVER_STORAGE_KEY);
-    if (saved && COVER_THEMES.some((theme) => theme.id === saved)) {
-      return saved as CoverColorId;
+    const saved = window.localStorage.getItem(LIBRARY_THEME_STORAGE_KEY);
+    if (saved && LIBRARY_THEMES.some((t) => t.id === saved && t.implemented)) {
+      return saved as LibraryThemeId;
     }
   } catch {
     // Ignore storage access errors
   }
-  return 'obsidian';
+  return DEFAULT_LIBRARY_THEME;
+}
+
+async function copyShareUrl(url: string): Promise<string> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+      return `Shareable link copied: ${url}`;
+    }
+  } catch {
+    // Fallback below
+  }
+  return `Shareable link ready: ${url}`;
 }
 
 export function App() {
-  const [coverColor, setCoverColor] = useState<CoverColorId>(loadSavedCoverColor);
-  const [bookState, setBookState] = useState<BookLifecycleState>('closed');
-  const [justClosed, setJustClosed] = useState(false);
-  const [activeSection, setActiveSection] = useState<JournalSection>('studies');
-  const [documents, setDocuments] = useState<NotebookDocumentInput[]>([]);
-  const [pencilDraft, setPencilDraft] = useState<PencilDraftProposal | null>(null);
-  const [isBusy, setIsBusy] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [libraryTheme, setLibraryTheme] = useState<LibraryThemeId>(loadSavedLibraryTheme);
+  const [screen, setScreen] = useState<ScreenState>('library');
+  const [books, setBooks] = useState<LibraryBookSummary[]>([]);
+  const [activeBook, setActiveBook] = useState<StoryBook | null>(null);
+  const [perspective, setPerspective] = useState<ReadingPerspective>('developer');
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzeFailure, setAnalyzeFailure] = useState<AnalyzeErrorResult | null>(null);
+  const [shareFeedback, setShareFeedback] = useState<string | null>(null);
+  const [openOriginRect, setOpenOriginRect] = useState<BookOriginRect | null>(null);
+  const [closingSpread, setClosingSpread] = useState<{
+    left: StoryPage | null;
+    right: StoryPage | null;
+  }>({ left: null, right: null });
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(COVER_STORAGE_KEY, coverColor);
-    } catch {
-      // Ignore storage access errors
-    }
-  }, [coverColor]);
+  // GitHub Auth, Public Profile Shelf, Private Repo Consent & Redacted Share state
+  const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
+  const [oauthConfigured, setOauthConfigured] = useState(false);
+  const [viewingProfile, setViewingProfile] = useState<AuthUserProfile | null>(null);
+  const [shelfSource, setShelfSource] = useState<'local' | 'my-github' | 'public-profile'>('local');
+  const [pendingPrivateRepo, setPendingPrivateRepo] = useState<LibraryBookSummary | null>(null);
+  const [showPrivateShareModal, setShowPrivateShareModal] = useState(false);
+  const [activeShareToken, setActiveShareToken] = useState<string | null>(null);
 
-  const loadJournal = useCallback(async () => {
-    try {
-      const snapshot = await fetchJournalSnapshot();
-      setDocuments(snapshot.entries);
-      if (snapshot.error) {
-        setErrorMessage(snapshot.error);
-      } else {
-        setErrorMessage(null);
-      }
-    } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Não foi possível conectar ao servidor local.'
-      );
+  // Performance & race-condition guards:
+  // 1) In-memory book cache makes reopening previously visited books instantaneous (0ms).
+  // 2) AbortController + monotonic requestId ensures clicking another book or opening/closing
+  //    cancels any stale in-flight fetch so old requests never hijack the active screen.
+  const bookCacheRef = useRef<Map<string, StoryBook>>(new Map());
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
+  const cancelPendingBookRequest = useCallback(() => {
+    requestIdRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
     }
+    setIsAnalyzing(false);
   }, []);
 
-  // Preload real repository entries immediately so pages already have their text when the cover opens
-  useEffect(() => {
-    void loadJournal();
-  }, [loadJournal]);
-
   const handleOpenComplete = useCallback(() => {
-    setBookState('open');
+    setScreen((prev) => (prev === 'opening' ? 'reader' : prev));
   }, []);
 
   const handleCloseComplete = useCallback(() => {
-    setJustClosed(true);
-    setBookState('closed');
+    setScreen((prev) => (prev === 'closing' ? 'cover' : prev));
   }, []);
 
-  const handleRequestEntryDraft = async (rawText: string, section: JournalSection) => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
+  useEffect(() => {
     try {
-      const proposal = await requestEntryDraft(rawText, section);
-      setPencilDraft(proposal);
-      setStatusMessage(
-        'Rascunho a lápis montado no template local. Revise e confirme para gravar.'
+      window.localStorage.setItem(LIBRARY_THEME_STORAGE_KEY, libraryTheme);
+    } catch {
+      // Ignore storage errors
+    }
+  }, [libraryTheme]);
+
+  const showShareToast = useCallback((msg: string) => {
+    setShareFeedback(msg);
+    window.setTimeout(() => {
+      setShareFeedback((prev) => (prev === msg ? null : prev));
+    }, 3600);
+  }, []);
+
+  const refreshLibrary = useCallback(async () => {
+    try {
+      const list = await fetchLibraryBooks();
+      setBooks(list);
+    } catch {
+      // Handled gracefully if backend is still starting
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshLibrary();
+    void fetchAuthMe()
+      .then((res) => {
+        setOauthConfigured(res.oauthConfigured);
+        setAuthUser(res.user);
+      })
+      .catch(() => {
+        // Non-blocking if auth endpoint is unavailable in minimal mocks
+      });
+  }, [refreshLibrary]);
+
+  // Support opening shared book URLs (?book=owner/repo&section=footprint) AND redacted private shares (?share=token)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const shareToken = params.get('share');
+    if (shareToken) {
+      void fetchRedactedSharedBook(shareToken)
+        .then((book) => {
+          setActiveBook(book);
+          setPerspective('developer');
+          setScreen('cover');
+        })
+        .catch(() => {
+          showShareToast('Shared book link is invalid or has expired.');
+        });
+      return;
+    }
+
+    const authStatus = params.get('auth');
+    if (authStatus === 'ok') {
+      void fetchMyGitHubRepos()
+        .then(({ user, books: myBooks }) => {
+          setAuthUser(user);
+          setViewingProfile(null);
+          setShelfSource('my-github');
+          setBooks(myBooks);
+          showShareToast(`Signed in as @${user.login} — showing your public & private shelf.`);
+        })
+        .catch(() => {});
+      return;
+    }
+
+    const sharedBook = params.get('book');
+    const sharedSection = params.get('section');
+    if (!sharedBook || !sharedBook.includes('/')) return;
+
+    const [owner, repo] = sharedBook.split('/');
+    if (!owner || !repo) return;
+
+    void fetchStoryBook(owner, repo)
+      .then((book) => {
+        setActiveBook(book);
+        setScreen(sharedSection === 'footprint' ? 'footprint' : 'cover');
+      })
+      .catch(() => {
+        // Stay on library if book isn't cached yet
+      });
+  }, [showShareToast]);
+
+  const handleLoadMyGitHubShelf = async () => {
+    cancelPendingBookRequest();
+    setIsAnalyzing(true);
+    setAnalyzeFailure(null);
+    try {
+      const { user, books: myBooks } = await fetchMyGitHubRepos();
+      setAuthUser(user);
+      setViewingProfile(null);
+      setShelfSource('my-github');
+      setBooks(myBooks);
+    } catch {
+      setAnalyzeFailure({
+        error: 'Unable to load your GitHub repositories. Please sign in again.',
+        code: 'API_ERROR',
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleExploreProfileShelf = async (username: string) => {
+    cancelPendingBookRequest();
+    setIsAnalyzing(true);
+    setAnalyzeFailure(null);
+    try {
+      const { profile, books: profileBooks } = await fetchPublicProfileShelf(username);
+      setViewingProfile(profile);
+      setShelfSource('public-profile');
+      setBooks(profileBooks);
+      showShareToast(`Viewing @${profile.login}'s public bookshelf (${profileBooks.length} public repos).`);
+    } catch (err) {
+      setAnalyzeFailure({
+        error: err instanceof Error ? err.message : `Unable to load @${username}'s public shelf.`,
+        code: 'NOT_FOUND',
+      });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const handleResetToDefaultLibrary = () => {
+    cancelPendingBookRequest();
+    setViewingProfile(null);
+    setShelfSource('local');
+    setAnalyzeFailure(null);
+    void refreshLibrary();
+  };
+
+  const handleLogout = async () => {
+    cancelPendingBookRequest();
+    await logoutGitHub();
+    setAuthUser(null);
+    setViewingProfile(null);
+    setShelfSource('local');
+    setActiveShareToken(null);
+    bookCacheRef.current.clear();
+    void refreshLibrary();
+    showShareToast('Signed out — all ephemeral private session data cleared.');
+  };
+
+  const handleSelectBook = async (summary: LibraryBookSummary) => {
+    const cacheKey = `${summary.owner.toLowerCase()}/${summary.repo.toLowerCase()}`;
+    cancelPendingBookRequest();
+    setAnalyzeFailure(null);
+    setActiveShareToken(null);
+
+    // Strict Privacy Boundary: NEVER auto-fetch or auto-analyze a private repository.
+    // Prompt the user for explicit consent first.
+    if (summary.isPrivate) {
+      setPendingPrivateRepo(summary);
+      return;
+    }
+
+    const cached = bookCacheRef.current.get(cacheKey);
+    if (cached) {
+      setActiveBook(cached);
+      setPerspective('developer');
+      setScreen('cover');
+      return;
+    }
+
+    const reqId = ++requestIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setIsAnalyzing(true);
+    showShareToast(`Opening ${summary.owner}/${summary.repo}…`);
+
+    try {
+      const fullBook = await fetchStoryBook(summary.owner, summary.repo, controller.signal);
+      if (reqId !== requestIdRef.current) return;
+      bookCacheRef.current.set(cacheKey, fullBook);
+      setActiveBook(fullBook);
+      setPerspective('developer');
+      setScreen('cover');
+      setShareFeedback(null);
+    } catch (err) {
+      if (reqId !== requestIdRef.current || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
+      // If not cached on server yet, trigger live analysis under the same sequence lock
+      await handleAnalyzeRepo(`${summary.owner}/${summary.repo}`);
+    } finally {
+      if (reqId === requestIdRef.current) {
+        abortControllerRef.current = null;
+        setIsAnalyzing(false);
+      }
+    }
+  };
+
+  const handleAnalyzeRepo = async (
+    url: string,
+    useIllustrativeFallback = false,
+    forceRefresh = false,
+    allowPrivateConsent = false
+  ) => {
+    cancelPendingBookRequest();
+    const reqId = ++requestIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    setIsAnalyzing(true);
+    setAnalyzeFailure(null);
+    try {
+      const { book, failure, ephemeral } = await analyzeGitHubRepository({
+        url,
+        useIllustrativeFallback,
+        forceRefresh,
+        allowPrivateConsent,
+        signal: controller.signal,
+      });
+      if (reqId !== requestIdRef.current) return;
+
+      if (book) {
+        if (!ephemeral && !book.isPrivate) {
+          const key = `${book.owner.toLowerCase()}/${book.repo.toLowerCase()}`;
+          bookCacheRef.current.set(key, book);
+          if (shelfSource === 'local') {
+            void refreshLibrary();
+          }
+        }
+        setActiveBook(book);
+        setPerspective('developer');
+        setScreen('cover');
+      } else if (failure) {
+        setAnalyzeFailure(failure);
+      }
+    } catch (err) {
+      if (reqId !== requestIdRef.current || (err instanceof Error && err.name === 'AbortError')) {
+        return;
+      }
+      setAnalyzeFailure({
+        error: 'Could not reach the local analysis server.',
+        code: 'NETWORK_ERROR',
+      });
+    } finally {
+      if (reqId === requestIdRef.current) {
+        abortControllerRef.current = null;
+        setIsAnalyzing(false);
+      }
+    }
+  };
+
+  const handleConfirmPrivateConsent = async () => {
+    if (!pendingPrivateRepo) return;
+    const target = pendingPrivateRepo;
+    setPendingPrivateRepo(null);
+    await handleAnalyzeRepo(`${target.owner}/${target.repo}`, false, true, true);
+  };
+
+  const handleShareLibrary = async () => {
+    const msg = await copyShareUrl(window.location.origin);
+    showShareToast(msg);
+  };
+
+  const handleShareBook = async () => {
+    if (!activeBook) return;
+    if (activeBook.isPrivate && !activeBook.isRedactedShare) {
+      setShowPrivateShareModal(true);
+      return;
+    }
+    const url = `${window.location.origin}/?book=${activeBook.owner}/${activeBook.repo}`;
+    const msg = await copyShareUrl(url);
+    showShareToast(msg);
+  };
+
+  const handleConfirmPrivateShare = async () => {
+    if (!activeBook) return;
+    setShowPrivateShareModal(false);
+    try {
+      const { token, sharePath } = await createPrivateRedactedShare(activeBook);
+      setActiveShareToken(token);
+      const fullUrl = `${window.location.origin}${sharePath}`;
+      const msg = await copyShareUrl(fullUrl);
+      showShareToast(`Redacted private share link ready (repo links disabled) — ${msg}`);
+    } catch (err) {
+      showShareToast(
+        err instanceof Error ? err.message : 'Unable to create redacted share link.'
       );
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar rascunho.');
-    } finally {
-      setIsBusy(false);
     }
   };
 
-  const handleRequestWeeklyReview = async () => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    setStatusMessage(null);
+  const handleRevokeActiveShare = async () => {
+    if (!activeShareToken) return;
     try {
-      const proposal = await requestWeeklyReviewDraft();
-      setActiveSection('reviews');
-      setPencilDraft(proposal);
-      setStatusMessage(
-        'Rascunho de revisão semanal pronto a lápis. Ajuste e confirme para gravar em reviews/.'
-      );
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gerar revisão semanal.');
-    } finally {
-      setIsBusy(false);
+      await revokePrivateRedactedShare(activeShareToken);
+      setActiveShareToken(null);
+      showShareToast('Redacted share link revoked and deleted from memory.');
+    } catch {
+      showShareToast('Unable to revoke share link.');
     }
   };
 
-  const handleConfirmPencilDraft = async (payload: {
-    section: JournalSection;
-    filename: string;
-    markdownContent: string;
-  }) => {
-    setIsBusy(true);
-    setErrorMessage(null);
-    try {
-      const saved = await commitConfirmedDraft(payload);
-      setPencilDraft(null);
-      setActiveSection(saved.section);
-      setStatusMessage(`Gravado a tinta em ${saved.section}/${saved.filename}`);
-      await loadJournal();
-    } catch (err) {
-      setErrorMessage(err instanceof Error ? err.message : 'Erro ao gravar no disco.');
-    } finally {
-      setIsBusy(false);
-    }
+  const handleShareFootprint = async () => {
+    if (!activeBook) return;
+    const url = `${window.location.origin}/?book=${activeBook.owner}/${activeBook.repo}&section=footprint`;
+    const msg = await copyShareUrl(url);
+    showShareToast(msg);
   };
 
-  const handleDiscardPencilDraft = () => {
-    setPencilDraft(null);
-    setErrorMessage(null);
-    setStatusMessage('Rascunho a lápis descartado (nenhum arquivo alterado no disco).');
-  };
+  if (screen === 'opening' && activeBook) {
+    const edition = activeBook.editions[perspective];
+    return (
+      <BookOpenCloseStage
+        mode="opening"
+        book={activeBook}
+        leftPage={edition.pages[0] ?? null}
+        rightPage={edition.pages[1] ?? null}
+        originRect={openOriginRect}
+        onComplete={handleOpenComplete}
+      />
+    );
+  }
+
+  if (screen === 'closing' && activeBook) {
+    return (
+      <BookOpenCloseStage
+        mode="closing"
+        book={activeBook}
+        leftPage={closingSpread.left}
+        rightPage={closingSpread.right}
+        onComplete={handleCloseComplete}
+      />
+    );
+  }
+
+  const privateModals = (
+    <>
+      {pendingPrivateRepo && (
+        <div
+          className="editorial-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Private repository consent"
+        >
+          <div className="editorial-modal-card">
+            <p className="editorial-modal-eyebrow">🔒 PRIVATE REPOSITORY CONSENT</p>
+            <h2 className="editorial-modal-title">
+              Transform {pendingPrivateRepo.owner}/{pendingPrivateRepo.repo} into a Book?
+            </h2>
+            <p className="editorial-modal-body">
+              This repository is private. Before reading any commits, pull requests, or metadata,
+              please confirm you authorize ephemeral in-memory book generation:
+            </p>
+            <ul className="editorial-modal-list">
+              <li>
+                <strong>Zero Disk Persistence:</strong> Nothing from this repository is saved to{' '}
+                <code>.cache/</code>, logs, or any database.
+              </li>
+              <li>
+                <strong>Private by Default:</strong> Only you can see this book in your active
+                session unless you explicitly create a redacted share link.
+              </li>
+              <li>
+                <strong>Protected Links on Share:</strong> If you later choose to share this book,
+                all repository, PR, issue, and commit links are stripped server-side — keeping only
+                public contributor profile links.
+              </li>
+            </ul>
+            <div className="editorial-modal-actions">
+              <button
+                type="button"
+                className="library-primary-btn"
+                onClick={() => void handleConfirmPrivateConsent()}
+              >
+                Authorize &amp; Generate in Memory →
+              </button>
+              <button
+                type="button"
+                className="library-ghost-btn"
+                onClick={() => setPendingPrivateRepo(null)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPrivateShareModal && activeBook && (
+        <div
+          className="editorial-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share redacted private book"
+        >
+          <div className="editorial-modal-card">
+            <p className="editorial-modal-eyebrow">🔒 REDACTED SHARE LINK</p>
+            <h2 className="editorial-modal-title">
+              Share Read-Only Edition of {activeBook.owner}/{activeBook.repo}?
+            </h2>
+            <p className="editorial-modal-body">
+              Anyone with this link will be able to read the generated book pages, without access
+              to your private GitHub repository:
+            </p>
+            <ul className="editorial-modal-list">
+              <li>
+                <strong>All Repository Links Disabled:</strong> Repository, PR, commit, issue, and
+                file URLs are stripped on the server before issuing the link.
+              </li>
+              <li>
+                <strong>Contributor Profiles Preserved:</strong> Public GitHub profile links of
+                contributors remain clickable.
+              </li>
+              <li>
+                <strong>RAM-Only &amp; Revocable:</strong> Stored exclusively in server memory
+                (expires in 24h) and revocable anytime with one click.
+              </li>
+            </ul>
+            <div className="editorial-modal-actions">
+              <button
+                type="button"
+                className="library-primary-btn"
+                onClick={() => void handleConfirmPrivateShare()}
+              >
+                Create Redacted Share Link →
+              </button>
+              <button
+                type="button"
+                className="library-ghost-btn"
+                onClick={() => setShowPrivateShareModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
+  if (screen === 'cover' && activeBook) {
+    return (
+      <>
+        <ProjectBookCover
+          book={activeBook}
+          isRefreshingLive={isAnalyzing}
+          shareFeedback={shareFeedback}
+          activeShareToken={activeShareToken}
+          onOpenBook={(rect) => {
+            if (screen !== 'cover') return;
+            cancelPendingBookRequest();
+            setOpenOriginRect(rect ?? null);
+            setScreen('opening');
+          }}
+          onRefreshFromGitHub={() =>
+            handleAnalyzeRepo(
+              `${activeBook.owner}/${activeBook.repo}`,
+              false,
+              true,
+              Boolean(activeBook.isPrivate)
+            )
+          }
+          onShareBook={() => void handleShareBook()}
+          onRevokeShare={() => void handleRevokeActiveShare()}
+          onBackToLibrary={() => {
+            cancelPendingBookRequest();
+            setScreen('library');
+          }}
+        />
+        {privateModals}
+      </>
+    );
+  }
+
+  if (screen === 'reader' && activeBook) {
+    return (
+      <>
+        <StoryFlipBook
+          book={activeBook}
+          perspective={perspective}
+          shareFeedback={shareFeedback}
+          onChangePerspective={setPerspective}
+          onOpenFootprint={() => setScreen('footprint')}
+          onShareBook={() => void handleShareBook()}
+          onBackToCover={(left, right) => {
+            setClosingSpread({ left, right });
+            setScreen('closing');
+          }}
+          onBackToLibrary={() => setScreen('library')}
+        />
+        {privateModals}
+      </>
+    );
+  }
+
+  if (screen === 'footprint' && activeBook) {
+    return (
+      <MyFootprintView
+        book={activeBook}
+        shareFeedback={shareFeedback}
+        onShareBook={() => void handleShareBook()}
+        onShareFootprint={() => void handleShareFootprint()}
+        onBackToBook={() => setScreen('reader')}
+        onBackToLibrary={() => setScreen('library')}
+      />
+    );
+  }
 
   return (
-    <main className="desk-stage">
-      {bookState === 'closed' ? (
-        <ClosedCover
-          selectedColor={coverColor}
-          justClosed={justClosed}
-          onSelectColor={setCoverColor}
-          onOpenNotebook={() => {
-            setJustClosed(false);
-            setBookState('opening');
-          }}
-        />
-      ) : (
-        <NotebookSpread
-          bookState={bookState}
-          coverColor={coverColor}
-          documents={documents}
-          activeSection={activeSection}
-          pencilDraft={pencilDraft}
-          isBusy={isBusy}
-          statusMessage={statusMessage}
-          errorMessage={errorMessage}
-          onSelectSection={setActiveSection}
-          onCloseNotebook={() => {
-            setPencilDraft(null);
-            setBookState('closing');
-          }}
-          onOpenTransitionComplete={handleOpenComplete}
-          onCloseTransitionComplete={handleCloseComplete}
-          onRequestEntryDraft={handleRequestEntryDraft}
-          onRequestWeeklyReview={handleRequestWeeklyReview}
-          onConfirmPencilDraft={handleConfirmPencilDraft}
-          onDiscardPencilDraft={handleDiscardPencilDraft}
-        />
-      )}
-    </main>
+    <>
+      <DeveloperLibrary
+        books={books}
+        libraryTheme={libraryTheme}
+        isAnalyzing={isAnalyzing}
+        analyzeFailure={analyzeFailure}
+        shareFeedback={shareFeedback}
+        authUser={authUser}
+        oauthConfigured={oauthConfigured}
+        viewingProfile={viewingProfile}
+        shelfSource={shelfSource}
+        onChangeTheme={setLibraryTheme}
+        onSelectBook={(b) => void handleSelectBook(b)}
+        onAnalyzeRepo={(url, fallback) => handleAnalyzeRepo(url, fallback)}
+        onShareLibrary={() => void handleShareLibrary()}
+        onLoadMyGitHubShelf={handleLoadMyGitHubShelf}
+        onExploreProfileShelf={handleExploreProfileShelf}
+        onResetToDefaultLibrary={handleResetToDefaultLibrary}
+        onLogout={handleLogout}
+      />
+      {privateModals}
+    </>
   );
 }
 

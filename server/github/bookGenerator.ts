@@ -1,0 +1,350 @@
+import type {
+  BookContributor,
+  BookVisualIdentity,
+  LocalizedText,
+  MyFootprintData,
+  StoryBook,
+} from '../../src/types/storybook';
+import { composePerspectiveEdition } from '../editorial/bookComposer';
+import { runEditorialDiscovery } from '../editorial/discoveryEngine';
+import { buildEditorialBookPlan } from '../editorial/planningEngine';
+import { evaluateBookQuality } from '../editorial/qualityGate';
+import type { RawGitHubDataset } from './githubClient';
+
+const lt = (text: string): LocalizedText => ({ default: text });
+
+function shortDate(iso: string | null | undefined): string {
+  if (!iso) return 'Unknown date';
+  return iso.slice(0, 10);
+}
+
+function yearOf(iso: string | null | undefined): string {
+  if (!iso) return 'Present';
+  return iso.slice(0, 4);
+}
+
+function firstLine(text: string | null | undefined, max = 160): string {
+  if (!text) return '';
+  const clean = text.replace(/\r\n/g, '\n').split('\n')[0]?.trim() ?? '';
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+
+const KNOWN_VISUALS: Record<
+  string,
+  Partial<BookVisualIdentity> & { title?: string; subtitle?: string }
+> = {
+  'reactjs/rfcs': {
+    title: 'The Evolution of React',
+    subtitle: 'The ideas, debates and decisions that shaped the React ecosystem.',
+    coverColor: '#1d3247',
+    coverAccent: '#78b8d6',
+    spineColor: '#182b3e',
+    textColor: '#f1ece2',
+    accentInk: '#2f6587',
+    motif: 'constellation',
+    spineHeight: 318,
+    spineWidth: 52,
+    category: 'framework',
+  },
+  'facebook/react': {
+    title: 'Inside React',
+    subtitle: 'Reconciliation, concurrent rendering and the architecture of declarative UI.',
+    coverColor: '#1a2f42',
+    coverAccent: '#61dafb',
+    spineColor: '#142535',
+    textColor: '#f1ece2',
+    accentInk: '#256c8a',
+    motif: 'constellation',
+    spineHeight: 332,
+    spineWidth: 56,
+    category: 'framework',
+  },
+  'react/react': {
+    title: 'Inside React',
+    subtitle: 'Reconciliation, concurrent rendering and the architecture of declarative UI.',
+    coverColor: '#1a2f42',
+    coverAccent: '#61dafb',
+    spineColor: '#142535',
+    textColor: '#f1ece2',
+    accentInk: '#256c8a',
+    motif: 'constellation',
+    spineHeight: 332,
+    spineWidth: 56,
+    category: 'framework',
+  },
+  'microsoft/vscode': {
+    title: 'Inside the Editor',
+    subtitle: 'Architecture, extensibility and craft behind Visual Studio Code.',
+    coverColor: '#1c2430',
+    coverAccent: '#6ea8dc',
+    spineColor: '#151c26',
+    textColor: '#ece9e1',
+    accentInk: '#2c5b8c',
+    motif: 'blueprint-grid',
+    spineHeight: 344,
+    spineWidth: 60,
+    category: 'developer-tools',
+  },
+  'redis/redis': {
+    title: 'In Memory, On Disk',
+    subtitle: 'Data structures, persistence, latency and systems engineering in Redis.',
+    coverColor: '#5c2020',
+    coverAccent: '#e48978',
+    spineColor: '#481818',
+    textColor: '#f6ede2',
+    accentInk: '#8d2f2b',
+    motif: 'monolith',
+    spineHeight: 312,
+    spineWidth: 50,
+    category: 'application',
+  },
+  'audacity/audacity': {
+    title: 'Sound, Open Source & Community',
+    subtitle: 'Two decades of audio engineering, open collaboration and creative tools.',
+    coverColor: '#6b2f2a',
+    coverAccent: '#e2a35d',
+    spineColor: '#562420',
+    textColor: '#f6ede0',
+    accentInk: '#8e3b2e',
+    motif: 'waveform',
+    spineHeight: 296,
+    spineWidth: 48,
+    category: 'creative-software',
+  },
+};
+
+const FALLBACK_PALETTES: Array<
+  Omit<BookVisualIdentity, 'spineHeight' | 'spineWidth' | 'category'>
+> = [
+  {
+    coverColor: '#253932',
+    coverAccent: '#a5c0a8',
+    spineColor: '#1c2d27',
+    textColor: '#f1ebe0',
+    accentInk: '#355c4e',
+    motif: 'editorial-lines',
+  },
+  {
+    coverColor: '#362b44',
+    coverAccent: '#c4a8df',
+    spineColor: '#292035',
+    textColor: '#f3edf7',
+    accentInk: '#5a4378',
+    motif: 'constellation',
+  },
+  {
+    coverColor: '#7a582b',
+    coverAccent: '#ecd3a4',
+    spineColor: '#614520',
+    textColor: '#fbf5e8',
+    accentInk: '#7d5928',
+    motif: 'monolith',
+  },
+  {
+    coverColor: '#2c353d',
+    coverAccent: '#9eb6c9',
+    spineColor: '#212930',
+    textColor: '#eef1f4',
+    accentInk: '#3d5466',
+    motif: 'blueprint-grid',
+  },
+];
+
+function hashString(input: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < input.length; i++) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return Math.abs(h);
+}
+
+export function deriveVisualIdentity(
+  owner: string,
+  repo: string,
+  language: string | null
+): BookVisualIdentity {
+  const key = `${owner}/${repo}`.toLowerCase();
+  const known = KNOWN_VISUALS[key];
+  if (known) {
+    return {
+      coverColor: known.coverColor!,
+      coverAccent: known.coverAccent!,
+      spineColor: known.spineColor!,
+      textColor: known.textColor!,
+      accentInk: known.accentInk!,
+      motif: known.motif!,
+      spineHeight: known.spineHeight!,
+      spineWidth: known.spineWidth!,
+      category: known.category!,
+    };
+  }
+
+  const hash = hashString(key);
+  const palette = FALLBACK_PALETTES[hash % FALLBACK_PALETTES.length];
+  const spineHeight = 276 + (hash % 64);
+  const spineWidth = 42 + (hash % 18);
+  const langLower = (language ?? '').toLowerCase();
+  const category: BookVisualIdentity['category'] =
+    langLower === 'typescript' || langLower === 'javascript'
+      ? 'developer-tools'
+      : langLower === 'c++' || langLower === 'rust' || langLower === 'c'
+        ? 'application'
+        : 'library';
+
+  return {
+    ...palette,
+    spineHeight,
+    spineWidth,
+    category,
+  };
+}
+
+function buildEditorialTitle(
+  owner: string,
+  repo: string,
+  description: string | null
+): { title: string; subtitle: string } {
+  const key = `${owner}/${repo}`.toLowerCase();
+  const known = KNOWN_VISUALS[key];
+  if (known?.title && known?.subtitle) {
+    return { title: known.title, subtitle: known.subtitle };
+  }
+
+  const prettyName = repo
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  return {
+    title: `The Story of ${prettyName}`,
+    subtitle:
+      description?.trim() ||
+      `Decisions, milestones and collaborative work inside ${owner}/${repo}.`,
+  };
+}
+
+/**
+ * Transforms a real GitHub dataset into a complete, multilingual-ready StoryBook
+ * using the 4-level Editorial Intelligence Pipeline:
+ * 1. Repository Intelligence -> 2. Discovery & Evaluation -> 3. Editorial Planning -> 4. Book Composition
+ */
+export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): StoryBook {
+  const { repo, languages, pulls, issues, commits, releases, contributors, limitations } = dataset;
+  const owner = repo.owner.login;
+  const repoName = repo.name;
+  const { title, subtitle } = buildEditorialTitle(owner, repoName, repo.description);
+  const visual = deriveVisualIdentity(owner, repoName, repo.language);
+  const period = `${yearOf(repo.created_at)}–${yearOf(repo.pushed_at || repo.updated_at)}`;
+
+  const discoveryCatalog = runEditorialDiscovery(dataset);
+  const domainByLogin = new Map(
+    (discoveryCatalog.understanding.contributorDomains ?? []).map((p) => [
+      p.login.toLowerCase(),
+      p.domains.join(' · '),
+    ])
+  );
+
+  const mappedContributors: BookContributor[] = contributors.map((c) => {
+    const observedDomains = domainByLogin.get(c.login.toLowerCase());
+    return {
+      login: c.login,
+      avatarUrl: c.avatar_url,
+      profileUrl: c.html_url,
+      contributionsCount: c.contributions,
+      roleLabel: lt(observedDomains ? `Observed: ${observedDomains}` : 'Public Contributor'),
+    };
+  });
+
+  const devPlan = buildEditorialBookPlan(discoveryCatalog, 'developer', period);
+  const productPlan = buildEditorialBookPlan(discoveryCatalog, 'product', period);
+
+  const developerEdition = composePerspectiveEdition(
+    dataset,
+    discoveryCatalog,
+    devPlan,
+    title,
+    subtitle,
+    period,
+    mappedContributors
+  );
+  const productEdition = composePerspectiveEdition(
+    dataset,
+    discoveryCatalog,
+    productPlan,
+    title,
+    subtitle,
+    period,
+    mappedContributors
+  );
+
+  const qualityReport = evaluateBookQuality(developerEdition, discoveryCatalog);
+  const latestEvidenceDate =
+    discoveryCatalog.understanding.researchCoverage?.latestEvidenceDate ??
+    dataset.latestEvidenceDate;
+
+  const footprint: MyFootprintData = {
+    username: 'guest-reader',
+    relationshipSummary: lt(
+      'Public repository analysis mode — connect GitHub OAuth in a future release to map your personal pull requests, reviews and discussions inside this book.'
+    ),
+    period,
+    isIllustrative: true,
+    items: pulls.slice(0, 3).map((pr) => ({
+      id: `fp-preview-pr-${pr.number}`,
+      date: shortDate(pr.merged_at ?? pr.created_at),
+      type: 'pull_request',
+      title: firstLine(pr.title, 80),
+      description: lt(
+        `Sample public milestone from ${repo.full_name} (authored by @${pr.user?.login ?? 'contributor'}). Connect GitHub OAuth to filter by your own contributions.`
+      ),
+      collaborators: mappedContributors.slice(0, 3).map((c) => c.login),
+      evidenceUrl: pr.html_url,
+      evidenceLabel: `PR #${pr.number}`,
+      classification: 'illustrative_demo',
+    })),
+  };
+
+  return {
+    id: `${owner.toLowerCase()}-${repoName.toLowerCase()}`,
+    owner,
+    repo: repoName,
+    repoUrl: repo.html_url,
+    title: lt(title),
+    subtitle: lt(subtitle),
+    description: lt(discoveryCatalog.understanding.documentedPurpose),
+    period,
+    createdAt: repo.created_at,
+    updatedAt: repo.pushed_at || repo.updated_at,
+    primaryLanguage: repo.language ?? 'Markdown',
+    languages,
+    topics: repo.topics ?? [],
+    starsCount: repo.stargazers_count,
+    contributorsCount: mappedContributors.length,
+    sourceLanguage: 'en',
+    bookLanguage: 'en',
+    availableReadingLanguages: ['en'],
+    provenance: 'live_github',
+    provenanceNote: lt(
+      `Generated live via 4-level Editorial Intelligence from ${dataset.gitArchive ? `GitHub REST API + Blobless Git Archive (${dataset.gitArchive.totalCommits.toLocaleString()} commits)` : 'GitHub REST API'} (${discoveryCatalog.overview.totalCandidates} hypotheses evaluated, ${discoveryCatalog.overview.strongOrExceptional} strong/exceptional · Quality Gate ${qualityReport.score}/100).`
+    ),
+    latestEvidenceDate,
+    qualityReport,
+    limitations: limitations.map((l) => lt(l)),
+    evidenceSummary: {
+      commitsAnalyzed: dataset.gitArchive?.totalCommits ?? commits.length,
+      pullRequestsAnalyzed: pulls.length,
+      issuesAnalyzed: issues.length,
+      releasesAnalyzed: releases.length,
+      contributorsObserved: mappedContributors.length,
+    },
+    visual,
+    contributors: mappedContributors,
+    userRelationship: lt('Public Reader · Live Editorial Investigation'),
+    userContributionsLabel: `${discoveryCatalog.overview.strongOrExceptional} strong discoveries · ${pulls.length} PRs`,
+    editions: {
+      developer: developerEdition,
+      product: productEdition,
+    },
+    footprint,
+  };
+}

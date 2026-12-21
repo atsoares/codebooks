@@ -45,3 +45,22 @@ export function computeFlipDurationMs(
   if (queuedCountAfterPop === 1) return 360;
   return 820;
 }
+
+/**
+ * Builds a sequential page-by-page flip queue from the current spread to a target spread,
+ * so jumping to a distant chapter (e.g., the last chapter) physically thumbs through
+ * every intermediate leaf like a real book instead of teleporting.
+ */
+export function buildFlipSequenceToSpread(
+  currentSpread: number,
+  targetSpread: number,
+  totalSpreads: number
+): FlipDirection[] {
+  if (totalSpreads <= 1) return [];
+  const clampedCurrent = Math.max(0, Math.min(totalSpreads - 1, currentSpread));
+  const clampedTarget = Math.max(0, Math.min(totalSpreads - 1, targetSpread));
+  const delta = clampedTarget - clampedCurrent;
+  if (delta === 0) return [];
+  const dir: FlipDirection = delta > 0 ? 'next' : 'prev';
+  return Array.from({ length: Math.abs(delta) }, () => dir);
+}

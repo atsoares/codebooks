@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { computeFlipDurationMs, enqueueFlipDirection } from './flipQueue';
+import {
+  buildFlipSequenceToSpread,
+  computeFlipDurationMs,
+  enqueueFlipDirection,
+} from './flipQueue';
 
 describe('flipQueue — click-aligned rapid page flipping', () => {
   it('queues exact number of clicks up to the last spread without overflowing bounds', () => {
@@ -25,5 +29,26 @@ describe('flipQueue — click-aligned rapid page flipping', () => {
     expect(computeFlipDurationMs(1, false)).toBe(360);
     expect(computeFlipDurationMs(3, false)).toBe(210);
     expect(computeFlipDurationMs(0, true)).toBe(1);
+  });
+
+  it('builds a sequential page-by-page flip sequence to reach the last chapter or return to TOC', () => {
+    // From TOC (spread 0) to last chapter (spread 5) -> 5 consecutive 'next' flips
+    expect(buildFlipSequenceToSpread(0, 5, 6)).toEqual([
+      'next',
+      'next',
+      'next',
+      'next',
+      'next',
+    ]);
+    // Returning from spread 5 to TOC (spread 0) -> 5 consecutive 'prev' flips
+    expect(buildFlipSequenceToSpread(5, 0, 6)).toEqual([
+      'prev',
+      'prev',
+      'prev',
+      'prev',
+      'prev',
+    ]);
+    // Already on target spread -> no flips needed
+    expect(buildFlipSequenceToSpread(2, 2, 6)).toEqual([]);
   });
 });
