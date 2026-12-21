@@ -184,9 +184,9 @@ export function createApp(options?: CreateAppOptions) {
 
   const oauthClientId = () => process.env.GITHUB_OAUTH_CLIENT_ID?.trim() || '';
   const oauthClientSecret = () => process.env.GITHUB_OAUTH_CLIENT_SECRET?.trim() || '';
-  const frontendOrigin = () => process.env.FRONTEND_ORIGIN?.trim() || 'http://127.0.0.1:5174';
+  const frontendOrigin = () => process.env.FRONTEND_ORIGIN?.trim() || 'http://127.0.0.1:5173';
   const apiOrigin = () =>
-    process.env.API_ORIGIN?.trim() || `http://127.0.0.1:${process.env.PORT ?? 3002}`;
+    process.env.API_ORIGIN?.trim() || `http://127.0.0.1:${process.env.PORT ?? 3001}`;
 
   // Localhost CSRF protection: reject cross-origin requests and non-JSON mutations
   app.use('/api/*', async (c, next) => {
@@ -708,7 +708,7 @@ const isDirectExecution =
   process.argv[1]?.endsWith('index.ts') || process.argv[1]?.endsWith('index.js');
 
 if (isDirectExecution) {
-  const port = Number(process.env.PORT ?? 3002);
+  const port = Number(process.env.PORT ?? 3001);
   const app = createApp();
   serve(
     {

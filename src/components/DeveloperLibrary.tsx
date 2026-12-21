@@ -503,7 +503,7 @@ export function DeveloperLibrary({
                 Local server OAuth is not configured yet. Add{' '}
                 <code>GITHUB_OAUTH_CLIENT_ID</code> and <code>GITHUB_OAUTH_CLIENT_SECRET</code> to
                 your local <code>.env</code> (callback:{' '}
-                <code>http://127.0.0.1:3002/api/auth/github/callback</code>), or switch to{' '}
+                <code>http://127.0.0.1:3001/api/auth/github/callback</code>), or switch to{' '}
                 <strong>@Profile</strong> above to explore any public GitHub shelf without signing
                 in.
               </p>
