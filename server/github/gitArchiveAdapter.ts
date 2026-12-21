@@ -524,7 +524,7 @@ function buildAuthConfigArgs(authToken?: string): string[] {
  * - Structural rename & deletion archaeology (T02 / T03)
  * - Magnitude-ranked era checkpoints (T01)
  *
- * Privacy invariant (LAB-RULE-02):
+ * Privacy invariant (Zero-Storage for Private Repos):
  * - Private repositories ALWAYS use an ephemeral `os.tmpdir()` directory deleted in `finally`
  *   (zero persistent disk storage, zero token in remote URL or logs).
  * - Returns `null` gracefully if `git` is unavailable, times out, or fails.

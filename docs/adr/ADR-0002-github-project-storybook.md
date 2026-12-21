@@ -1,16 +1,15 @@
 # ADR-0002: GitHub Project Storybook — Hybrid Live GitHub Pipeline, Multilingual Model & Four Core Experiences
 
-- **Status:** `APPROVED` *(Aprovado pelo Fundador em 2026-12-16)*
+- **Status:** `APPROVED`
 - **Data:** 2026-12-16
-- **Branch / Fork:** `brainstorm-gba-fork-20261216-2159-aa4e1398`
-- **Escopo:** Evolução do Flipbook existente em uma **Developer Library & GitHub Project Storybook** focada exclusivamente em repositórios GitHub, preservando a engine de Flipbook/3D existente para compatibilidade com futuros merges da outra branch.
+- **Escopo:** Evolução do Flipbook em uma **Developer Library & GitHub Project Storybook** focada exclusivamente em repositórios GitHub.
 
 ---
 
 ## 1. Decisões Arquiteturais Confirmadas
 
 ### 1.1 Foco Exclusivo & Preservação da Engine Flipbook/3D
-- Este fork foca **exclusivamente** na experiência **GitHub Project Storybook** (sem expor o modo anterior `C:\engineering-journal`).
+- Este produto foca **exclusivamente** na experiência **GitHub Project Storybook**.
 - Os componentes da engine de virada e 3D (`FlipBookStage.tsx`, `flipQueue.ts`, `ThreeCoverStage.tsx`, `threePageTexture.ts`) são **preservados e reutilizados** com alterações mínimas/aditivas para facilitar o merge futuro dos ajustes de animação 3D vindos da outra branch.
 - **Project Book Covers** seguem estética editorial *coffee-table book* **sem elástico Moleskine**.
 

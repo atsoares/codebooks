@@ -156,7 +156,7 @@ export async function analyzeGitHubRepository(options: {
   } catch {
     return {
       failure: {
-        error: `Local API returned an unexpected response (${res.status}). Make sure you restarted "npm run dev" in this worktree.`,
+        error: `Local API returned an unexpected response (${res.status}). Make sure you restarted "npm run dev" in this repository.`,
         code: 'API_ERROR',
       },
     };

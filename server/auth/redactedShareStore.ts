@@ -50,7 +50,7 @@ function redactEdition(edition: PerspectiveEdition): PerspectiveEdition {
 }
 
 /**
- * Server-side redaction boundary for shared private-repository books (LAB-RULE-02).
+ * Server-side redaction boundary for shared private-repository books.
  * Strips ALL repository, PR, commit, issue, release, and file URLs so readers with
  * the share link can read the editorial story without accessing the private repo,
  * while preserving ONLY public GitHub contributor profile links.

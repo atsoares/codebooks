@@ -631,7 +631,7 @@ export function createApp(options?: CreateAppOptions) {
           previousHeadSha: existingCachedBook?.livingBook?.lastIndexedSha,
         });
 
-        // Strict Private Repository Security Boundary (LAB-RULE-02):
+        // Strict Private Repository Zero-Storage Security Boundary:
         // 1) Require explicit user consent before transforming a private repo into a book.
         // 2) NEVER persist private repository data or discoveries to disk.
         if (dataset.repo.private) {
