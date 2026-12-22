@@ -1,3 +1,4 @@
+import { bilingual } from '../../src/lib/i18n';
 import type {
   BookEditorialPlan,
   DiscoveryItem,
@@ -5,6 +6,7 @@ import type {
 } from '../../src/types/editorial';
 import type {
   BookContributor,
+  EditorialBookPart,
   EvidenceReference,
   LocalizedText,
   PerspectiveEdition,
@@ -18,12 +20,37 @@ import {
   findCausalArcForDiscovery,
   type CausalArc,
 } from './causalGraph';
+import { bilingualEditorial, translateEditorialStringToPtBr } from './ptBrEditorial';
 
 const lt = (text: string): LocalizedText => ({ default: text });
 
+/**
+ * Sentence-aware editorial fitter:
+ * - Never chops a sentence mid-thought if the sentence finishes within +65 chars of `max`.
+ * - Otherwise breaks cleanly at the last complete sentence boundary (`.`, `!`, `?`) with zero ellipsis.
+ * - Only uses `…` as a last resort for huge run-on strings with no punctuation.
+ */
 function trimFit(text: string, max: number): string {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
+
+  // Allow finishing the current sentence cleanly if it ends shortly after `max`
+  const nextBoundary = clean.slice(max).search(/[.!?](?:\s|$)/);
+  if (nextBoundary !== -1 && nextBoundary <= 65) {
+    return clean.slice(0, max + nextBoundary + 1).trim();
+  }
+
+  // Otherwise break cleanly at the last complete sentence inside `max`
+  const windowText = clean.slice(0, max);
+  const lastPeriod = Math.max(
+    windowText.lastIndexOf('. '),
+    windowText.lastIndexOf('! '),
+    windowText.lastIndexOf('? ')
+  );
+  if (lastPeriod >= Math.floor(max * 0.45)) {
+    return windowText.slice(0, lastPeriod + 1).trim();
+  }
+
   const slice = clean.slice(0, max - 1);
   const lastSpace = slice.lastIndexOf(' ');
   const safe = lastSpace > Math.floor(max * 0.6) ? slice.slice(0, lastSpace) : slice;
@@ -53,6 +80,51 @@ function toEvidenceRefs(discovery: DiscoveryItem): EvidenceReference[] {
   }));
 }
 
+function mapCategoryToEditorialPart(category: string, title: string): EditorialBookPart {
+  const lowerTitle = title.toLowerCase();
+  if (
+    category === 'engineering_challenges' ||
+    category === 'unshipped' ||
+    lowerTitle.includes('never shipped') ||
+    lowerTitle.includes('incident') ||
+    lowerTitle.includes('regression')
+  ) {
+    return 'gotchas';
+  }
+  if (
+    category === 'technical_decisions' ||
+    category === 'decisions' ||
+    lowerTitle.includes('migration') ||
+    lowerTitle.includes('deletion') ||
+    lowerTitle.includes('debate')
+  ) {
+    return 'decisions';
+  }
+  if (
+    category === 'product_evolution' ||
+    category === 'feature_histories' ||
+    category === 'community_collaboration' ||
+    category === 'evolution' ||
+    category === 'people'
+  ) {
+    return 'features';
+  }
+  return 'architecture';
+}
+
+function editorialPartEyebrow(part: EditorialBookPart): LocalizedText {
+  switch (part) {
+    case 'architecture':
+      return bilingual('Part I · Architecture & Concepts', 'Parte I · Arquitetura & Conceitos');
+    case 'features':
+      return bilingual('Part II · Features & Evolution', 'Parte II · Features & Evolução');
+    case 'decisions':
+      return bilingual('Part III · Decisions & Trade-Offs', 'Parte III · Decisões & Trade-Offs');
+    case 'gotchas':
+      return bilingual('Part IV · Gotchas & Lessons Learned', 'Parte IV · Gotchas & Lições Aprendidas');
+  }
+}
+
 function composeChapterPages(
   discovery: DiscoveryItem,
   chapterId: string,
@@ -69,18 +141,21 @@ function composeChapterPages(
   const angle = discovery.perspectiveRelevance[perspective].angle;
   const pages: StoryPage[] = [];
 
-  // 1. Chapter Opening with Score & Lifecycle Provenance
+  // 1. Calm Editorial Chapter Opening (engine scores stay in Colophon Dossier, not on reading pages)
+  const part = mapCategoryToEditorialPart(discovery.category, discovery.title);
+  const partLabel = editorialPartEyebrow(part);
   pages.push({
     id: `p-${perspective}-${chapterId}-open`,
     pageNumber: 0,
     chapterId,
     chapterNumber,
     layout: 'chapter-opening',
-    eyebrow: lt(
-      `Chapter ${chapterNumber} · ${period} · ${discovery.scores.classification} (${discovery.scores.total}/35)`
+    eyebrow: bilingual(
+      `${partLabel.default} · Chapter ${chapterNumber}`,
+      `${partLabel.translations?.['pt-BR'] ?? partLabel.default} · Capítulo ${chapterNumber}`
     ),
-    headline: lt(discovery.title),
-    lead: lt(discovery.editorialHypothesis),
+    headline: bilingualEditorial(discovery.title),
+    lead: bilingualEditorial(discovery.editorialHypothesis),
     evidence: refs.slice(0, 2),
     classification: 'evidence_interpretation',
   });
@@ -104,9 +179,9 @@ function composeChapterPages(
       chapterId,
       chapterNumber,
       layout: 'timeline',
-      eyebrow: lt(timelineEyebrow),
-      headline: lt(discovery.chapterPotential.readerTakeaway),
-      lead: lt(angle),
+      eyebrow: bilingualEditorial(timelineEyebrow),
+      headline: bilingualEditorial(discovery.chapterPotential.readerTakeaway),
+      lead: bilingualEditorial(angle),
       timelineEvents: discovery.evidence.slice(0, 4).map((ev) => ({
         date: ev.date ?? period,
         title: lt(trimFit(ev.identifier, 48)),
@@ -124,10 +199,10 @@ function composeChapterPages(
       chapterId,
       chapterNumber,
       layout: 'evolution',
-      eyebrow: lt(isRenameStory ? 'Vocabulary & Domain Shifts' : 'Verified Evidence vs. Unknowns'),
-      headline: lt(discovery.chapterPotential.readerTakeaway),
+      eyebrow: bilingualEditorial(isRenameStory ? 'Vocabulary & Domain Shifts' : 'Verified Evidence vs. Unknowns'),
+      headline: bilingualEditorial(discovery.chapterPotential.readerTakeaway),
       evolution: {
-        beforeLabel: lt(
+        beforeLabel: bilingualEditorial(
           isRenameStory
             ? 'Observed Domain & Concept Renames'
             : 'Observed Closed / Alternative Proposals'
@@ -138,8 +213,11 @@ function composeChapterPages(
             .map((e) => `${e.identifier}${e.date ? ` (${e.date})` : ''}: ${e.summary}`)
             .join(' · ')
         ),
-        afterLabel: lt(isDev ? 'Architectural Interpretation' : 'Product Scope Interpretation'),
-        afterText: lt(`${discovery.whyItMatters} ${angle}`),
+        afterLabel: bilingualEditorial(isDev ? 'Architectural Interpretation' : 'Product Scope Interpretation'),
+        afterText: bilingual(
+          `${discovery.whyItMatters} ${angle}`,
+          `${translateEditorialStringToPtBr(discovery.whyItMatters)} ${translateEditorialStringToPtBr(angle)}`
+        ),
         whyItChanged: lt(
           `Unknown / Limitation: ${discovery.evidenceLimitations[0] ?? 'Author motivations require reading full review threads.'}`
         ),
@@ -154,9 +232,9 @@ function composeChapterPages(
       chapterId,
       chapterNumber,
       layout: 'discussion',
-      eyebrow: lt('Public Threads & Stewardship'),
-      headline: lt(discovery.chapterPotential.readerTakeaway),
-      lead: lt(angle),
+      eyebrow: bilingualEditorial('Public Threads & Stewardship'),
+      headline: bilingualEditorial(discovery.chapterPotential.readerTakeaway),
+      lead: bilingualEditorial(angle),
       discussions: discovery.evidence
         .filter((e) => e.sourceType === 'issue' || e.sourceType === 'pull_request')
         .slice(0, 3)
@@ -179,10 +257,11 @@ function composeChapterPages(
         chapterId,
         chapterNumber,
         layout: 'people',
-        eyebrow: lt('Collective Authorship'),
-        headline: lt('Public Contributors Observed'),
-        lead: lt(
-          'Commit counts never measure contribution quality; reviews, issue triage, and documentation are equally vital.'
+        eyebrow: bilingual('Collective Authorship', 'Autoria Coletiva'),
+        headline: bilingual('Public Contributors Observed', 'Contribuidores Públicos Observados'),
+        lead: bilingual(
+          'Commit counts never measure contribution quality; reviews, issue triage, and documentation are equally vital.',
+          'Contagem de commits não mede qualidade de contribuição; revisões, triagem de issues e documentação são igualmente vitais.'
         ),
         contributors: contributors.slice(0, 8),
         evidence: refs.slice(0, 2),
@@ -199,29 +278,58 @@ function composeChapterPages(
       chapterId,
       chapterNumber,
       layout: 'decision',
-      eyebrow: lt(isDev ? 'Engineering Investigation' : 'Product Decision Analysis'),
-      headline: lt(discovery.chapterPotential.readerTakeaway),
+      eyebrow: isDev
+        ? bilingual('Engineering Investigation', 'Investigação de Engenharia')
+        : bilingual('Product Decision Analysis', 'Análise de Decisão de Produto'),
+      headline: bilingualEditorial(discovery.chapterPotential.readerTakeaway),
       decision: {
-        question: lt(trimFit(discovery.editorialHypothesis, 145)),
-        context: lt(
+        question: bilingual(
+          trimFit(discovery.editorialHypothesis, 260),
+          trimFit(translateEditorialStringToPtBr(discovery.editorialHypothesis), 280)
+        ),
+        context: bilingual(
           trimFit(
             discovery.evidence
               .slice(0, 2)
-              .map((e) => `${e.identifier} (${e.date ?? 'undated'}): ${trimFit(e.summary, 78)}`)
-              .join(' | '),
-            165
+              .map((e) =>
+                `${e.identifier}${e.date ? ` (${e.date})` : ''}: ${trimFit(e.summary, 150)}`
+              )
+              .join(' '),
+            300
+          ),
+          trimFit(
+            discovery.evidence
+              .slice(0, 2)
+              .map((e) =>
+                `${e.identifier}${e.date ? ` (${e.date})` : ''}: ${trimFit(translateEditorialStringToPtBr(e.summary), 160)}`
+              )
+              .join(' '),
+            320
           )
         ),
         alternatives: [
-          lt(trimFit(`Angle (${isDev ? 'Developer' : 'Product'}): ${angle}`, 115)),
-          lt(
+          bilingual(
+            trimFit(`Angle (${isDev ? 'Developer' : 'Product'}): ${angle}`, 220),
+            trimFit(
+              `Foco (${isDev ? 'Engenharia' : 'Produto'}): ${translateEditorialStringToPtBr(angle)}`,
+              240
+            )
+          ),
+          bilingual(
             trimFit(
               `What Remains Unknown: ${discovery.evidenceLimitations[0] ?? 'Deeper review comments not yet inspected.'}`,
-              110
+              220
+            ),
+            trimFit(
+              `O que permanece em aberto: ${translateEditorialStringToPtBr(discovery.evidenceLimitations[0] ?? 'Comentários de revisão mais profundos ainda não inspecionados.')}`,
+              240
             )
           ),
         ],
-        outcome: lt(trimFit(discovery.whyItMatters, 125)),
+        outcome: bilingual(
+          trimFit(discovery.whyItMatters, 260),
+          trimFit(translateEditorialStringToPtBr(discovery.whyItMatters), 280)
+        ),
         classification: 'evidence_interpretation',
       },
       evidence: refs,
@@ -235,35 +343,60 @@ function composeChapterPages(
       chapterId,
       chapterNumber,
       layout: isDev ? 'technical' : 'narrative',
-      eyebrow: lt(isDev ? 'Verified Technical Evidence' : 'Editorial Investigation'),
-      headline: lt(trimFit(discovery.chapterPotential.readerTakeaway, 96)),
-      lead: lt(trimFit(angle, 130)),
+      eyebrow: isDev
+        ? bilingual('Verified Technical Evidence', 'Evidência Técnica Verificada')
+        : bilingual('Editorial Investigation', 'Investigação Editorial'),
+      headline: bilingual(
+        trimFit(discovery.chapterPotential.readerTakeaway, 140),
+        trimFit(translateEditorialStringToPtBr(discovery.chapterPotential.readerTakeaway), 150)
+      ),
+      lead: bilingual(
+        trimFit(angle, 220),
+        trimFit(translateEditorialStringToPtBr(angle), 240)
+      ),
       body: [
-        lt(trimFit(discovery.whyItMatters, 155)),
-        lt(
+        bilingual(
+          trimFit(discovery.whyItMatters, 260),
+          trimFit(translateEditorialStringToPtBr(discovery.whyItMatters), 280)
+        ),
+        bilingual(
           `Direct Evidence: ${trimFit(
             discovery.evidence
               .slice(0, 2)
-              .map((e) => `${e.identifier} — ${trimFit(e.summary, 105)}`)
+              .map((e) => `${e.identifier} — ${trimFit(e.summary, 150)}`)
               .join('; '),
-            210
+            300
+          )}`,
+          `Evidência Direta: ${trimFit(
+            discovery.evidence
+              .slice(0, 2)
+              .map((e) => `${e.identifier} — ${trimFit(translateEditorialStringToPtBr(e.summary), 160)}`)
+              .join('; '),
+            320
           )}`
         ),
-        lt(
+        bilingual(
           `What Remains Unknown: ${trimFit(
             discovery.evidenceLimitations[0] ??
               'Deeper commit forensics would clarify exact causal sequence.',
-            125
+            220
+          )}`,
+          `O que permanece em aberto: ${trimFit(
+            translateEditorialStringToPtBr(
+              discovery.evidenceLimitations[0] ??
+                'Uma análise forense mais profunda de commits esclareceria a sequência causal exata.'
+            ),
+            240
           )}`
         ),
       ],
       codeSnippet: isDev
         ? {
-            caption: lt('Evidence & Investigation Outline'),
+            caption: bilingual('Evidence & Investigation Outline', 'Estrutura de Evidências & Investigação'),
             language: 'text',
             code: discovery.chapterPotential.outline
               .slice(0, 3)
-              .map((line, i) => `${i + 1}. ${trimFit(line, 54)}`)
+              .map((line, i) => `${i + 1}. ${trimFit(line, 110)}`)
               .join('\n'),
           }
         : undefined,
@@ -303,16 +436,24 @@ function composeChapterPages(
       chapterId,
       chapterNumber,
       layout: 'timeline',
-      eyebrow: lt(
-        causalArc.hasDirectCausalLinks
-          ? 'Causal Chain · Verified Cross-Artifact Links'
-          : 'Subsystem Sequence · Chronological Trace'
-      ),
-      headline: lt(
-        causalArc.hasDirectCausalLinks
-          ? 'How Linked Events Connected Across Issues, PRs & Commits'
-          : 'How Structural Changes Unfolded Across the Same Subsystem'
-      ),
+      eyebrow: causalArc.hasDirectCausalLinks
+        ? bilingual(
+            'Causal Chain · Verified Cross-Artifact Links',
+            'Cadeia Causal · Vínculos Verificados entre Artefatos'
+          )
+        : bilingual(
+            'Subsystem Sequence · Chronological Trace',
+            'Sequência de Subsistema · Rastro Cronológico'
+          ),
+      headline: causalArc.hasDirectCausalLinks
+        ? bilingual(
+            'How Linked Events Connected Across Issues, PRs & Commits',
+            'Como Eventos Conectados se Ligaram entre Issues, PRs e Commits'
+          )
+        : bilingual(
+            'How Structural Changes Unfolded Across the Same Subsystem',
+            'Como Mudanças Estruturais se Desdobraram no Mesmo Subsistema'
+          ),
       lead: lt(trimFit(causalArc.summary, 165)),
       timelineEvents: causalArc.nodes.slice(0, 4).map((node) => {
         const outgoing = causalArc.edges.find((e) => e.fromId === node.id);
@@ -370,13 +511,21 @@ function composeChapterPages(
         chapterId,
         chapterNumber,
         layout: 'decision',
-        eyebrow: lt(isDev ? 'Causal Trace · Engineering Consequences' : 'Causal Trace · Product Impact'),
-        headline: lt('What the Connected Evidence Proves — and What Stays Open'),
+        eyebrow: isDev
+          ? bilingual('Causal Trace · Engineering Consequences', 'Rastro Causal · Consequências de Engenharia')
+          : bilingual('Causal Trace · Product Impact', 'Rastro Causal · Impacto de Produto'),
+        headline: bilingual(
+          'What the Connected Evidence Proves — and What Stays Open',
+          'O Que as Evidências Conectadas Provam — e o Que Segue em Aberto'
+        ),
         decision: {
-          question: lt(
+          question: bilingual(
             causalArc.hasDirectCausalLinks
               ? `What do ${causalArc.edges.length} linked cross-artifact transitions establish in ${discovery.title}?`
-              : `What does the sequential subsystem trail reveal about ${discovery.title}?`
+              : `What does the sequential subsystem trail reveal about ${discovery.title}?`,
+            causalArc.hasDirectCausalLinks
+              ? `O que ${causalArc.edges.length} transições conectadas estabelecem em ${translateEditorialStringToPtBr(discovery.title)}?`
+              : `O que a trilha sequencial de subsistema revela sobre ${translateEditorialStringToPtBr(discovery.title)}?`
           ),
           context: lt(
             trimFit(
@@ -388,20 +537,31 @@ function composeChapterPages(
             )
           ),
           alternatives: [
-            lt(
+            bilingual(
               trimFit(
                 `Verified Scope: ${causalArc.hasDirectCausalLinks ? 'Explicit GitHub #NNN/fix/revert/supersedes references link these artifacts directly.' : 'Artifacts share the same subsystem chronologically; direct causation is not assumed.'}`,
                 125
+              ),
+              trimFit(
+                `Escopo Verificado: ${causalArc.hasDirectCausalLinks ? 'Referências explícitas #NNN/fix/revert conectam estes artefatos diretamente.' : 'Artefatos compartilham o mesmo subsistema cronologicamente; causalidade direta não é presumida.'}`,
+                125
               )
             ),
-            lt(
+            bilingual(
               trimFit(
                 `Open Gap: ${discovery.researchGaps[0] ?? 'Full code review threads remain outside the sampled summary.'}`,
+                115
+              ),
+              trimFit(
+                `Lacuna em Aberto: ${translateEditorialStringToPtBr(discovery.researchGaps[0] ?? 'Threads completas de revisão permanecem fora da amostra.')}`,
                 115
               )
             ),
           ],
-          outcome: lt(trimFit(discovery.whyItMatters, 130)),
+          outcome: bilingual(
+            trimFit(discovery.whyItMatters, 130),
+            trimFit(translateEditorialStringToPtBr(discovery.whyItMatters), 130)
+          ),
           classification: 'evidence_interpretation',
         },
         evidence: arcRefs.slice(0, 3),
@@ -476,9 +636,28 @@ export function composePerspectiveEdition(
   const usedCausalArcIds = new Set<string>();
   const closingComments = dataset.closedUnmergedComments ?? [];
 
-  for (const planned of plan.chapters) {
-    const discovery = discoveryById.get(planned.primaryDiscoveryId);
-    if (!discovery) continue;
+  const PART_RANK: Record<EditorialBookPart, number> = {
+    architecture: 0,
+    features: 1,
+    decisions: 2,
+    gotchas: 3,
+  };
+
+  // Sort chapters by Editorial Part (I -> II -> III -> IV) BEFORE numbering
+  // so chapter numbers (01, 02, 03...) and page numbers are always strictly sequential!
+  const orderedPlanned = plan.chapters
+    .map((planned, originalIndex) => {
+      const discovery = discoveryById.get(planned.primaryDiscoveryId);
+      if (!discovery) return null;
+      const part = mapCategoryToEditorialPart(discovery.category, planned.title.default);
+      return { planned, discovery, partRank: PART_RANK[part], originalIndex };
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+    .sort((a, b) => a.partRank - b.partRank || a.originalIndex - b.originalIndex);
+
+  for (let idx = 0; idx < orderedPlanned.length; idx++) {
+    const { planned, discovery } = orderedPlanned[idx]!;
+    const sequentialNumber = String(idx + 1).padStart(2, '0');
 
     const candidateArc = findCausalArcForDiscovery(causalGraph, discovery);
     const assignedArc =
@@ -489,7 +668,7 @@ export function composePerspectiveEdition(
 
     const storyChapter: StoryChapter = {
       id: planned.id,
-      number: planned.number,
+      number: sequentialNumber,
       title: planned.title,
       introduction: planned.introduction,
       period: planned.period,
@@ -512,22 +691,33 @@ export function composePerspectiveEdition(
     chapterGroups.push({ chapter: storyChapter, pages });
   }
 
+  const openingBody: LocalizedText[] = [
+    lt(trimFit(catalog.understanding.documentedPurpose, 220)),
+  ];
+  if (dataset.authorEdition?.foreword) {
+    openingBody.push(
+      bilingual(
+        `Author's Foreword${dataset.authorEdition.verifiedBy ? ` (${dataset.authorEdition.verifiedBy})` : ''}: "${dataset.authorEdition.foreword}"`,
+        `Prefácio do Autor${dataset.authorEdition.verifiedBy ? ` (${dataset.authorEdition.verifiedBy})` : ''}: "${dataset.authorEdition.foreword}"`
+      )
+    );
+  } else {
+    openingBody.push(
+      bilingual(
+        `Organized into ${storyChapters.length} editorial chapters spanning ${period} — exploring architecture, evolution, key trade-offs, and lessons learned.`,
+        `Organizado em ${storyChapters.length} capítulos editoriais ao longo de ${period} — explorando arquitetura, evolução, decisões técnicas e lições aprendidas.`
+      )
+    );
+  }
+
   const openingPage: StoryPage = {
     id: `p-${perspective}-opening`,
     pageNumber: 1,
     layout: 'opening',
     eyebrow: lt(`${repo.full_name} · ${period}`),
-    headline: lt(title),
-    lead: lt(subtitle),
-    body: [
-      lt(trimFit(catalog.understanding.documentedPurpose, 220)),
-      lt(
-        trimFit(
-          `${plan.editorialRationale} ${catalog.understanding.historicalCoverage}`,
-          220
-        )
-      ),
-    ],
+    headline: bilingualEditorial(title),
+    lead: bilingualEditorial(subtitle),
+    body: openingBody,
     evidence: [
       {
         id: `ev-open-${repo.name}`,
@@ -550,27 +740,50 @@ export function composePerspectiveEdition(
     id: `p-${perspective}-orientation`,
     pageNumber: 3,
     layout: 'reader-orientation',
-    eyebrow: lt('Reader Orientation · How to Use This Book'),
-    headline: lt(`Before You Read ${title}`),
-    lead: lt(
-      isDev
-        ? 'Designed for engineers exploring architecture, module boundaries, and documented technical trade-offs.'
-        : 'Designed for product builders and technical leaders exploring problem space, milestones, and ecosystem evolution.'
+    eyebrow: bilingual(
+      'Reader Orientation · How to Use This Book',
+      'Orientação ao Leitor · Como Ler Este Livro'
     ),
+    headline: bilingual(
+      `Before You Read ${title}`,
+      `Antes de Ler ${translateEditorialStringToPtBr(title)}`
+    ),
+    lead: isDev
+      ? bilingual(
+          'Designed for engineers exploring architecture, module boundaries, and documented technical trade-offs.',
+          'Feito para engenheiros que exploram arquitetura, fronteiras de módulos e trade-offs técnicos documentados.'
+        )
+      : bilingual(
+          'Designed for product builders and technical leaders exploring problem space, milestones, and ecosystem evolution.',
+          'Feito para lideranças técnicas e de produto que exploram o problema, marcos e evolução do ecossistema.'
+        ),
     orientation: {
-      audience: lt(
-        isDev
-          ? `Developers familiar with ${repo.language ?? 'software engineering'} who want an evidence-backed mental model of ${repo.name}.`
-          : `Product managers, founders, and contributors evaluating how ${repo.name}'s capabilities evolved.`
-      ),
-      prerequisites: lt(
-        dataset.manifestSummary
-          ? `Basic familiarity with ${dataset.manifestSummary.ecosystem} tooling (${dataset.manifestSummary.fileName}) and GitHub workflows.`
-          : `General familiarity with ${repo.language ?? 'open-source software'} concepts.`
-      ),
+      audience: isDev
+        ? bilingual(
+            `Developers familiar with ${repo.language ?? 'software engineering'} who want an evidence-backed mental model of ${repo.name}.`,
+            `Desenvolvedores familiarizados com ${repo.language ?? 'engenharia de software'} que buscam um modelo mental baseado em evidências de ${repo.name}.`
+          )
+        : bilingual(
+            `Product managers, founders, and contributors evaluating how ${repo.name}'s capabilities evolved.`,
+            `Product managers, fundadores e contribuidores avaliando como as capacidades de ${repo.name} evoluíram.`
+          ),
+      prerequisites: dataset.manifestSummary
+        ? bilingual(
+            `Basic familiarity with ${dataset.manifestSummary.ecosystem} tooling (${dataset.manifestSummary.fileName}) and GitHub workflows.`,
+            `Familiaridade básica com o ecossistema ${dataset.manifestSummary.ecosystem} (${dataset.manifestSummary.fileName}) e fluxos do GitHub.`
+          )
+        : bilingual(
+            `General familiarity with ${repo.language ?? 'open-source software'} concepts.`,
+            `Familiaridade geral com conceitos de ${repo.language ?? 'software open-source'}.`
+          ),
       learningOutcomes: storyChapters
         .slice(0, 4)
-        .map((c) => lt(`${c.number}. ${trimFit(c.title.default, 72)}`)),
+        .map((c) =>
+          bilingual(
+            `${c.number}. ${trimFit(c.title.default, 72)}`,
+            `${c.number}. ${trimFit(c.title.translations?.['pt-BR'] ?? translateEditorialStringToPtBr(c.title.default), 72)}`
+          )
+        ),
       latestEvidenceDate,
       sourcesInvestigated: coverage?.sourcesInvestigated.slice(0, 6) ?? [
         'README.md',
@@ -598,19 +811,27 @@ export function composePerspectiveEdition(
     id: `p-${perspective}-scope`,
     pageNumber: 4,
     layout: 'narrative',
-    eyebrow: lt(`Research Coverage · Evidence Through ${latestEvidenceDate}`),
-    headline: lt('Archive Scope & System Baseline'),
-    lead: lt(trimFit(catalog.understanding.technicalNature, 150)),
+    eyebrow: bilingual(
+      `Research Coverage · Evidence Through ${latestEvidenceDate}`,
+      `Cobertura da Pesquisa · Evidências até ${latestEvidenceDate}`
+    ),
+    headline: bilingual('Archive Scope & System Baseline', 'Escopo do Arquivo & Linha de Base'),
+    lead: bilingual(
+      trimFit(catalog.understanding.technicalNature, 150),
+      trimFit(translateEditorialStringToPtBr(catalog.understanding.technicalNature), 150)
+    ),
     body: [
-      lt(
-        `Sources Investigated: ${trimFit((coverage?.sourcesInvestigated ?? ['Repository metadata', 'README']).join(', '), 195)}.`
+      bilingual(
+        `Sources Investigated: ${trimFit((coverage?.sourcesInvestigated ?? ['Repository metadata', 'README']).join(', '), 195)}.`,
+        `Fontes Investigadas: ${trimFit((coverage?.sourcesInvestigated ?? ['Metadados do repositório', 'README']).join(', '), 195)}.`
       ),
-      lt(
-        `Known Gaps & Boundaries: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 185)}`
+      bilingual(
+        `Known Gaps & Boundaries: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 185)}`,
+        `Limites & Lacunas Conhecidas: ${trimFit(translateEditorialStringToPtBr(catalog.understanding.researchLimitations[0] ?? 'Amostra pública via REST API.'), 185)}`
       ),
-      lt(
-        dataset.manifestSummary
-          ? `Manifest Baseline (${dataset.manifestSummary.fileName}): ${trimFit(
+      dataset.manifestSummary
+        ? bilingual(
+            `Manifest Baseline (${dataset.manifestSummary.fileName}): ${trimFit(
               [
                 dataset.manifestSummary.workspaces.length > 0
                   ? `${dataset.manifestSummary.workspaces.length} workspaces`
@@ -622,9 +843,25 @@ export function composePerspectiveEdition(
                 .filter(Boolean)
                 .join(' · ') || `${dataset.manifestSummary.ecosystem} project manifest`,
               175
+            )}.`,
+            `Manifesto Base (${dataset.manifestSummary.fileName}): ${trimFit(
+              [
+                dataset.manifestSummary.workspaces.length > 0
+                  ? `${dataset.manifestSummary.workspaces.length} workspaces`
+                  : null,
+                dataset.manifestSummary.dependencies.length > 0
+                  ? `dependências incluem ${dataset.manifestSummary.dependencies.slice(0, 5).join(', ')}`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || `manifesto ${dataset.manifestSummary.ecosystem}`,
+              175
             )}.`
-          : `Top-Level Modules: ${trimFit(catalog.understanding.topLevelModules.slice(0, 8).join(', ') || 'Single-root repository layout', 165)}.`
-      ),
+          )
+        : bilingual(
+            `Top-Level Modules: ${trimFit(catalog.understanding.topLevelModules.slice(0, 8).join(', ') || 'Single-root repository layout', 165)}.`,
+            `Módulos Principais: ${trimFit(catalog.understanding.topLevelModules.slice(0, 8).join(', ') || 'Estrutura de repositório raiz única', 165)}.`
+          ),
     ],
     evidence: [
       ...(dataset.manifestSummary
@@ -666,6 +903,7 @@ export function composePerspectiveEdition(
       period: chapter.period,
       startPageNumber: cursor,
       category: chapter.category,
+      part: mapCategoryToEditorialPart(chapter.category, chapter.title.default),
     };
     cursor += pages.length;
     return entry;
@@ -677,10 +915,11 @@ export function composePerspectiveEdition(
       id: `p-${perspective}-toc`,
       pageNumber: 2,
       layout: 'table-of-contents',
-      eyebrow: lt('Contents · Planned From Verified Discoveries'),
-      headline: lt('Table of Contents'),
-      lead: lt(
-        `${storyChapters.length} chapters selected from ${catalog.overview.totalCandidates} investigated hypotheses.`
+      eyebrow: bilingual('Editorial Contents', 'Sumário Editorial'),
+      headline: bilingual('Table of Contents', 'Sumário'),
+      lead: bilingual(
+        'Organized into four reading pillars — click any chapter to flip straight to it.',
+        'Organizado nos quatro pilares do repositório — clique em qualquer capítulo para folhear.'
       ),
       tocEntries,
       evidence: [],
@@ -697,10 +936,11 @@ export function composePerspectiveEdition(
       id: `p-${perspective}-toc-1`,
       pageNumber: 3,
       layout: 'table-of-contents',
-      eyebrow: lt('Contents (Part I) · Planned From Verified Discoveries'),
-      headline: lt('Table of Contents'),
-      lead: lt(
-        `${storyChapters.length} chapters selected from ${catalog.overview.totalCandidates} investigated hypotheses.`
+      eyebrow: bilingual('Editorial Contents (Part I)', 'Sumário Editorial (Parte I)'),
+      headline: bilingual('Table of Contents', 'Sumário'),
+      lead: bilingual(
+        'Organized into four reading pillars — click any chapter to flip straight to it.',
+        'Organizado nos quatro pilares do repositório — clique em qualquer capítulo para folhear.'
       ),
       tocEntries: tocEntries.slice(0, TOC_PER_PAGE),
       evidence: [],
@@ -710,9 +950,12 @@ export function composePerspectiveEdition(
       id: `p-${perspective}-toc-2`,
       pageNumber: 4,
       layout: 'table-of-contents',
-      eyebrow: lt('Contents (Part II) · Continued'),
-      headline: lt('Table of Contents (cont.)'),
-      lead: lt(`Chapters ${String(TOC_PER_PAGE + 1).padStart(2, '0')}–${String(storyChapters.length).padStart(2, '0')} based on verified archive volume.`),
+      eyebrow: bilingual('Contents (Part II) · Continued', 'Sumário (Parte II) · Continuação'),
+      headline: bilingual('Table of Contents (cont.)', 'Sumário (cont.)'),
+      lead: bilingual(
+        `Chapters ${String(TOC_PER_PAGE + 1).padStart(2, '0')}–${String(storyChapters.length).padStart(2, '0')} based on verified archive volume.`,
+        `Capítulos ${String(TOC_PER_PAGE + 1).padStart(2, '0')}–${String(storyChapters.length).padStart(2, '0')} baseados no volume de evidências verificadas.`
+      ),
       tocEntries: tocEntries.slice(TOC_PER_PAGE),
       evidence: [],
       classification: 'editorial_summary',
@@ -721,10 +964,14 @@ export function composePerspectiveEdition(
       id: `p-${perspective}-contributors-overview`,
       pageNumber: 6,
       layout: 'people',
-      eyebrow: lt('Collective Authorship · Observed Domains'),
-      headline: lt('Contributors & Subsystem Footprint'),
-      lead: lt(
-        'Observed public contributors and their verified domain focus across sampled pull requests and commits.'
+      eyebrow: bilingual(
+        'Collective Authorship · Observed Domains',
+        'Autoria Coletiva · Domínios Observados'
+      ),
+      headline: bilingual('Contributors & Subsystem Footprint', 'Contribuidores & Pegada por Subsistema'),
+      lead: bilingual(
+        'Observed public contributors and their verified domain focus across sampled pull requests and commits.',
+        'Contribuidores públicos observados e seus domínios técnicos verificados nos pull requests e commits analisados.'
       ),
       contributors: contributors.slice(0, 8),
       evidence: [
@@ -761,19 +1008,30 @@ export function composePerspectiveEdition(
     id: `p-${perspective}-closing`,
     pageNumber: pageNum,
     layout: 'closing',
-    eyebrow: lt('Closing Reflection & Research Transparency'),
-    headline: lt('What the Archive Reveals — and What Remains Open'),
-    lead: lt(
-      `Every chapter in this ${isDev ? 'Developer' : 'Product / Business'} edition traces back to public evidence in ${repo.full_name} (through ${latestEvidenceDate}).`
+    eyebrow: bilingual(
+      'Closing Reflection & Research Transparency',
+      'Reflexão Final & Transparência da Pesquisa'
+    ),
+    headline: bilingual(
+      'What the Archive Reveals — and What Remains Open',
+      'O Que o Arquivo Revela — e o Que Permanece em Aberto'
+    ),
+    lead: bilingual(
+      `Every chapter in this ${isDev ? 'Developer' : 'Product / Business'} edition traces back to public evidence in ${repo.full_name} (through ${latestEvidenceDate}).`,
+      `Cada capítulo desta edição ${isDev ? 'Developer' : 'Produto / Negócios'} aponta para evidências verificáveis em ${repo.full_name} (até ${latestEvidenceDate}).`
     ),
     body: [
-      lt(
-        `Research Limitations: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 180)}`
+      bilingual(
+        `Research Limitations: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 180)}`,
+        `Limitações da Pesquisa: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Amostra pública via REST API.', 180)}`
       ),
-      lt(
+      bilingual(
         catalog.researchPriorities.length > 0
           ? `Recommended Next Investigations: ${trimFit(catalog.researchPriorities.slice(0, 2).join(' '), 180)}`
-          : 'Inspect linked issues, PRs, and releases directly on GitHub for full thread context.'
+          : 'Inspect linked issues, PRs, and releases directly on GitHub for full thread context.',
+        catalog.researchPriorities.length > 0
+          ? `Próximas Investigações Recomendadas: ${trimFit(catalog.researchPriorities.slice(0, 2).join(' '), 180)}`
+          : 'Inspecione as issues, PRs e releases vinculadas diretamente no GitHub para o contexto completo.'
       ),
     ],
     evidence: [
@@ -842,10 +1100,14 @@ export function composePerspectiveEdition(
     id: `p-${perspective}-references`,
     pageNumber: pageNum,
     layout: 'reference-index',
-    eyebrow: lt('Source Traceability · Original GitHub Archive'),
-    headline: lt('Reference Index'),
-    lead: lt(
-      `${refEntries.length} primary GitHub sources verified through ${latestEvidenceDate}. Click any entry to inspect the original artifact.`
+    eyebrow: bilingual(
+      'Source Traceability · Original GitHub Archive',
+      'Rastreabilidade de Fontes · Arquivo Original no GitHub'
+    ),
+    headline: bilingual('Reference Index', 'Índice de Referências'),
+    lead: bilingual(
+      `${refEntries.length} primary GitHub sources verified through ${latestEvidenceDate}. Click any entry to inspect the original artifact.`,
+      `${refEntries.length} fontes primárias do GitHub verificadas até ${latestEvidenceDate}. Clique em qualquer item para inspecionar o artefato original.`
     ),
     referenceIndex: refEntries,
     evidence: [
@@ -863,11 +1125,15 @@ export function composePerspectiveEdition(
 
   return {
     perspective,
-    subtitle: lt(
-      isDev
-        ? 'Architecture, internal boundaries, engineering challenges & verified trade-offs'
-        : 'Problem space, product evolution, release milestones & community feedback'
-    ),
+    subtitle: isDev
+      ? bilingual(
+          'Architecture, internal boundaries, engineering challenges & verified trade-offs',
+          'Arquitetura, fronteiras internas, desafios de engenharia e trade-offs verificados'
+        )
+      : bilingual(
+          'Problem space, product evolution, release milestones & community feedback',
+          'Espaço do problema, evolução do produto, marcos de release e feedback da comunidade'
+        ),
     editorialNote: lt(plan.editorialRationale),
     chapters: storyChapters,
     pages,

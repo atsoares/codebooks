@@ -5,6 +5,11 @@ import { MyFootprintView } from './components/MyFootprintView';
 import { ProjectBookCover } from './components/ProjectBookCover';
 import { StoryFlipBook } from './components/StoryFlipBook';
 import {
+  loadSavedReadingLanguage,
+  saveReadingLanguage,
+  type ReadingLanguage,
+} from './lib/i18n';
+import {
   analyzeGitHubRepository,
   createPrivateRedactedShare,
   fetchAuthMe,
@@ -25,6 +30,7 @@ import {
   type LibraryThemeId,
 } from './types/libraryTheme';
 import type {
+  AuthorEditionConfig,
   LibraryBookSummary,
   ReadingPerspective,
   StoryBook,
@@ -59,6 +65,7 @@ async function copyShareUrl(url: string): Promise<string> {
 
 export function App() {
   const [libraryTheme, setLibraryTheme] = useState<LibraryThemeId>(loadSavedLibraryTheme);
+  const [readingLanguage, setReadingLanguage] = useState<ReadingLanguage>(loadSavedReadingLanguage);
   const [screen, setScreen] = useState<ScreenState>('library');
   const [books, setBooks] = useState<LibraryBookSummary[]>([]);
   const [activeBook, setActiveBook] = useState<StoryBook | null>(null);
@@ -113,6 +120,10 @@ export function App() {
       // Ignore storage errors
     }
   }, [libraryTheme]);
+
+  useEffect(() => {
+    saveReadingLanguage(readingLanguage);
+  }, [readingLanguage]);
 
   const showShareToast = useCallback((msg: string) => {
     setShareFeedback(msg);
@@ -416,6 +427,7 @@ export function App() {
         book={activeBook}
         leftPage={edition.pages[0] ?? null}
         rightPage={edition.pages[1] ?? null}
+        readingLanguage={readingLanguage}
         originRect={openOriginRect}
         onComplete={handleOpenComplete}
       />
@@ -429,6 +441,7 @@ export function App() {
         book={activeBook}
         leftPage={closingSpread.left}
         rightPage={closingSpread.right}
+        readingLanguage={readingLanguage}
         onComplete={handleCloseComplete}
       />
     );
@@ -544,9 +557,41 @@ export function App() {
       <>
         <ProjectBookCover
           book={activeBook}
+          readingLanguage={readingLanguage}
           isRefreshingLive={isAnalyzing}
           shareFeedback={shareFeedback}
           activeShareToken={activeShareToken}
+          canCustomizeAuthorEdition={Boolean(
+            authUser &&
+              (authUser.login.toLowerCase() === activeBook.owner.toLowerCase() ||
+                activeBook.contributors.some(
+                  (c) => c.login.toLowerCase() === authUser.login.toLowerCase()
+                ))
+          )}
+          onChangeReadingLanguage={setReadingLanguage}
+          onApplyAuthorPreview={(cfg: AuthorEditionConfig) => {
+            setActiveBook((prev) =>
+              prev
+                ? {
+                    ...prev,
+                    title: cfg.title ? { default: cfg.title, translations: { 'pt-BR': cfg.title } } : prev.title,
+                    authorEdition: cfg,
+                    visual: {
+                      ...prev.visual,
+                      ...(cfg.coverColor
+                        ? { coverColor: cfg.coverColor, spineColor: cfg.coverColor }
+                        : {}),
+                      ...(cfg.coverAccent ? { coverAccent: cfg.coverAccent } : {}),
+                    },
+                  }
+                : prev
+            );
+            showShareToast(
+              readingLanguage === 'pt-BR'
+                ? 'Prévia da Edição do Autor aplicada! Adicione .storybook.json ao repo para publicar.'
+                : 'Author Edition preview applied! Commit .storybook.json to your repo to publish.'
+            );
+          }}
           onOpenBook={(rect) => {
             if (screen !== 'cover') return;
             cancelPendingBookRequest();
@@ -579,8 +624,10 @@ export function App() {
         <StoryFlipBook
           book={activeBook}
           perspective={perspective}
+          readingLanguage={readingLanguage}
           shareFeedback={shareFeedback}
           onChangePerspective={setPerspective}
+          onChangeReadingLanguage={setReadingLanguage}
           onOpenFootprint={() => setScreen('footprint')}
           onShareBook={() => void handleShareBook()}
           onBackToCover={(left, right) => {
@@ -598,7 +645,10 @@ export function App() {
     return (
       <MyFootprintView
         book={activeBook}
+        readingLanguage={readingLanguage}
         shareFeedback={shareFeedback}
+        oauthConfigured={oauthConfigured}
+        onChangeReadingLanguage={setReadingLanguage}
         onShareBook={() => void handleShareBook()}
         onShareFootprint={() => void handleShareFootprint()}
         onBackToBook={() => setScreen('reader')}
@@ -612,6 +662,7 @@ export function App() {
       <DeveloperLibrary
         books={books}
         libraryTheme={libraryTheme}
+        readingLanguage={readingLanguage}
         isAnalyzing={isAnalyzing}
         analyzeFailure={analyzeFailure}
         shareFeedback={shareFeedback}
@@ -620,6 +671,7 @@ export function App() {
         viewingProfile={viewingProfile}
         shelfSource={shelfSource}
         onChangeTheme={setLibraryTheme}
+        onChangeReadingLanguage={setReadingLanguage}
         onSelectBook={(b) => void handleSelectBook(b)}
         onAnalyzeRepo={(url, fallback) => handleAnalyzeRepo(url, fallback)}
         onShareLibrary={() => void handleShareLibrary()}

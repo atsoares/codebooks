@@ -13,6 +13,7 @@
 | **[03 — Public Repository Flow](./03-public-repository-flow.md)** | Public repo analysis, local filesystem caching (`.cache/`), incremental refresh, discovery CRUD, and explicit illustrative fallbacks. |
 | **[04 — Private Repository & Redacted Share Flow](./04-private-repository-and-redacted-share-flow.md)** | Zero-storage private repository consent boundary, ephemeral temp git analysis, and RAM-only redacted share links. |
 | **[05 — Frontend & Reader Architecture](./05-frontend-and-reader-architecture.md)** | SPA state machine (`App.tsx`), 3D hardcover transitions, `StPageFlip` queue, perspective switching, and Markdown export. |
+| **[06 — Deterministic Engine Deep-Dive](./06-deterministic-engine-deep-dive.md)** | File-by-file visual study guide for the 5 core deterministic engine files (`planningEngine`, `qualityGate`, `livingBookEngine`, `causalGraph`, `gitArchiveAdapter` & `discoveryEngine`). |
 
 ---
 

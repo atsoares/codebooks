@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { serve } from '@hono/node-server';
+import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { LibraryBookSummary, StoryBook } from '../src/types/storybook';
@@ -15,6 +16,11 @@ import {
   type AuthUser,
 } from './auth/sessionStore';
 import type { BookRepository, DiscoveryRepository } from './core/repositories';
+import {
+  hashUserIdentifier,
+  NoopAnalyticsRepository,
+  type AnalyticsRepository,
+} from './db/postgresRepositories';
 import { runEditorialDiscovery } from './editorial/discoveryEngine';
 import { applyLivingBookState } from './editorial/livingBookEngine';
 import { DiscoveryEntityStore } from './editorial/discoveryStore';
@@ -104,6 +110,7 @@ function mapGitHubRepoToShelfSummary(repo: RawGitHubRepo, isOwnerShelf: boolean)
         ? `★ ${repo.stargazers_count} · Click to generate book`
         : 'Click to generate book',
     isPrivate: Boolean(repo.private),
+    isFork: Boolean(repo.fork),
   };
 }
 
@@ -141,6 +148,7 @@ function toLibrarySummary(book: StoryBook): LibraryBookSummary {
     userRelationship: book.userRelationship,
     userContributionsLabel: book.userContributionsLabel,
     contributorsCount: book.contributorsCount,
+    hasAuthorEdition: Boolean(book.authorEdition),
   };
 }
 
@@ -163,6 +171,10 @@ export interface CreateAppOptions {
   redactedShareStore?: InMemoryRedactedShareStore;
   /** Injectable fetch implementation for deterministic unit/security testing. */
   fetchImpl?: typeof fetch;
+  /** Max analyze requests per IP per 5-minute window (default 20). */
+  analyzeRateLimitMax?: number;
+  /** Optional privacy-first analytics repository (defaults to NoopAnalyticsRepository in local mode). */
+  analyticsRepository?: AnalyticsRepository;
 }
 
 export function createApp(options?: CreateAppOptions) {
@@ -175,6 +187,8 @@ export function createApp(options?: CreateAppOptions) {
     options?.resolveGitHubToken ?? (() => process.env.GITHUB_TOKEN?.trim() || undefined);
   const sessionStore = options?.sessionStore ?? new InMemorySessionStore();
   const redactedShareStore = options?.redactedShareStore ?? new InMemoryRedactedShareStore();
+  const analyticsRepository: AnalyticsRepository =
+    options?.analyticsRepository ?? new NoopAnalyticsRepository();
   const fetchFn = options?.fetchImpl ?? fetch;
 
   const getActiveSession = (cookieHeader: string | undefined) => {
@@ -187,11 +201,32 @@ export function createApp(options?: CreateAppOptions) {
   const frontendOrigin = () => process.env.FRONTEND_ORIGIN?.trim() || 'http://127.0.0.1:5173';
   const apiOrigin = () =>
     process.env.API_ORIGIN?.trim() || `http://127.0.0.1:${process.env.PORT ?? 3001}`;
+  const isSecureCookieEnv = () =>
+    apiOrigin().toLowerCase().startsWith('https://') || process.env.NODE_ENV === 'production';
 
-  // Localhost CSRF protection: reject cross-origin requests and non-JSON mutations
+  // In-memory sliding-window rate limiter for heavy /api/books/analyze endpoint
+  const analyzeRateLimitMax = options?.analyzeRateLimitMax ?? 20;
+  const analyzeRateWindowMs = 5 * 60 * 1000;
+  const analyzeRequestsByIp = new Map<string, number[]>();
+
+  // Global HTTP Security Headers middleware
+  app.use('*', async (c, next) => {
+    await next();
+    c.header('X-Content-Type-Options', 'nosniff');
+    c.header('X-Frame-Options', 'DENY');
+    c.header('Referrer-Policy', 'no-referrer');
+    c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    if (isSecureCookieEnv()) {
+      c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+  });
+
+  // CSRF & Origin protection: allow localhost or configured FRONTEND_ORIGIN; enforce JSON mutations
   app.use('/api/*', async (c, next) => {
     const origin = c.req.header('origin');
-    if (origin && !LOCAL_ORIGIN_REGEX.test(origin)) {
+    const allowedConfiguredOrigin = frontendOrigin().replace(/\/+$/, '');
+    if (origin && !LOCAL_ORIGIN_REGEX.test(origin) && origin !== allowedConfiguredOrigin) {
       return c.json({ error: 'Unauthorized origin.' }, 403);
     }
     if (
@@ -310,7 +345,11 @@ export function createApp(options?: CreateAppOptions) {
         profileUrl: ghUser.html_url,
       };
       const session = sessionStore.createSession(authUser, tokenJson.access_token);
-      c.header('Set-Cookie', buildSessionCookieHeader(session.sessionId));
+      void analyticsRepository.record({
+        eventName: 'oauth_login',
+        userHash: hashUserIdentifier(authUser.login),
+      }).catch(() => {});
+      c.header('Set-Cookie', buildSessionCookieHeader(session.sessionId, 28_800, isSecureCookieEnv()));
       return c.redirect(`${frontendOrigin()}/?auth=ok`, 302);
     } catch {
       return c.redirect(`${frontendOrigin()}/?auth_error=network_error`, 302);
@@ -320,7 +359,7 @@ export function createApp(options?: CreateAppOptions) {
   app.post('/api/auth/logout', (c) => {
     const sid = parseCookieValue(c.req.header('cookie'), SESSION_COOKIE_NAME);
     sessionStore.deleteSession(sid);
-    c.header('Set-Cookie', buildClearSessionCookieHeader());
+    c.header('Set-Cookie', buildClearSessionCookieHeader(isSecureCookieEnv()));
     return c.json({ ok: true });
   });
 
@@ -423,7 +462,15 @@ export function createApp(options?: CreateAppOptions) {
       );
     }
     try {
-      const body = await c.req.json();
+      const contentLength = Number(c.req.header('content-length') ?? '0');
+      if (Number.isFinite(contentLength) && contentLength > 2 * 1024 * 1024) {
+        return c.json({ error: 'Payload too large (maximum 2 MB).' }, 413);
+      }
+      const rawText = await c.req.text();
+      if (Buffer.byteLength(rawText, 'utf8') > 2 * 1024 * 1024) {
+        return c.json({ error: 'Payload too large (maximum 2 MB).' }, 413);
+      }
+      const body = JSON.parse(rawText);
       const parsed = CreatePrivateShareSchema.safeParse(body);
       if (!parsed.success) {
         return c.json(
@@ -577,6 +624,25 @@ export function createApp(options?: CreateAppOptions) {
   });
 
   app.post('/api/books/analyze', async (c) => {
+    const clientIp =
+      c.req.header('cf-connecting-ip') ||
+      c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
+      '127.0.0.1';
+    const now = Date.now();
+    const recent = (analyzeRequestsByIp.get(clientIp) ?? []).filter(
+      (ts) => now - ts < analyzeRateWindowMs
+    );
+    if (recent.length >= analyzeRateLimitMax) {
+      const retryAfterSec = Math.max(1, Math.ceil((analyzeRateWindowMs - (now - recent[0]!)) / 1000));
+      c.header('Retry-After', String(retryAfterSec));
+      return c.json(
+        { error: 'Too many repository analysis requests. Please wait a moment and try again.' },
+        429
+      );
+    }
+    recent.push(now);
+    analyzeRequestsByIp.set(clientIp, recent);
+
     try {
       const body = await c.req.json();
       const parsedBody = AnalyzeRepoRequestSchema.safeParse(body);
@@ -701,6 +767,45 @@ export function createApp(options?: CreateAppOptions) {
     }
   });
 
+  // Privacy & Zero-Disk Architecture Policy (LGPD/GDPR ready)
+  app.get('/privacy', (c) => {
+    c.header('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
+    return c.html(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Privacy Policy — Codebooks</title>
+  <style>
+    body { font-family: Georgia, serif; background: #faf6ee; color: #221c15; max-width: 720px; margin: 48px auto; padding: 0 20px; line-height: 1.65; }
+    h1 { font-size: 28px; margin-bottom: 6px; }
+    h2 { font-size: 18px; margin-top: 28px; }
+    code { background: #eee6d8; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+    a { color: #1d4e89; }
+  </style>
+</head>
+<body>
+  <h1>Privacy Policy — Codebooks</h1>
+  <p><em>Codebooks — The Developer Library · Maintained by Alexander Soares</em></p>
+  <h2>1. Zero Disk &amp; Zero Database Storage for Private Repositories</h2>
+  <p>Private GitHub repositories require explicit per-book consent, are analyzed strictly in volatile server RAM, and are <strong>never</strong> written to disk, cache, SQL databases, or logs. Temporary blobless git clones are removed immediately after analysis.</p>
+  <h2>2. Ephemeral RAM-Only OAuth Sessions</h2>
+  <p>When you sign in with GitHub OAuth, your access token is held strictly in server memory (<code>HttpOnly; SameSite=Lax</code> session cookie, plus <code>Secure</code> over HTTPS) and expires automatically. You may revoke access at any time from your GitHub account settings.</p>
+  <h2>3. Privacy-First Usage Metrics</h2>
+  <p>When deployed with analytics enabled, Codebooks records only aggregate, privacy-safe product events (e.g. reading mode, language toggle, repository archetype). Private repository names, source code, and OAuth tokens are never logged or stored.</p>
+  <h2>4. Contact &amp; Security</h2>
+  <p>Questions, data requests (LGPD/GDPR), or responsible security disclosures: <a href="mailto:aleexsoarees@gmail.com">aleexsoarees@gmail.com</a>.</p>
+  <p><a href="/">← Back to Codebooks</a></p>
+</body>
+</html>`);
+  });
+
+  // In production single-container mode, serve the compiled Vite frontend from dist/
+  if (process.env.NODE_ENV === 'production') {
+    app.use('/assets/*', serveStatic({ root: './dist' }));
+    app.get('*', serveStatic({ path: './dist/index.html' }));
+  }
+
   return app;
 }
 
@@ -709,15 +814,16 @@ const isDirectExecution =
 
 if (isDirectExecution) {
   const port = Number(process.env.PORT ?? 3001);
+  const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
   const app = createApp();
   serve(
     {
       fetch: app.fetch,
-      hostname: '127.0.0.1',
+      hostname: host,
       port,
     },
     (info) => {
-      console.log(`[github-storybook] Local API listening on http://127.0.0.1:${info.port}`);
+      console.log(`[codebooks] API listening on http://${host}:${info.port}`);
     }
   );
 }

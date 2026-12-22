@@ -1,21 +1,33 @@
+import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import { resolveLocalizedText, type StoryBook } from '../types/storybook';
+import { LanguageToggle } from './LanguageToggle';
 
 interface MyFootprintViewProps {
   book: StoryBook;
-  readingLanguage?: string;
+  readingLanguage?: ReadingLanguage;
   shareFeedback: string | null;
+  oauthConfigured?: boolean;
+  onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onShareBook: () => void;
   onShareFootprint: () => void;
   onBackToBook: () => void;
   onBackToLibrary: () => void;
 }
 
-const TYPE_LABELS: Record<string, string> = {
+const TYPE_LABELS_EN: Record<string, string> = {
   pull_request: 'Pull Request',
   issue: 'Issue',
   review: 'Code Review',
   discussion: 'Discussion',
   documentation: 'Documentation',
+};
+
+const TYPE_LABELS_PT: Record<string, string> = {
+  pull_request: 'Pull Request',
+  issue: 'Issue',
+  review: 'Revisão de Código',
+  discussion: 'Discussão',
+  documentation: 'Documentação',
 };
 
 /**
@@ -26,31 +38,44 @@ export function MyFootprintView({
   book,
   readingLanguage = 'en',
   shareFeedback,
+  oauthConfigured = false,
+  onChangeReadingLanguage,
   onShareBook,
   onShareFootprint,
   onBackToBook,
   onBackToLibrary,
 }: MyFootprintViewProps) {
   const { footprint } = book;
+  const isPt = readingLanguage === 'pt-BR';
+  const typeLabels = isPt ? TYPE_LABELS_PT : TYPE_LABELS_EN;
+  // Always keep contribution timeline in clean reverse-chronological order (newest first)
+  const sortedItems = [...footprint.items].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <div className="footprint-screen">
       <header className="cover-screen-top">
         <div className="reader-nav-group">
           <button type="button" className="editorial-link-btn" onClick={onBackToBook}>
-            ← Return to Book
+            {isPt ? '← Voltar ao Livro' : '← Return to Book'}
           </button>
           <button type="button" className="editorial-link-btn" onClick={onBackToLibrary}>
-            Developer Library
+            {isPt ? 'Biblioteca' : 'Developer Library'}
           </button>
         </div>
 
         <div className="reader-nav-group">
+          {onChangeReadingLanguage && (
+            <LanguageToggle
+              value={readingLanguage}
+              onChange={onChangeReadingLanguage}
+              variant="editorial"
+            />
+          )}
           <button type="button" className="editorial-link-btn" onClick={onShareBook}>
-            Share Full Book
+            {uiCopy(readingLanguage).shareBook}
           </button>
           <button type="button" className="editorial-link-btn" onClick={onShareFootprint}>
-            Share My Footprint
+            {isPt ? 'Compartilhar Minha Pegada' : 'Share My Footprint'}
           </button>
         </div>
       </header>
@@ -60,37 +85,55 @@ export function MyFootprintView({
       <main className="footprint-sheet">
         <div className="footprint-header">
           <p className="colophon-eyebrow">
-            MY FOOTPRINT · {book.owner.toUpperCase()} / {book.repo.toUpperCase()}
+            {isPt ? 'MINHA PEGADA' : 'MY FOOTPRINT'} · {book.owner.toUpperCase()} /{' '}
+            {book.repo.toUpperCase()}
           </p>
-          <h1 className="footprint-title">Your contribution to this story.</h1>
+          <h1 className="footprint-title">
+            {isPt ? 'Sua contribuição para esta história.' : 'Your contribution to this story.'}
+          </h1>
           <p className="footprint-intro">
             {resolveLocalizedText(footprint.relationshipSummary, readingLanguage)}
           </p>
 
           <div className="footprint-meta-row">
             <span>
-              Book: <strong>{resolveLocalizedText(book.title, readingLanguage)}</strong>
+              {isPt ? 'Livro:' : 'Book:'}{' '}
+              <strong>{resolveLocalizedText(book.title, readingLanguage)}</strong>
             </span>
-            <span>Period: {footprint.period}</span>
+            <span>
+              {isPt ? 'Período:' : 'Period:'} {footprint.period}
+            </span>
             {footprint.isIllustrative && (
               <span className="provenance-pill provenance-illustrative_demo">
-                Illustrative Preview · GitHub OAuth Ready
+                {isPt
+                  ? 'Prévia Ilustrativa · GitHub OAuth Pronto'
+                  : 'Illustrative Preview · GitHub OAuth Ready'}
               </span>
             )}
           </div>
+
+          {footprint.isIllustrative && oauthConfigured && (
+            <div style={{ marginTop: 14 }}>
+              <a href="/api/auth/github/start" className="ds-btn ds-btn-primary">
+                {isPt ? 'Entrar com GitHub para Ver Suas Contribuições →' : 'Sign in with GitHub to View Your Contributions →'}
+              </a>
+            </div>
+          )}
         </div>
 
         <hr className="ed-editorial-rule" />
 
-        <section aria-label="Contribution timeline">
-          <h2 className="footprint-section-heading">Contribution Timeline</h2>
+        <section aria-label={isPt ? 'Linha do tempo de contribuições' : 'Contribution timeline'}>
+          <h2 className="footprint-section-heading">
+            {isPt ? 'Linha do Tempo de Contribuições' : 'Contribution Timeline'}
+          </h2>
           <ol className="footprint-timeline">
-            {footprint.items.map((item) => (
+            {sortedItems.map((item) => (
               <li key={item.id} className="footprint-item">
                 <div className="footprint-item-aside">
                   <span className="footprint-item-date">{item.date}</span>
                   <span className="footprint-item-type">
-                    {TYPE_LABELS[item.type] ?? item.type}
+                    {typeLabels[item.type] ?? item.type}
                   </span>
                 </div>
 
@@ -101,14 +144,17 @@ export function MyFootprintView({
                   </p>
                   {item.milestoneConnection && (
                     <p className="footprint-milestone">
-                      <strong>Project Milestone Context:</strong>{' '}
+                      <strong>
+                        {isPt ? 'Contexto no Marco do Projeto:' : 'Project Milestone Context:'}
+                      </strong>{' '}
                       {resolveLocalizedText(item.milestoneConnection, readingLanguage)}
                     </p>
                   )}
                   <div className="footprint-item-footer">
                     {item.collaborators && item.collaborators.length > 0 && (
                       <span className="footprint-collab">
-                        Alongside {item.collaborators.map((c) => `@${c}`).join(', ')}
+                        {isPt ? 'Junto com ' : 'Alongside '}
+                        {item.collaborators.map((c) => `@${c}`).join(', ')}
                       </span>
                     )}
                     <a
@@ -128,12 +174,25 @@ export function MyFootprintView({
 
         <footer className="footprint-collective-note">
           <p>
-            The complete Project Book tells the collective story of{' '}
-            <strong>
-              {book.owner}/{book.repo}
-            </strong>
-            . My Footprint places your work in context alongside every collaborator who helped
-            shape it.
+            {isPt ? (
+              <>
+                O Livro completo conta a história coletiva de{' '}
+                <strong>
+                  {book.owner}/{book.repo}
+                </strong>
+                . Minha Pegada coloca o seu trabalho em contexto ao lado de cada pessoa que ajudou
+                a construir este projeto.
+              </>
+            ) : (
+              <>
+                The complete Project Book tells the collective story of{' '}
+                <strong>
+                  {book.owner}/{book.repo}
+                </strong>
+                . My Footprint places your work in context alongside every collaborator who helped
+                shape it.
+              </>
+            )}
           </p>
         </footer>
       </main>

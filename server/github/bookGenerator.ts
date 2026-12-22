@@ -1,3 +1,4 @@
+import { bilingual } from '../../src/lib/i18n';
 import type {
   BookContributor,
   BookVisualIdentity,
@@ -8,6 +9,7 @@ import type {
 import { composePerspectiveEdition } from '../editorial/bookComposer';
 import { runEditorialDiscovery } from '../editorial/discoveryEngine';
 import { buildEditorialBookPlan } from '../editorial/planningEngine';
+import { translateEditorialStringToPtBr } from '../editorial/ptBrEditorial';
 import { evaluateBookQuality } from '../editorial/qualityGate';
 import type { RawGitHubDataset } from './githubClient';
 
@@ -229,11 +231,18 @@ function buildEditorialTitle(
  * 1. Repository Intelligence -> 2. Discovery & Evaluation -> 3. Editorial Planning -> 4. Book Composition
  */
 export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): StoryBook {
-  const { repo, languages, pulls, issues, commits, releases, contributors, limitations } = dataset;
+  const { repo, languages, pulls, issues, commits, releases, contributors, limitations, authorEdition } = dataset;
   const owner = repo.owner.login;
   const repoName = repo.name;
-  const { title, subtitle } = buildEditorialTitle(owner, repoName, repo.description);
-  const visual = deriveVisualIdentity(owner, repoName, repo.language);
+  const baseEditorial = buildEditorialTitle(owner, repoName, repo.description);
+  const title = authorEdition?.title ?? baseEditorial.title;
+  const subtitle = authorEdition?.subtitle ?? baseEditorial.subtitle;
+  const baseVisual = deriveVisualIdentity(owner, repoName, repo.language);
+  const visual: BookVisualIdentity = {
+    ...baseVisual,
+    ...(authorEdition?.coverColor ? { coverColor: authorEdition.coverColor, spineColor: authorEdition.coverColor } : {}),
+    ...(authorEdition?.coverAccent ? { coverAccent: authorEdition.coverAccent } : {}),
+  };
   const period = `${yearOf(repo.created_at)}–${yearOf(repo.pushed_at || repo.updated_at)}`;
 
   const discoveryCatalog = runEditorialDiscovery(dataset);
@@ -251,7 +260,9 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
       avatarUrl: c.avatar_url,
       profileUrl: c.html_url,
       contributionsCount: c.contributions,
-      roleLabel: lt(observedDomains ? `Observed: ${observedDomains}` : 'Public Contributor'),
+      roleLabel: observedDomains
+        ? bilingual(`Observed: ${observedDomains}`, `Domínios observados: ${observedDomains}`)
+        : bilingual('Public Contributor', 'Contribuidor Público'),
     };
   });
 
@@ -284,8 +295,9 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
 
   const footprint: MyFootprintData = {
     username: 'guest-reader',
-    relationshipSummary: lt(
-      'Public repository analysis mode — connect GitHub OAuth in a future release to map your personal pull requests, reviews and discussions inside this book.'
+    relationshipSummary: bilingual(
+      'Public repository analysis mode — connect GitHub OAuth in a future release to map your personal pull requests, reviews and discussions inside this book.',
+      'Modo de análise pública — conecte sua conta GitHub para mapear seus pull requests, revisões e discussões pessoais dentro deste livro.'
     ),
     period,
     isIllustrative: true,
@@ -294,8 +306,9 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
       date: shortDate(pr.merged_at ?? pr.created_at),
       type: 'pull_request',
       title: firstLine(pr.title, 80),
-      description: lt(
-        `Sample public milestone from ${repo.full_name} (authored by @${pr.user?.login ?? 'contributor'}). Connect GitHub OAuth to filter by your own contributions.`
+      description: bilingual(
+        `Sample public milestone from ${repo.full_name} (authored by @${pr.user?.login ?? 'contributor'}). Connect GitHub OAuth to filter by your own contributions.`,
+        `Marco público de exemplo em ${repo.full_name} (por @${pr.user?.login ?? 'contributor'}). Conecte o GitHub OAuth para filtrar pelas suas próprias contribuições.`
       ),
       collaborators: mappedContributors.slice(0, 3).map((c) => c.login),
       evidenceUrl: pr.html_url,
@@ -304,13 +317,18 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     })),
   };
 
+  const ptTitle = translateEditorialStringToPtBr(title);
+  const ptSubtitle = repo.description?.trim()
+    ? translateEditorialStringToPtBr(subtitle)
+    : `Decisões, marcos e trabalho colaborativo em ${owner}/${repoName}.`;
+
   return {
     id: `${owner.toLowerCase()}-${repoName.toLowerCase()}`,
     owner,
     repo: repoName,
     repoUrl: repo.html_url,
-    title: lt(title),
-    subtitle: lt(subtitle),
+    title: bilingual(title, ptTitle),
+    subtitle: bilingual(subtitle, ptSubtitle),
     description: lt(discoveryCatalog.understanding.documentedPurpose),
     period,
     createdAt: repo.created_at,
@@ -322,12 +340,14 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     contributorsCount: mappedContributors.length,
     sourceLanguage: 'en',
     bookLanguage: 'en',
-    availableReadingLanguages: ['en'],
+    availableReadingLanguages: ['en', 'pt-BR'],
     provenance: 'live_github',
-    provenanceNote: lt(
-      `Generated live via 4-level Editorial Intelligence from ${dataset.gitArchive ? `GitHub REST API + Blobless Git Archive (${dataset.gitArchive.totalCommits.toLocaleString()} commits)` : 'GitHub REST API'} (${discoveryCatalog.overview.totalCandidates} hypotheses evaluated, ${discoveryCatalog.overview.strongOrExceptional} strong/exceptional · Quality Gate ${qualityReport.score}/100).`
+    provenanceNote: bilingual(
+      `Generated live via 4-level Editorial Intelligence from ${dataset.gitArchive ? `GitHub REST API + Blobless Git Archive (${dataset.gitArchive.totalCommits.toLocaleString()} commits)` : 'GitHub REST API'} (${discoveryCatalog.overview.totalCandidates} hypotheses evaluated, ${discoveryCatalog.overview.strongOrExceptional} strong/exceptional · Quality Gate ${qualityReport.score}/100).`,
+      `Gerado ao vivo via Inteligência Editorial em 4 níveis a partir de ${dataset.gitArchive ? `GitHub REST API + Arquivo Git Blobless (${dataset.gitArchive.totalCommits.toLocaleString()} commits)` : 'GitHub REST API'} (${discoveryCatalog.overview.totalCandidates} hipóteses avaliadas, ${discoveryCatalog.overview.strongOrExceptional} fortes/excepcionais · Quality Gate ${qualityReport.score}/100).`
     ),
     latestEvidenceDate,
+    ...(authorEdition ? { authorEdition } : {}),
     qualityReport,
     limitations: limitations.map((l) => lt(l)),
     evidenceSummary: {
@@ -339,7 +359,10 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     },
     visual,
     contributors: mappedContributors,
-    userRelationship: lt('Public Reader · Live Editorial Investigation'),
+    userRelationship: bilingual(
+      'Public Reader · Live Editorial Investigation',
+      'Leitor Público · Investigação Editorial Ao Vivo'
+    ),
     userContributionsLabel: `${discoveryCatalog.overview.strongOrExceptional} strong discoveries · ${pulls.length} PRs`,
     editions: {
       developer: developerEdition,

@@ -1,10 +1,10 @@
-# GitHub Project Storybook
+# Codebooks — The Developer Library
 
-> **Transform any GitHub repository into a structured, traceable, tactile 3D flipbook — 100% deterministic, zero LLM calls, localhost-first.**
+> **A lifetime in repositories.** Transform any GitHub repository into a structured, traceable editorial book — 100% deterministic, zero mandatory LLM keys, localhost-first and cloud-ready.
 
-![GitHub Project Storybook — Architecture Overview](docs/architecture/diagrams/00-system-overview.png)
+![Codebooks — Architecture Overview](docs/architecture/diagrams/00-system-overview.png)
 
-GitHub Project Storybook is an **MIT-licensed Open Source Core** that reads real repository artifacts (GitHub REST/Search API + Blobless Git Archive) and runs a **4-level deterministic Editorial Intelligence pipeline** to produce dual-perspective books (**Developer** and **Product / Business**) you can browse on a physical shelf and read in a 3D flipbook.
+**Codebooks** is an **MIT-licensed Open Source Core** that reads real repository artifacts (GitHub REST/Search API + Blobless Git Archive + Stack Inspector) and runs a **4-level deterministic Editorial Intelligence pipeline** to produce dual-perspective books (**Developer** and **Product / Business**) you can browse on a personal shelf and read in 3D Flipbook or Continuous PDF mode.
 
 ---
 
@@ -98,4 +98,12 @@ npm run build      # Typecheck + production Vite bundle
 
 ## License
 
-[MIT](LICENSE)
+## Legal, Trademark & Privacy Disclaimer
+
+- **No Affiliation:** This project is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by GitHub, Inc.** GitHub® is a registered trademark of GitHub, Inc.
+- **Automated Editorial Synthesis:** Generated books are automated algorithmic syntheses of repository metadata and commit history. All copyrights and intellectual property rights in analyzed repositories remain exclusively with their respective authors and contributors. Users are responsible for complying with each repository's license when exporting or sharing generated books.
+- **Privacy & Private Repositories:** OAuth tokens live strictly in server RAM for the active session and are never persisted to disk. Private repositories require explicit per-book consent, are never cached on disk, and client-side PDF export includes URL redaction and optional forensic watermarking. See [SECURITY.md](SECURITY.md) for responsible disclosure.
+
+## License
+
+[MIT](LICENSE) — Copyright (c) 2026 Alexander Soares

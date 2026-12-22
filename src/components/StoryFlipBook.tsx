@@ -8,6 +8,7 @@ import {
 } from 'react';
 import { PageFlip } from 'page-flip';
 import { downloadStoryBookMarkdown } from '../lib/exportBookMarkdown';
+import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import {
   buildFlipSequenceToSpread,
   computeFlipDurationMs,
@@ -24,6 +25,9 @@ import {
   EditorialPageView,
   type PageMarginInsight,
 } from './EditorialPageView';
+import { LanguageToggle } from './LanguageToggle';
+import { ColophonDrawer } from './ColophonDrawer';
+import { ContinuousBookReader } from './ContinuousBookReader';
 
 function normalizeCompare(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -83,9 +87,10 @@ function collectCandidateInsights(page: StoryPage | null | undefined, lang: stri
 interface StoryFlipBookProps {
   book: StoryBook;
   perspective: ReadingPerspective;
-  readingLanguage?: string;
+  readingLanguage?: ReadingLanguage;
   shareFeedback: string | null;
   onChangePerspective: (perspective: ReadingPerspective) => void;
+  onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onOpenFootprint: () => void;
   onShareBook: () => void;
   onBackToCover: (leftPage: StoryPage | null, rightPage: StoryPage | null) => void;
@@ -103,6 +108,7 @@ export function StoryFlipBook({
   readingLanguage = 'en',
   shareFeedback,
   onChangePerspective,
+  onChangeReadingLanguage,
   onOpenFootprint,
   onShareBook,
   onBackToCover,
@@ -129,9 +135,12 @@ export function StoryFlipBook({
   const [spreadIndex, setSpreadIndex] = useState(0);
   const [mobilePageIndex, setMobilePageIndex] = useState(0);
   const [notesEnabled, setNotesEnabled] = useState(true);
+  const [readingMode, setReadingMode] = useState<'flipbook' | 'pdf'>('flipbook');
+  const [showColophon, setShowColophon] = useState(false);
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 820
   );
+  const isContinuousMode = isMobile || readingMode === 'pdf';
   const [useStaticFallback, setUseStaticFallback] = useState(false);
   const [pageMetrics, setPageMetrics] = useState({ width: 458, height: 590 });
 
@@ -198,7 +207,10 @@ export function StoryFlipBook({
         if (productInsight) {
           insightMap.set(leftIdx, {
             lens: 'product',
-            badge: 'Product / Business Insight',
+            badge:
+              readingLanguage === 'pt-BR'
+                ? 'Visão Produto / Negócios'
+                : 'Product / Business Insight',
             text: productInsight,
           });
         }
@@ -226,7 +238,7 @@ export function StoryFlipBook({
         if (devInsight) {
           insightMap.set(rightIdx, {
             lens: 'developer',
-            badge: 'Developer Insight',
+            badge: readingLanguage === 'pt-BR' ? 'Visão Developer' : 'Developer Insight',
             text: devInsight,
           });
         }
@@ -345,8 +357,8 @@ export function StoryFlipBook({
     navigateToPage(tocPageNum);
   }, [edition.pages, navigateToPage]);
 
-  // Mount StPageFlip cleanly once per book (never tears down when switching perspective)
-  const signature = `${book.id}|${evenPages.length}`;
+  // Mount StPageFlip cleanly per book/language (preserves current spread when switching language)
+  const signature = `${book.id}|${evenPages.length}|${readingLanguage}`;
   useEffect(() => {
     const isBookChanged = lastBookIdRef.current !== book.id;
     lastBookIdRef.current = book.id;
@@ -355,7 +367,7 @@ export function StoryFlipBook({
       ? 0
       : Math.max(0, Math.min(totalSpreads - 1, currentSpreadRef.current));
 
-    if (isMobile) {
+    if (isContinuousMode) {
       setMobilePageIndex((prev) =>
         isBookChanged ? 0 : Math.max(0, Math.min(edition.pages.length - 1, prev))
       );
@@ -520,10 +532,11 @@ export function StoryFlipBook({
       }
       stage.innerHTML = '';
     };
-  }, [signature, isMobile, pageMetrics.width, pageMetrics.height, processQueue, navigateToPage]);
+  }, [signature, isContinuousMode, pageMetrics.width, pageMetrics.height, processQueue, navigateToPage]);
 
-  // Keyboard arrows
+  // Keyboard arrows (active in desktop Flipbook mode only)
   useEffect(() => {
+    if (isContinuousMode) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'ArrowRight') {
         e.preventDefault();
@@ -535,7 +548,7 @@ export function StoryFlipBook({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [scheduleFlip]);
+  }, [scheduleFlip, isContinuousMode]);
 
   const shellVars = {
     '--cover-base': book.visual.coverColor,
@@ -568,10 +581,10 @@ export function StoryFlipBook({
               onBackToCover(left, right);
             }}
           >
-            ← Close Book
+            {uiCopy(readingLanguage).closeBook}
           </button>
           <button type="button" className="editorial-link-btn" onClick={onBackToLibrary}>
-            Library
+            {uiCopy(readingLanguage).libraryShort}
           </button>
           <span className="reader-book-crumb">
             {resolveLocalizedText(book.title, readingLanguage)}
@@ -579,6 +592,37 @@ export function StoryFlipBook({
         </div>
 
         <div className="reader-nav-group">
+          {!isMobile && (
+            <div
+              className="reader-mode-toggle"
+              role="group"
+              aria-label={readingLanguage === 'pt-BR' ? 'Modo de leitura' : 'Reading mode'}
+            >
+              <button
+                type="button"
+                className={`reader-mode-btn ${readingMode === 'flipbook' ? 'is-active' : ''}`}
+                aria-pressed={readingMode === 'flipbook'}
+                onClick={() => setReadingMode('flipbook')}
+              >
+                Flipbook 3D
+              </button>
+              <button
+                type="button"
+                className={`reader-mode-btn ${readingMode === 'pdf' ? 'is-active' : ''}`}
+                aria-pressed={readingMode === 'pdf'}
+                onClick={() => setReadingMode('pdf')}
+              >
+                {readingLanguage === 'pt-BR' ? 'Leitura PDF' : 'PDF Reader'}
+              </button>
+            </div>
+          )}
+          {onChangeReadingLanguage && (
+            <LanguageToggle
+              value={readingLanguage}
+              onChange={onChangeReadingLanguage}
+              variant="editorial"
+            />
+          )}
           <button
             type="button"
             className={`editorial-notes-toggle ${notesEnabled ? 'is-active' : ''}`}
@@ -587,14 +631,28 @@ export function StoryFlipBook({
             title="Show or hide Developer & Product margin post-its and highlights"
           >
             <span className="notes-toggle-dot" aria-hidden="true" />
-            {notesEnabled ? 'Margin Notes: On' : 'Margin Notes: Off'}
+            {notesEnabled
+              ? uiCopy(readingLanguage).marginNotesOn
+              : uiCopy(readingLanguage).marginNotesOff}
           </button>
           <button
             type="button"
             className="editorial-footprint-btn"
             onClick={onOpenFootprint}
           >
-            My Footprint
+            {uiCopy(readingLanguage).myFootprint}
+          </button>
+          <button
+            type="button"
+            className="editorial-link-btn"
+            onClick={() => setShowColophon(true)}
+            title={
+              readingLanguage === 'pt-BR'
+                ? 'Ver ficha técnica do motor, Quality Gate e SHAs monitorados'
+                : 'Inspect Engine Colophon, Quality Gate & tracked Git SHAs'
+            }
+          >
+            {readingLanguage === 'pt-BR' ? 'Ficha Técnica' : 'Colophon'}
           </button>
           <button
             type="button"
@@ -602,29 +660,30 @@ export function StoryFlipBook({
             onClick={() => downloadStoryBookMarkdown(book, perspective, readingLanguage)}
             title="Experimental evaluation export: download full book text as Markdown"
           >
-            Export .md
+            {uiCopy(readingLanguage).exportMarkdown}
           </button>
           <button type="button" className="editorial-link-btn" onClick={onShareBook}>
-            Share Book
+            {uiCopy(readingLanguage).shareBook}
           </button>
         </div>
       </header>
 
       {shareFeedback && <div className="cover-share-toast">{shareFeedback}</div>}
 
-      {/* Central Flipbook Protagonist */}
-      {isMobile ? (
-        <div className="mobile-single-book" style={shellVars}>
-          <EditorialPageView
-            page={edition.pages[mobilePageIndex] ?? null}
-            visual={book.visual}
-            side="right"
-            readingLanguage={readingLanguage}
-            includeTestId
-            onNavigateToPage={navigateToPage}
-            marginInsight={marginInsightsByPageIndex.get(mobilePageIndex) ?? null}
-          />
-        </div>
+      {/* Central Reader Protagonist — Flipbook 3D on desktop, Continuous PDF Mode when toggled or on mobile (<820px) */}
+      {isContinuousMode ? (
+        <ContinuousBookReader
+          book={book}
+          perspective={perspective}
+          readingLanguage={readingLanguage}
+          notesEnabled={notesEnabled}
+          isMobile={isMobile}
+          initialPageNumber={evenPages[spreadIndex * 2]?.pageNumber ?? 1}
+          marginInsightsByPageIndex={marginInsightsByPageIndex}
+          onToggleNotes={() => setNotesEnabled((prev) => !prev)}
+          onChangePerspective={onChangePerspective}
+          onChangeReadingLanguage={onChangeReadingLanguage}
+        />
       ) : (
         <div className="notebook-shell story-book-shell" style={shellVars}>
           <div className="spread-pages" ref={spreadContainerRef}>
@@ -680,36 +739,45 @@ export function StoryFlipBook({
         </div>
       )}
 
-      {/* Minimal bottom reading whisper controls */}
-      <footer className="reader-bottom-bar">
-        <button
-          type="button"
-          className="desk-whisper-btn"
-          disabled={!canPrev}
-          onClick={() => scheduleFlip('prev')}
-        >
-          ‹ Previous
-        </button>
+      {/* Minimal bottom reading whisper controls (Flipbook mode only) */}
+      {!isContinuousMode && (
+        <footer className="reader-bottom-bar">
+          <button
+            type="button"
+            className="desk-whisper-btn"
+            disabled={!canPrev}
+            onClick={() => scheduleFlip('prev')}
+          >
+            {uiCopy(readingLanguage).prevPage}
+          </button>
 
-        <span className="reader-page-counter">
-          {isMobile
-            ? `Page ${mobilePageIndex + 1} of ${edition.pages.length}`
-            : `Spread ${spreadIndex + 1} of ${totalSpreads} (${edition.pages.length} pages)`}
-        </span>
+          <span className="reader-page-counter">
+            {uiCopy(readingLanguage).spreadOf(spreadIndex + 1, totalSpreads, edition.pages.length)}
+          </span>
 
-        <button type="button" className="desk-whisper-btn" onClick={jumpToToc}>
-          Table of Contents
-        </button>
+          <button type="button" className="desk-whisper-btn" onClick={jumpToToc}>
+            {uiCopy(readingLanguage).tableOfContents}
+          </button>
 
-        <button
-          type="button"
-          className="desk-whisper-btn"
-          disabled={!canNext}
-          onClick={() => scheduleFlip('next')}
-        >
-          Next ›
-        </button>
-      </footer>
+          <button
+            type="button"
+            className="desk-whisper-btn"
+            disabled={!canNext}
+            onClick={() => scheduleFlip('next')}
+          >
+            {uiCopy(readingLanguage).nextPage}
+          </button>
+        </footer>
+      )}
+
+      {showColophon && (
+        <ColophonDrawer
+          book={book}
+          perspective={perspective}
+          readingLanguage={readingLanguage}
+          onClose={() => setShowColophon(false)}
+        />
+      )}
     </div>
   );
 }

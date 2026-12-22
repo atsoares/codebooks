@@ -55,6 +55,29 @@ export interface EvidenceReference {
   note?: LocalizedText;
 }
 
+export type EditorialBookPart = 'architecture' | 'features' | 'decisions' | 'gotchas';
+
+export interface AuthorEditionConfig {
+  /** Optional editorial title override set by the repository author. */
+  title?: string;
+  /** Optional subtitle override set by the repository author. */
+  subtitle?: string;
+  /** Optional signed foreword displayed on the book cover / opening. */
+  foreword?: string;
+  /** Verified author/maintainer handle (e.g. "@owner"). */
+  verifiedBy?: string;
+  /** Safe hex cover color override (e.g. "#4E1F24"). */
+  coverColor?: string;
+  /** Safe hex accent/foil color override (e.g. "#E8C47A"). */
+  coverAccent?: string;
+  /** Cover material texture. */
+  finish?: 'linen' | 'leather' | 'matte';
+  /** Editorial typography style. */
+  fontStyle?: 'editorial-serif' | 'technical-mono';
+  /** When explicitly false, disables client-side PDF export for this repository. */
+  allowPdfExport?: boolean;
+}
+
 export interface BookVisualIdentity {
   coverColor: string;
   coverAccent: string;
@@ -198,6 +221,7 @@ export interface StoryPage {
     period: string;
     startPageNumber: number;
     category: string;
+    part?: EditorialBookPart;
   }>;
   orientation?: ReaderOrientationBlock;
   referenceIndex?: ReferenceIndexEntry[];
@@ -223,6 +247,13 @@ export interface PerspectiveEdition {
   pages: StoryPage[];
 }
 
+export interface LivingAffectedChapter {
+  chapterId: string;
+  chapterNumber: string;
+  chapterTitle: string;
+  changedFiles: string[];
+}
+
 export interface LivingEditionEntry {
   editionNumber: number;
   indexedAt: string; // YYYY-MM-DD
@@ -231,6 +262,10 @@ export interface LivingEditionEntry {
   newCommitsCount: number;
   chaptersCount: number;
   addedChapters: string[];
+  /** Key repository files whose git blob SHA changed since the previous edition. */
+  changedKeyFiles?: string[];
+  /** Chapters impacted by key file blob-SHA changes in this edition. */
+  affectedChapters?: LivingAffectedChapter[];
   summary: string;
 }
 
@@ -238,6 +273,8 @@ export interface LivingBookState {
   editionNumber: number;
   lastIndexedSha: string;
   lastIndexedAt: string; // YYYY-MM-DD
+  /** Map of key repository file paths (e.g. README.md, Gemfile, package.json) -> git blob SHA. */
+  trackedBlobShas?: Record<string, string>;
   changelog: LivingEditionEntry[];
 }
 
@@ -271,6 +308,8 @@ export interface StoryBook {
   latestEvidenceDate?: string;
   /** Incremental Living Book edition state & changelog (Etapa 2C). */
   livingBook?: LivingBookState;
+  /** Optional official author customization parsed from `.storybook.json` in the repo root. */
+  authorEdition?: AuthorEditionConfig;
   qualityReport?: import('./editorial').BookQualityReport;
   limitations: LocalizedText[];
   evidenceSummary: {
@@ -304,6 +343,10 @@ export interface LibraryBookSummary {
   userRelationship: LocalizedText;
   userContributionsLabel?: string;
   contributorsCount?: number;
+  /** True when the repo includes a valid `.storybook.json` official author edition. */
+  hasAuthorEdition?: boolean;
   /** True for private repositories shown on the authenticated user's own shelf (never persisted). */
   isPrivate?: boolean;
+  /** True when the repository is a GitHub fork of an upstream repository. */
+  isFork?: boolean;
 }

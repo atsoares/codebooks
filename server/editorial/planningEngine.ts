@@ -1,12 +1,12 @@
+import { bilingual } from '../../src/lib/i18n';
 import type {
   BookEditorialPlan,
   DiscoveryItem,
   EditorialDiscoveryCatalog,
   PlannedChapter,
 } from '../../src/types/editorial';
-import type { LocalizedText, ReadingPerspective } from '../../src/types/storybook';
-
-const lt = (text: string): LocalizedText => ({ default: text });
+import type { ReadingPerspective } from '../../src/types/storybook';
+import { bilingualEditorial, translateEditorialStringToPtBr } from './ptBrEditorial';
 
 /**
  * Editorial Planning Engine (Level 3 Intelligence).
@@ -102,21 +102,28 @@ export function buildEditorialBookPlan(
     const spanMatch = discovery.title.match(/\s*\((\d{4}[–-]\d{4})\)\s*$/);
     const cleanTitle = spanMatch ? discovery.title.slice(0, spanMatch.index).trim() : discovery.title;
     const chapterPeriod = spanMatch ? spanMatch[1] : period;
+    const ptHypothesis = translateEditorialStringToPtBr(discovery.editorialHypothesis);
+    const ptAngle = translateEditorialStringToPtBr(perspectiveAngle);
     return {
       id: `ch-${discovery.id.toLowerCase()}`,
       number: String(idx + 1).padStart(2, '0'),
-      title: lt(cleanTitle),
-      introduction: lt(
+      title: bilingualEditorial(cleanTitle),
+      introduction:
         perspective === 'developer'
-          ? `${discovery.editorialHypothesis} Developer lens: ${perspectiveAngle}`
-          : `${discovery.editorialHypothesis} Product lens: ${perspectiveAngle}`
-      ),
+          ? bilingual(
+              `${discovery.editorialHypothesis} Developer lens: ${perspectiveAngle}`,
+              `${ptHypothesis} Visão Developer: ${ptAngle}`
+            )
+          : bilingual(
+              `${discovery.editorialHypothesis} Product lens: ${perspectiveAngle}`,
+              `${ptHypothesis} Visão Produto: ${ptAngle}`
+            ),
       period: chapterPeriod,
       format: discovery.chapterPotential.format,
       primaryDiscoveryId: discovery.id,
       supportingDiscoveryIds: mergedSupporting,
       perspective,
-      readerTakeaway: lt(discovery.chapterPotential.readerTakeaway),
+      readerTakeaway: bilingualEditorial(discovery.chapterPotential.readerTakeaway),
     };
   });
 

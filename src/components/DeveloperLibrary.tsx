@@ -7,15 +7,53 @@ import {
   resolveLocalizedText,
   type LibraryBookSummary,
 } from '../types/storybook';
+import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import type { AnalyzeErrorResult, AuthUserProfile } from '../lib/storybookApi';
 import { CoverArtwork } from './CoverArtwork';
+import { LanguageToggle } from './LanguageToggle';
 
-type SortMode = 'recent' | 'chronological' | 'category';
+type SortMode = 'recent' | 'chronological' | 'category' | 'custom';
 type CommandMode = 'repo' | 'profile';
+
+const SHELF_ORDER_STORAGE_KEY = 'storybook:shelf-order:v1';
+const SHELF_SORT_STORAGE_KEY = 'storybook:shelf-sort:v1';
+const RECOMMENDED_STORAGE_KEY = 'storybook:recommended-ids:v1';
+
+function readStoredSortMode(): SortMode {
+  try {
+    const raw = window.localStorage.getItem(SHELF_SORT_STORAGE_KEY);
+    if (raw === 'recent' || raw === 'chronological' || raw === 'category' || raw === 'custom') {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'recent';
+}
+
+function readStoredStringArray(key: string): string[] {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredStringArray(key: string, values: string[]): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(values));
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
 
 interface DeveloperLibraryProps {
   books: LibraryBookSummary[];
   libraryTheme: LibraryThemeId;
+  readingLanguage?: ReadingLanguage;
   isAnalyzing: boolean;
   analyzeFailure: AnalyzeErrorResult | null;
   shareFeedback: string | null;
@@ -24,6 +62,7 @@ interface DeveloperLibraryProps {
   viewingProfile: AuthUserProfile | null;
   shelfSource: 'local' | 'my-github' | 'public-profile';
   onChangeTheme: (theme: LibraryThemeId) => void;
+  onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onSelectBook: (book: LibraryBookSummary) => void;
   onAnalyzeRepo: (url: string, useIllustrativeFallback?: boolean) => Promise<void>;
   onShareLibrary: () => void;
@@ -55,6 +94,7 @@ function chunkIntoBays(books: LibraryBookSummary[], perBay = 9): LibraryBookSumm
 export function DeveloperLibrary({
   books,
   libraryTheme,
+  readingLanguage = 'en',
   isAnalyzing,
   analyzeFailure,
   shareFeedback,
@@ -63,6 +103,7 @@ export function DeveloperLibrary({
   viewingProfile,
   shelfSource,
   onChangeTheme,
+  onChangeReadingLanguage,
   onSelectBook,
   onAnalyzeRepo,
   onShareLibrary,
@@ -71,17 +112,45 @@ export function DeveloperLibrary({
   onResetToDefaultLibrary,
   onLogout,
 }: DeveloperLibraryProps) {
-  const [sortMode, setSortMode] = useState<SortMode>('recent');
+  const [sortMode, setSortModeState] = useState<SortMode>(() =>
+    typeof window !== 'undefined' ? readStoredSortMode() : 'recent'
+  );
+  const setSortMode = (next: SortMode) => {
+    setSortModeState(next);
+    try {
+      window.localStorage.setItem(SHELF_SORT_STORAGE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+  const [customOrder, setCustomOrder] = useState<string[]>(() =>
+    typeof window !== 'undefined' ? readStoredStringArray(SHELF_ORDER_STORAGE_KEY) : []
+  );
+  const [recommendedIds, setRecommendedIds] = useState<string[]>(() =>
+    typeof window !== 'undefined' ? readStoredStringArray(RECOMMENDED_STORAGE_KEY) : []
+  );
   const [commandMode, setCommandMode] = useState<CommandMode>('repo');
   const [commandInput, setCommandInput] = useState('');
+  const [hideForks, setHideForks] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showThemeSettings, setShowThemeSettings] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const commandInputRef = useRef<HTMLInputElement | null>(null);
+  const isPt = readingLanguage === 'pt-BR';
+
+  const hasAnyForks = useMemo(() => books.some((b) => Boolean(b.isFork)), [books]);
 
   const sortedBooks = useMemo(() => {
-    const copy = [...books];
-    if (sortMode === 'chronological') {
+    const copy = hideForks ? books.filter((b) => !b.isFork) : [...books];
+    if (sortMode === 'custom' && customOrder.length > 0) {
+      const rank = new Map(customOrder.map((id, idx) => [id, idx]));
+      copy.sort((a, b) => {
+        const ra = rank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+        const rb = rank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+        if (ra !== rb) return ra - rb;
+        return b.updatedAt.localeCompare(a.updatedAt);
+      });
+    } else if (sortMode === 'chronological') {
       copy.sort((a, b) => a.period.localeCompare(b.period));
     } else if (sortMode === 'category') {
       copy.sort((a, b) => a.visual.category.localeCompare(b.visual.category));
@@ -89,7 +158,35 @@ export function DeveloperLibrary({
       copy.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
     }
     return copy;
-  }, [books, sortMode]);
+  }, [books, sortMode, customOrder, hideForks]);
+
+  const recommendedSet = useMemo(() => new Set(recommendedIds), [recommendedIds]);
+  const recommendedBooks = useMemo(
+    () => sortedBooks.filter((b) => recommendedSet.has(b.id)),
+    [sortedBooks, recommendedSet]
+  );
+
+  const moveBookOnShelf = (bookId: string, delta: -1 | 1) => {
+    const ids = sortedBooks.map((b) => b.id);
+    const idx = ids.indexOf(bookId);
+    const targetIdx = idx + delta;
+    if (idx < 0 || targetIdx < 0 || targetIdx >= ids.length) return;
+    [ids[idx], ids[targetIdx]] = [ids[targetIdx], ids[idx]];
+    setHoveredId(bookId);
+    setCustomOrder(ids);
+    setSortMode('custom');
+    writeStoredStringArray(SHELF_ORDER_STORAGE_KEY, ids);
+  };
+
+  const toggleRecommended = (bookId: string) => {
+    setRecommendedIds((prev) => {
+      const next = prev.includes(bookId)
+        ? prev.filter((id) => id !== bookId)
+        : [...prev, bookId];
+      writeStoredStringArray(RECOMMENDED_STORAGE_KEY, next);
+      return next;
+    });
+  };
 
   const activePreview =
     sortedBooks.find((b) => b.id === hoveredId) ?? sortedBooks[0] ?? null;
@@ -119,14 +216,31 @@ export function DeveloperLibrary({
       {/* Concept 01 — The Green Reading Room Top Bar */}
       <header className="study-top-bar">
         <div className="study-brand">
-          <h1 className="study-brand-title">The Developer Library</h1>
+          <h1 className="study-brand-title">
+            Codebooks{' '}
+            <span className="study-brand-sep" aria-hidden="true">
+              —
+            </span>{' '}
+            <span className="study-brand-edition">
+              {isPt ? 'A Biblioteca do Desenvolvedor' : 'The Developer Library'}
+            </span>
+          </h1>
           <p className="study-brand-sub">
-            A lifetime in repositories.
+            {isPt ? 'Uma trajetória em repositórios.' : 'A lifetime in repositories.'}
             {viewingProfile ? (
-              <span className="study-context-pill">@{viewingProfile.login} · Public Shelf</span>
+              <span className="study-context-pill">
+                @{viewingProfile.login} · {isPt ? 'Estante Pública' : 'Public Shelf'}
+              </span>
             ) : authUser ? (
               <span className="study-context-pill study-context-personal">
-                @{authUser.login} · {books.length} {books.length === 1 ? 'book' : 'books'}
+                @{authUser.login} · {books.length}{' '}
+                {isPt
+                  ? books.length === 1
+                    ? 'livro'
+                    : 'livros'
+                  : books.length === 1
+                    ? 'book'
+                    : 'books'}
               </span>
             ) : null}
           </p>
@@ -138,7 +252,7 @@ export function DeveloperLibrary({
             className={`study-pill-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
             onClick={onResetToDefaultLibrary}
           >
-            The Shelf
+            {isPt ? 'A Estante' : 'The Shelf'}
           </button>
 
           <button
@@ -147,12 +261,20 @@ export function DeveloperLibrary({
             onClick={() => setShowThemeSettings((v) => !v)}
             aria-expanded={showThemeSettings}
           >
-            Theme: Study
+            {isPt ? 'Tema: Estúdio' : 'Theme: Study'}
           </button>
 
           <button type="button" className="study-pill-btn" onClick={onShareLibrary}>
-            Share Library
+            {uiCopy(readingLanguage).shareLibrary}
           </button>
+
+          {onChangeReadingLanguage && (
+            <LanguageToggle
+              value={readingLanguage}
+              onChange={onChangeReadingLanguage}
+              variant="study"
+            />
+          )}
 
           {authUser ? (
             <>
@@ -162,14 +284,14 @@ export function DeveloperLibrary({
                 onClick={() => void onLoadMyGitHubShelf()}
                 disabled={isAnalyzing}
               >
-                My GitHub
+                {uiCopy(readingLanguage).shelfMyGithub}
               </button>
               <button
                 type="button"
                 className="study-pill-btn"
                 onClick={() => void onLogout()}
               >
-                Sign Out
+                {uiCopy(readingLanguage).signOut}
               </button>
             </>
           ) : (
@@ -178,7 +300,7 @@ export function DeveloperLibrary({
               className="study-cta-pill"
               onClick={() => setShowLoginModal(true)}
             >
-              Sign in with GitHub
+              {uiCopy(readingLanguage).signInGithub}
             </button>
           )}
 
@@ -267,20 +389,27 @@ export function DeveloperLibrary({
             disabled={isAnalyzing || !commandInput.trim()}
           >
             {isAnalyzing
-              ? 'Analyzing…'
+              ? isPt
+                ? 'Analisando…'
+                : 'Analyzing…'
               : commandMode === 'repo'
-                ? 'Create Book'
-                : 'View Shelf'}
+                ? isPt
+                  ? 'Criar Livro'
+                  : 'Create Book'
+                : isPt
+                  ? 'Ver Estante'
+                  : 'View Shelf'}
           </button>
         </form>
 
         <div className="study-sort-group" role="group" aria-label="Sort bookshelf">
-          <span className="study-sort-label">SORT:</span>
+          <span className="study-sort-label">{isPt ? 'ORDENAR:' : 'SORT:'}</span>
           {(
             [
-              ['recent', 'Recent'],
-              ['chronological', 'Chronological'],
-              ['category', 'Category'],
+              ['recent', isPt ? 'Recentes' : 'Recent'],
+              ['chronological', isPt ? 'Cronológico' : 'Chronological'],
+              ['category', isPt ? 'Categoria' : 'Category'],
+              ['custom', isPt ? 'Minha Ordem' : 'Custom'],
             ] as Array<[SortMode, string]>
           ).map(([id, label]) => (
             <button
@@ -293,6 +422,27 @@ export function DeveloperLibrary({
               {label}
             </button>
           ))}
+          {hasAnyForks && (
+            <button
+              type="button"
+              className={`study-sort-btn ${hideForks ? 'is-active' : ''}`}
+              aria-pressed={hideForks}
+              onClick={() => setHideForks((v) => !v)}
+              title={
+                isPt
+                  ? 'Ocultar repositórios forkados da sua estante'
+                  : 'Hide forked repositories from your shelf'
+              }
+            >
+              {hideForks
+                ? isPt
+                  ? 'Forks Ocultos'
+                  : 'Forks Hidden'
+                : isPt
+                  ? 'Ocultar Forks'
+                  : 'Hide Forks'}
+            </button>
+          )}
         </div>
       </section>
 
@@ -326,6 +476,25 @@ export function DeveloperLibrary({
           return (
             <section key={bayIdx} className="study-shelf-bay" aria-label={`Bookshelf row ${bayIdx + 1}`}>
               <div className="study-brass-light" aria-hidden="true" />
+              {bayIdx === 0 && (
+                <div className="study-shelf-plaque">
+                  <span className="study-shelf-plaque-label">
+                    {isPt
+                      ? 'PRATELEIRA I · MEUS REPOSITÓRIOS & BIBLIOTECA'
+                      : 'SHELF I · MY REPOSITORIES & COLLECTION'}
+                  </span>
+                  <span className="study-shelf-plaque-count">
+                    {sortedBooks.length}{' '}
+                    {isPt
+                      ? sortedBooks.length === 1
+                        ? 'volume'
+                        : 'volumes'
+                      : sortedBooks.length === 1
+                        ? 'volume'
+                        : 'volumes'}
+                  </span>
+                </div>
+              )}
 
               <div className="study-bay-books">
                 {bayBooks.map((book) => {
@@ -344,22 +513,33 @@ export function DeveloperLibrary({
                     <button
                       key={book.id}
                       type="button"
-                      className={`study-book-spine${isSelected ? ' is-selected' : ''}`}
+                      className={`study-book-spine${isSelected ? ' is-selected' : ''}${book.hasAuthorEdition ? ' is-author-edition' : ''}`}
                       style={spineStyle}
                       onMouseEnter={() => setHoveredId(book.id)}
                       onFocus={() => setHoveredId(book.id)}
                       onClick={() => onSelectBook(book)}
-                      aria-label={`Open ${resolveLocalizedText(book.title)} (${book.owner}/${book.repo})`}
+                      aria-label={`Open ${resolveLocalizedText(book.title, readingLanguage)} (${book.owner}/${book.repo})`}
                     >
-                      {book.isPrivate ? (
+                      {book.hasAuthorEdition ? (
+                        <span
+                          className="study-spine-author-badge"
+                          title={isPt ? 'Edição Oficial do Autor (.storybook.json)' : 'Official Author Edition (.storybook.json)'}
+                        >
+                          {isPt ? 'AUTOR' : 'AUTHOR'}
+                        </span>
+                      ) : book.isPrivate ? (
                         <span className="study-spine-priv" title="Private repository">
                           PRIV
+                        </span>
+                      ) : book.isFork ? (
+                        <span className="study-spine-priv" title={isPt ? 'Repositório Fork' : 'Forked repository'}>
+                          FORK
                         </span>
                       ) : (
                         <span className="study-spine-band" aria-hidden="true" />
                       )}
                       <span className="study-spine-title">
-                        {resolveLocalizedText(book.title)}
+                        {resolveLocalizedText(book.title, readingLanguage)}
                       </span>
                       <span className="study-spine-owner">{book.owner}</span>
                     </button>
@@ -372,9 +552,13 @@ export function DeveloperLibrary({
                     className="study-empty-slot"
                     onClick={() => commandInputRef.current?.focus()}
                   >
-                    <span className="study-empty-title">Space for your next repository</span>
+                    <span className="study-empty-title">
+                      {isPt ? 'Espaço para o seu próximo repositório' : 'Space for your next repository'}
+                    </span>
                     <span className="study-empty-sub">
-                      Paste any GitHub URL above or sign in to fill your shelf
+                      {isPt
+                        ? 'Cole qualquer URL do GitHub acima ou entre para preencher sua estante'
+                        : 'Paste any GitHub URL above or sign in to fill your shelf'}
                     </span>
                   </button>
                 )}
@@ -384,6 +568,86 @@ export function DeveloperLibrary({
             </section>
           );
         })}
+
+        {/* Prateleira II — Leituras Recomendadas */}
+        <section
+          className="study-shelf-bay study-shelf-recommended"
+          aria-label={isPt ? 'Prateleira de Leituras Recomendadas' : 'Recommended Reading Shelf'}
+        >
+          <div className="study-brass-light" aria-hidden="true" />
+          <div className="study-shelf-plaque">
+            <span className="study-shelf-plaque-label">
+              {isPt
+                ? 'PRATELEIRA II · LEITURAS RECOMENDADAS'
+                : 'SHELF II · RECOMMENDED READING'}
+            </span>
+            <span className="study-shelf-plaque-count">
+              {recommendedBooks.length}{' '}
+              {isPt
+                ? recommendedBooks.length === 1
+                  ? 'recomendado'
+                  : 'recomendados'
+                : 'pinned'}
+            </span>
+          </div>
+
+          <div className="study-bay-books study-bay-recommended">
+            {recommendedBooks.length > 0 ? (
+              recommendedBooks.map((book) => {
+                const isSelected = activePreview?.id === book.id;
+                const spineStyle = {
+                  '--spine-bg': book.visual.spineColor,
+                  '--spine-text': book.visual.textColor,
+                  '--spine-accent': book.visual.coverAccent,
+                  height: `${Math.max(220, Math.min(284, book.visual.spineHeight - 24))}px`,
+                  width: `${Math.max(54, Math.min(68, book.visual.spineWidth + 8))}px`,
+                } as CSSProperties;
+
+                return (
+                  <button
+                    key={`rec-${book.id}`}
+                    type="button"
+                    className={`study-book-spine${isSelected ? ' is-selected' : ''}${book.hasAuthorEdition ? ' is-author-edition' : ''}`}
+                    style={spineStyle}
+                    onMouseEnter={() => setHoveredId(book.id)}
+                    onFocus={() => setHoveredId(book.id)}
+                    onClick={() => onSelectBook(book)}
+                    aria-label={`Open recommended ${resolveLocalizedText(book.title, readingLanguage)}`}
+                  >
+                    {book.hasAuthorEdition ? (
+                      <span className="study-spine-author-badge">
+                        {isPt ? 'AUTOR' : 'AUTHOR'}
+                      </span>
+                    ) : (
+                      <span className="study-spine-star" aria-hidden="true">
+                        ★
+                      </span>
+                    )}
+                    <span className="study-spine-title">
+                      {resolveLocalizedText(book.title, readingLanguage)}
+                    </span>
+                    <span className="study-spine-owner">{book.owner}</span>
+                  </button>
+                );
+              })
+            ) : (
+              <div className="study-recommended-empty">
+                <span className="study-empty-title">
+                  {isPt
+                    ? 'Curadoria pessoal de leituras essenciais'
+                    : 'Curate your essential reading shelf'}
+                </span>
+                <span className="study-empty-sub">
+                  {isPt
+                    ? 'Selecione qualquer livro acima e clique em "★ Recomendados" no painel inferior para fixá-lo aqui.'
+                    : 'Select any book above and click "★ Recommend" in the reading desk below to pin it here.'}
+                </span>
+              </div>
+            )}
+          </div>
+
+          <div className="study-walnut-ledge" aria-hidden="true" />
+        </section>
       </main>
 
       {/* Bottom Reading Desk Inspector Dock */}
@@ -402,7 +666,7 @@ export function DeveloperLibrary({
                 } as CSSProperties
               }
               onClick={() => onSelectBook(activePreview)}
-              aria-label={`Inspect ${resolveLocalizedText(activePreview.title)}`}
+              aria-label={`Inspect ${resolveLocalizedText(activePreview.title, readingLanguage)}`}
             >
               <span className="study-dock-cover-repo">
                 {activePreview.owner}/{activePreview.repo}
@@ -414,7 +678,7 @@ export function DeveloperLibrary({
               />
               <div className="study-dock-cover-bottom">
                 <span className="study-dock-cover-title">
-                  {resolveLocalizedText(activePreview.title)}
+                  {resolveLocalizedText(activePreview.title, readingLanguage)}
                 </span>
                 <span className="study-dock-cover-period">{activePreview.period}</span>
               </div>
@@ -422,6 +686,11 @@ export function DeveloperLibrary({
 
             <div className="study-dock-meta">
               <div className="study-dock-badges">
+                {activePreview.hasAuthorEdition && (
+                  <span className="study-author-edition-pill">
+                    ★ {isPt ? 'Edição Oficial do Autor' : 'Official Author Edition'}
+                  </span>
+                )}
                 {activePreview.isPrivate ? (
                   <span className="provenance-pill provenance-private">
                     🔒 Private · Zero Disk Storage
@@ -435,13 +704,13 @@ export function DeveloperLibrary({
               </div>
 
               <h2 className="study-dock-title">
-                {resolveLocalizedText(activePreview.title)}
+                {resolveLocalizedText(activePreview.title, readingLanguage)}
               </h2>
               <p className="study-dock-desc">
-                {resolveLocalizedText(activePreview.description)}
+                {resolveLocalizedText(activePreview.description, readingLanguage)}
               </p>
               <p className="study-dock-rel">
-                {resolveLocalizedText(activePreview.userRelationship)}
+                {resolveLocalizedText(activePreview.userRelationship, readingLanguage)}
                 {activePreview.userContributionsLabel
                   ? ` · ${activePreview.userContributionsLabel}`
                   : ''}
@@ -455,14 +724,54 @@ export function DeveloperLibrary({
               className="study-cta-pill study-dock-primary"
               onClick={() => onSelectBook(activePreview)}
             >
-              {activePreview.isPrivate ? 'Authorize & Open →' : 'Inspect Publication →'}
+              {activePreview.isPrivate
+                ? isPt
+                  ? 'Autorizar & Abrir →'
+                  : 'Authorize & Open →'
+                : isPt
+                  ? 'Ver Publicação →'
+                  : 'Inspect Publication →'}
             </button>
+            <div className="study-dock-shelf-tools">
+              <button
+                type="button"
+                className={`study-pill-btn study-dock-tool-btn ${recommendedSet.has(activePreview.id) ? 'is-active' : ''}`}
+                onClick={() => toggleRecommended(activePreview.id)}
+                title={isPt ? 'Fixar ou remover das Leituras Recomendadas' : 'Pin or unpin from Recommended Reading'}
+              >
+                {recommendedSet.has(activePreview.id)
+                  ? isPt
+                    ? '★ Recomendado'
+                    : '★ Pinned'
+                  : isPt
+                    ? '+ Recomendados'
+                    : '+ Recommend'}
+              </button>
+              <button
+                type="button"
+                className="study-pill-btn study-dock-move-btn"
+                onClick={() => moveBookOnShelf(activePreview.id, -1)}
+                aria-label={isPt ? 'Mover livro para a esquerda' : 'Move book left on shelf'}
+                title={isPt ? 'Mover para a esquerda' : 'Move left'}
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                className="study-pill-btn study-dock-move-btn"
+                onClick={() => moveBookOnShelf(activePreview.id, 1)}
+                aria-label={isPt ? 'Mover livro para a direita' : 'Move book right on shelf'}
+                title={isPt ? 'Mover para a direita' : 'Move right'}
+              >
+                ▶
+              </button>
+            </div>
             <button
               type="button"
               className="study-pill-btn study-dock-secondary"
               onClick={onShareLibrary}
             >
-              Share Shelf
+              {isPt ? 'Compartilhar Estante' : 'Share Shelf'}
             </button>
           </div>
         </aside>
@@ -512,20 +821,20 @@ export function DeveloperLibrary({
             <div className="editorial-modal-actions">
               <a
                 href="/api/auth/github/start"
-                className={`library-primary-btn ${!oauthConfigured ? 'is-disabled-link' : ''}`}
+                className={`ds-btn ds-btn-primary ${!oauthConfigured ? 'is-disabled-link' : ''}`}
                 aria-disabled={!oauthConfigured}
                 onClick={(e) => {
                   if (!oauthConfigured) e.preventDefault();
                 }}
               >
-                Continue with GitHub OAuth →
+                {isPt ? 'Continuar com GitHub OAuth →' : 'Continue with GitHub OAuth →'}
               </a>
               <button
                 type="button"
-                className="library-ghost-btn"
+                className="ds-btn ds-btn-secondary"
                 onClick={() => setShowLoginModal(false)}
               >
-                Cancel
+                {isPt ? 'Cancelar' : 'Cancel'}
               </button>
             </div>
           </div>

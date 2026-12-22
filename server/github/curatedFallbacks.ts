@@ -1,26 +1,26 @@
+import { bilingual } from '../../src/lib/i18n';
 import type {
   BookContributor,
-  LocalizedText,
   MyFootprintData,
   StoryBook,
   StoryChapter,
   StoryPage,
 } from '../../src/types/storybook';
 
-const lt = (text: string): LocalizedText => ({ default: text });
+const bi = bilingual;
 
 function buildReactRfcsDemo(): StoryBook {
   const contributors: BookContributor[] = [
     {
       login: 'react-core-maintainers',
       profileUrl: 'https://github.com/reactjs/rfcs/graphs/contributors',
-      roleLabel: lt('RFC Maintainers & Reviewers'),
+      roleLabel: bi('RFC Maintainers & Reviewers', 'Mantenedores & Revisores de RFCs'),
       isIllustrative: true,
     },
     {
       login: 'ecosystem-authors',
       profileUrl: 'https://github.com/reactjs/rfcs/pulls',
-      roleLabel: lt('Community RFC Authors'),
+      roleLabel: bi('Community RFC Authors', 'Autores de RFCs da Comunidade'),
       isIllustrative: true,
     },
   ];
@@ -29,8 +29,11 @@ function buildReactRfcsDemo(): StoryBook {
     {
       id: 'ch-01-ideas',
       number: '01',
-      title: lt('The Ideas That Changed React'),
-      introduction: lt('How RFC proposals introduced formal design review for major architecture shifts.'),
+      title: bi('The Ideas That Changed React', 'As Ideias que Transformaram o React'),
+      introduction: bi(
+        'How RFC proposals introduced formal design review for major architecture shifts.',
+        'Como as propostas RFC introduziram revisão formal de design para grandes mudanças arquiteturais.'
+      ),
       period: '2018–2021',
       category: 'origin',
       evidenceCount: 2,
@@ -38,8 +41,11 @@ function buildReactRfcsDemo(): StoryBook {
     {
       id: 'ch-02-debates',
       number: '02',
-      title: lt('The Great API Debates'),
-      introduction: lt('Evaluating ergonomics, mental models, and long-term compatibility in public.'),
+      title: bi('The Great API Debates', 'Os Grandes Debates de API'),
+      introduction: bi(
+        'Evaluating ergonomics, mental models, and long-term compatibility in public.',
+        'Avaliando ergonomia, modelos mentais e compatibilidade de longo prazo em público.'
+      ),
       period: '2018–2023',
       category: 'decisions',
       evidenceCount: 2,
@@ -47,8 +53,11 @@ function buildReactRfcsDemo(): StoryBook {
     {
       id: 'ch-03-unshipped',
       number: '03',
-      title: lt('The Proposals That Never Shipped'),
-      introduction: lt('Why rejected or superseded RFCs remain essential institutional memory.'),
+      title: bi('The Proposals That Never Shipped', 'As Propostas que Nunca Foram Lançadas'),
+      introduction: bi(
+        'Why rejected or superseded RFCs remain essential institutional memory.',
+        'Por que RFCs rejeitadas ou substituídas seguem sendo memória institucional essencial.'
+      ),
       period: '2019–2024',
       category: 'unshipped',
       evidenceCount: 1,
@@ -56,8 +65,11 @@ function buildReactRfcsDemo(): StoryBook {
     {
       id: 'ch-04-people',
       number: '04',
-      title: lt('The People Behind the Decisions'),
-      introduction: lt('Collaborative stewardship across maintainers, library authors, and community members.'),
+      title: bi('The People Behind the Decisions', 'As Pessoas por Trás das Decisões'),
+      introduction: bi(
+        'Collaborative stewardship across maintainers, library authors, and community members.',
+        'Curadoria colaborativa entre mantenedores, autores de bibliotecas e membros da comunidade.'
+      ),
       period: '2018–2026',
       category: 'people',
       evidenceCount: 1,
@@ -69,15 +81,20 @@ function buildReactRfcsDemo(): StoryBook {
       id: 'react-dev-1',
       pageNumber: 1,
       layout: 'opening',
-      eyebrow: lt('reactjs/rfcs · Illustrative Prototype Edition'),
-      headline: lt('The Evolution of React'),
-      lead: lt('Every major change begins with an idea.'),
+      eyebrow: bi(
+        'reactjs/rfcs · Illustrative Prototype Edition',
+        'reactjs/rfcs · Edição Ilustrativa'
+      ),
+      headline: bi('The Evolution of React', 'A Evolução do React'),
+      lead: bi('Every major change begins with an idea.', 'Toda grande mudança começa com uma ideia.'),
       body: [
-        lt(
-          'The reactjs/rfcs repository serves as the public design forum where substantial changes to React are proposed, scrutinized, refined, or declined before entering the core codebase.'
+        bi(
+          'The reactjs/rfcs repository serves as the public design forum where substantial changes to React are proposed, scrutinized, refined, or declined before entering the core codebase.',
+          'O repositório reactjs/rfcs funciona como o fórum público de design onde mudanças substanciais no React são propostas, analisadas, refinadas ou recusadas antes de entrarem no núcleo do projeto.'
         ),
-        lt(
-          'Illustrative Demo Notice: Use "Analyze Live from GitHub" to replace this curated prototype preview with real-time evidence from the GitHub REST API.'
+        bi(
+          'Illustrative Demo Notice: Use "Analyze Live from GitHub" to replace this curated prototype preview with real-time evidence from the GitHub REST API.',
+          'Aviso de Demo Ilustrativa: Clique em "Atualizar do GitHub" na capa para substituir esta prévia curada por evidências em tempo real da API do GitHub.'
         ),
       ],
       evidence: [
@@ -95,9 +112,15 @@ function buildReactRfcsDemo(): StoryBook {
       id: 'react-dev-2',
       pageNumber: 2,
       layout: 'table-of-contents',
-      eyebrow: lt('Developer Perspective · Illustrative Structure'),
-      headline: lt('Table of Contents'),
-      lead: lt('Four editorial chapters tracing architecture, API debates, unshipped ideas, and stewardship.'),
+      eyebrow: bi(
+        'Developer Perspective · Illustrative Structure',
+        'Perspectiva Developer · Estrutura Ilustrativa'
+      ),
+      headline: bi('Table of Contents', 'Sumário'),
+      lead: bi(
+        'Four editorial chapters tracing architecture, API debates, unshipped ideas, and stewardship.',
+        'Quatro capítulos editoriais percorrendo arquitetura, debates de API, ideias descartadas e curadoria.'
+      ),
       tocEntries: [
         { chapterId: 'ch-01-ideas', chapterNumber: '01', title: devChapters[0].title, period: '2018–2021', startPageNumber: 3, category: 'origin' },
         { chapterId: 'ch-02-debates', chapterNumber: '02', title: devChapters[1].title, period: '2018–2023', startPageNumber: 5, category: 'decisions' },
@@ -113,9 +136,12 @@ function buildReactRfcsDemo(): StoryBook {
       layout: 'chapter-opening',
       chapterId: 'ch-01-ideas',
       chapterNumber: '01',
-      eyebrow: lt('Chapter 01 · 2018–2021'),
-      headline: lt('The Ideas That Changed React'),
-      lead: lt('Before code lands in facebook/react, design trade-offs are tested in prose.'),
+      eyebrow: bi('Chapter 01 · 2018–2021', 'Capítulo 01 · 2018–2021'),
+      headline: bi('The Ideas That Changed React', 'As Ideias que Transformaram o React'),
+      lead: bi(
+        'Before code lands in facebook/react, design trade-offs are tested in prose.',
+        'Antes que o código chegue em facebook/react, os trade-offs de design são testados em texto.'
+      ),
       evidence: [
         {
           id: 'ev-react-pulls',
@@ -133,25 +159,34 @@ function buildReactRfcsDemo(): StoryBook {
       layout: 'timeline',
       chapterId: 'ch-01-ideas',
       chapterNumber: '01',
-      eyebrow: lt('Illustrative Architecture Arc'),
-      headline: lt('From Proposal Process to Modern React'),
+      eyebrow: bi('Illustrative Architecture Arc', 'Arco Arquitetural Ilustrativo'),
+      headline: bi('From Proposal Process to Modern React', 'Do Processo de Propostas ao React Moderno'),
       timelineEvents: [
         {
           date: '2018',
-          title: lt('Formal RFC Process Introduced'),
-          detail: lt('Established a structured Markdown proposal lifecycle for substantial API changes.'),
+          title: bi('Formal RFC Process Introduced', 'Introdução do Processo Formal de RFC'),
+          detail: bi(
+            'Established a structured Markdown proposal lifecycle for substantial API changes.',
+            'Estabeleceu um ciclo de vida estruturado em Markdown para mudanças substanciais de API.'
+          ),
           classification: 'illustrative_demo',
         },
         {
           date: '2018–2019',
-          title: lt('React Hooks RFC Discussions'),
-          detail: lt('Explored composing stateful logic without class hierarchies or wrapper hell.'),
+          title: bi('React Hooks RFC Discussions', 'Discussões da RFC de React Hooks'),
+          detail: bi(
+            'Explored composing stateful logic without class hierarchies or wrapper hell.',
+            'Explorou a composição de lógica com estado sem hierarquias de classes ou aninhamento excessivo.'
+          ),
           classification: 'illustrative_demo',
         },
         {
           date: '2020–2023',
-          title: lt('Server Components & Actions Era'),
-          detail: lt('Reframed the boundary between server data loading and client interactivity.'),
+          title: bi('Server Components & Actions Era', 'Era de Server Components & Actions'),
+          detail: bi(
+            'Reframed the boundary between server data loading and client interactivity.',
+            'Redefiniu a fronteira entre carregamento de dados no servidor e interatividade no cliente.'
+          ),
           classification: 'illustrative_demo',
         },
       ],
@@ -172,16 +207,34 @@ function buildReactRfcsDemo(): StoryBook {
       layout: 'decision',
       chapterId: 'ch-02-debates',
       chapterNumber: '02',
-      eyebrow: lt('Chapter 02 · API Design Decision'),
-      headline: lt('Balancing Expressiveness With Predictable Semantics'),
+      eyebrow: bi('Chapter 02 · API Design Decision', 'Capítulo 02 · Decisão de Design de API'),
+      headline: bi(
+        'Balancing Expressiveness With Predictable Semantics',
+        'Equilibrando Expressividade com Semântica Previsível'
+      ),
       decision: {
-        question: lt('How should React evolve stateful primitives without fragmenting the ecosystem?'),
-        context: lt('Proposals must account for millions of existing components, library authors, and concurrent rendering invariants.'),
+        question: bi(
+          'How should React evolve stateful primitives without fragmenting the ecosystem?',
+          'Como o React deve evoluir primitivas de estado sem fragmentar o ecossistema?'
+        ),
+        context: bi(
+          'Proposals must account for millions of existing components, library authors, and concurrent rendering invariants.',
+          'As propostas precisam considerar milhões de componentes existentes, autores de bibliotecas e invariantes de renderização concorrente.'
+        ),
         alternatives: [
-          lt('Keep extending class lifecycle methods incrementally.'),
-          lt('Introduce composable function primitives validated through public RFC review.'),
+          bi(
+            'Keep extending class lifecycle methods incrementally.',
+            'Continuar estendendo incrementalmente os métodos de ciclo de vida em classes.'
+          ),
+          bi(
+            'Introduce composable function primitives validated through public RFC review.',
+            'Introduzir primitivas funcionais componíveis validadas por revisão pública de RFC.'
+          ),
         ],
-        outcome: lt('Public RFC threads allowed edge cases in TypeScript, testing, and library ergonomics to surface before stabilization.'),
+        outcome: bi(
+          'Public RFC threads allowed edge cases in TypeScript, testing, and library ergonomics to surface before stabilization.',
+          'Threads públicas de RFC permitiram que casos de borda em TypeScript, testes e ergonomia de bibliotecas surgissem antes da estabilização.'
+        ),
         classification: 'illustrative_demo',
       },
       evidence: [
@@ -201,13 +254,22 @@ function buildReactRfcsDemo(): StoryBook {
       layout: 'technical',
       chapterId: 'ch-02-debates',
       chapterNumber: '02',
-      eyebrow: lt('RFC Lifecycle Architecture'),
-      headline: lt('How a Proposal Moves From Draft to Accepted'),
+      eyebrow: bi('RFC Lifecycle Architecture', 'Arquitetura do Ciclo de Vida de RFC'),
+      headline: bi(
+        'How a Proposal Moves From Draft to Accepted',
+        'Como uma Proposta Avança de Rascunho até Aceita'
+      ),
       body: [
-        lt('Each RFC captures motivation, detailed design, drawbacks, alternatives, and adoption strategy in a versioned document.'),
+        bi(
+          'Each RFC captures motivation, detailed design, drawbacks, alternatives, and adoption strategy in a versioned document.',
+          'Cada RFC registra motivação, design detalhado, desvantagens, alternativas e estratégia de adoção em um documento versionado.'
+        ),
       ],
       codeSnippet: {
-        caption: lt('Standard RFC document lifecycle (illustrative summary)'),
+        caption: bi(
+          'Standard RFC document lifecycle (illustrative summary)',
+          'Ciclo de vida padrão de uma RFC (resumo ilustrativo)'
+        ),
         language: 'text',
         code: 'Draft PR  -->  Public Review  -->  Final Comment Period  -->  Merged (text/)  -->  Implementation',
       },
@@ -228,14 +290,26 @@ function buildReactRfcsDemo(): StoryBook {
       layout: 'evolution',
       chapterId: 'ch-03-unshipped',
       chapterNumber: '03',
-      eyebrow: lt('Chapter 03 · Proposals That Never Shipped'),
-      headline: lt('Why Closed Proposals Still Matter'),
+      eyebrow: bi(
+        'Chapter 03 · Proposals That Never Shipped',
+        'Capítulo 03 · Propostas que Nunca Foram Lançadas'
+      ),
+      headline: bi('Why Closed Proposals Still Matter', 'Por que Propostas Fechadas Ainda Importam'),
       evolution: {
-        beforeLabel: lt('Initial Proposal Hypothesis'),
-        beforeText: lt('An early API idea addresses a real developer pain point but introduces hidden complexity or edge-case ambiguity.'),
-        afterLabel: lt('Superseded or Declined Outcome'),
-        afterText: lt('Closing an RFC preserves the reasoning so future contributors do not rediscover the same dead ends.'),
-        whyItChanged: lt('Illustrative editorial synthesis — analyze live from GitHub to inspect exact closed unmerged PR numbers.'),
+        beforeLabel: bi('Initial Proposal Hypothesis', 'Hipótese Inicial da Proposta'),
+        beforeText: bi(
+          'An early API idea addresses a real developer pain point but introduces hidden complexity or edge-case ambiguity.',
+          'Uma ideia inicial de API resolve uma dor real de desenvolvimento, mas introduz complexidade oculta ou ambiguidade em casos de borda.'
+        ),
+        afterLabel: bi('Superseded or Declined Outcome', 'Desfecho Substituído ou Recusado'),
+        afterText: bi(
+          'Closing an RFC preserves the reasoning so future contributors do not rediscover the same dead ends.',
+          'Fechar uma RFC preserva o raciocínio para que futuros contribuidores não redescubram os mesmos becos sem saída.'
+        ),
+        whyItChanged: bi(
+          'Illustrative editorial synthesis — analyze live from GitHub to inspect exact closed unmerged PR numbers.',
+          'Síntese editorial ilustrativa — atualize ao vivo do GitHub para inspecionar os números exatos de PRs fechados sem merge.'
+        ),
       },
       evidence: [
         {
@@ -254,9 +328,12 @@ function buildReactRfcsDemo(): StoryBook {
       layout: 'people',
       chapterId: 'ch-04-people',
       chapterNumber: '04',
-      eyebrow: lt('Chapter 04 · Collective Stewardship'),
-      headline: lt('The People Behind the Decisions'),
-      lead: lt('Software ecosystems are shaped by thousands of careful reviews, questions, and counter-examples.'),
+      eyebrow: bi('Chapter 04 · Collective Stewardship', 'Capítulo 04 · Curadoria Coletiva'),
+      headline: bi('The People Behind the Decisions', 'As Pessoas por Trás das Decisões'),
+      lead: bi(
+        'Software ecosystems are shaped by thousands of careful reviews, questions, and counter-examples.',
+        'Ecossistemas de software são moldados por milhares de revisões cuidadosas, perguntas e contraexemplos.'
+      ),
       contributors,
       evidence: [
         {
@@ -273,11 +350,17 @@ function buildReactRfcsDemo(): StoryBook {
       id: 'react-dev-9',
       pageNumber: 9,
       layout: 'closing',
-      eyebrow: lt('Closing Reflection'),
-      headline: lt('An Ecosystem That Keeps Evolving'),
-      lead: lt('Collaborative decision-making leaves behind more than code — it leaves behind shared judgment.'),
+      eyebrow: bi('Closing Reflection', 'Reflexão Final'),
+      headline: bi('An Ecosystem That Keeps Evolving', 'Um Ecossistema em Evolução Constante'),
+      lead: bi(
+        'Collaborative decision-making leaves behind more than code — it leaves behind shared judgment.',
+        'Decisões colaborativas deixam mais do que código — deixam critério técnico compartilhado.'
+      ),
       body: [
-        lt('Trigger "Analyze Live from GitHub" at any time to fetch current pull requests, issues, commits, and contributors directly from reactjs/rfcs.'),
+        bi(
+          'Trigger "Analyze Live from GitHub" at any time to fetch current pull requests, issues, commits, and contributors directly from reactjs/rfcs.',
+          'Acione "Atualizar do GitHub" a qualquer momento para buscar pull requests, issues, commits e contribuidores reais diretamente de reactjs/rfcs.'
+        ),
       ],
       evidence: [
         {
@@ -297,13 +380,18 @@ function buildReactRfcsDemo(): StoryBook {
       return {
         ...page,
         id: 'react-prod-1',
-        eyebrow: lt('Product & Ecosystem Perspective · Illustrative Edition'),
+        eyebrow: bi(
+          'Product & Ecosystem Perspective · Illustrative Edition',
+          'Perspectiva Produto & Ecossistema · Edição Ilustrativa'
+        ),
         body: [
-          lt(
-            'Seen through a product lens, reactjs/rfcs is a record of how a widely adopted platform negotiates backward compatibility, developer ergonomics, and long-term ecosystem trust.'
+          bi(
+            'Seen through a product lens, reactjs/rfcs is a record of how a widely adopted platform negotiates backward compatibility, developer ergonomics, and long-term ecosystem trust.',
+            'Visto pela lente de produto, reactjs/rfcs registra como uma plataforma amplamente adotada negocia retrocompatibilidade, ergonomia e confiança de longo prazo.'
           ),
-          lt(
-            'Every RFC balances user-facing capabilities against migration cost for thousands of product teams.'
+          bi(
+            'Every RFC balances user-facing capabilities against migration cost for thousands of product teams.',
+            'Cada RFC equilibra novas capacidades contra o custo de migração para milhares de times de produto.'
           ),
         ],
       };
@@ -312,16 +400,34 @@ function buildReactRfcsDemo(): StoryBook {
       return {
         ...page,
         id: 'react-prod-5',
-        eyebrow: lt('Product Trade-Off · Ecosystem Trust'),
-        headline: lt('Minimizing Migration Pain While Unlocking New Capabilities'),
+        eyebrow: bi('Product Trade-Off · Ecosystem Trust', 'Trade-Off de Produto · Confiança do Ecossistema'),
+        headline: bi(
+          'Minimizing Migration Pain While Unlocking New Capabilities',
+          'Minimizando a Dor de Migração ao Desbloquear Novas Capacidades'
+        ),
         decision: {
-          question: lt('How do you ship transformative capabilities without breaking existing product teams?'),
-          context: lt('Adoption depends on incremental migration paths and transparent communication with the broader community.'),
+          question: bi(
+            'How do you ship transformative capabilities without breaking existing product teams?',
+            'Como entregar capacidades transformadoras sem quebrar os times de produto existentes?'
+          ),
+          context: bi(
+            'Adoption depends on incremental migration paths and transparent communication with the broader community.',
+            'A adoção depende de caminhos de migração incrementais e comunicação transparente com a comunidade.'
+          ),
           alternatives: [
-            lt('Ship breaking changes rapidly and require full rewrites.'),
-            lt('Co-design incremental adoption strategies publicly via RFCs.'),
+            bi(
+              'Ship breaking changes rapidly and require full rewrites.',
+              'Lançar mudanças incompatíveis rapidamente exigindo reescritas completas.'
+            ),
+            bi(
+              'Co-design incremental adoption strategies publicly via RFCs.',
+              'Co-projetar estratégias de adoção incremental publicamente via RFCs.'
+            ),
           ],
-          outcome: lt('Incremental adoption became a defining product principle across React releases.'),
+          outcome: bi(
+            'Incremental adoption became a defining product principle across React releases.',
+            'A adoção incremental tornou-se um princípio definidor de produto ao longo das releases do React.'
+          ),
           classification: 'illustrative_demo',
         },
       };
@@ -331,8 +437,9 @@ function buildReactRfcsDemo(): StoryBook {
 
   const footprint: MyFootprintData = {
     username: 'demo-contributor',
-    relationshipSummary: lt(
-      'Illustrative Footprint Preview — showing how your personal pull requests, reviews, and discussions fit inside a collective project book once GitHub OAuth is connected.'
+    relationshipSummary: bi(
+      'Illustrative Footprint Preview — showing how your personal pull requests, reviews, and discussions fit inside a collective project book once GitHub OAuth is connected.',
+      'Prévia Ilustrativa de Pegada — mostra como seus pull requests, revisões e discussões pessoais se encaixam no livro coletivo do projeto após conectar o GitHub OAuth.'
     ),
     period: '2021–2024',
     isIllustrative: true,
@@ -342,8 +449,14 @@ function buildReactRfcsDemo(): StoryBook {
         date: '2022-04-12',
         type: 'discussion',
         title: 'Feedback on incremental adoption ergonomics (Illustrative)',
-        description: lt('Shared edge-case observations from migrating a production component library.'),
-        milestoneConnection: lt('Connected to Chapter 02 — The Great API Debates (illustrative example).'),
+        description: bi(
+          'Shared edge-case observations from migrating a production component library.',
+          'Compartilhou observações de casos de borda ao migrar uma biblioteca de componentes em produção.'
+        ),
+        milestoneConnection: bi(
+          'Connected to Chapter 02 — The Great API Debates (illustrative example).',
+          'Conectado ao Capítulo 02 — Os Grandes Debates de API (exemplo ilustrativo).'
+        ),
         collaborators: ['react-core-maintainers', 'ecosystem-authors'],
         evidenceUrl: 'https://github.com/reactjs/rfcs/pulls',
         evidenceLabel: 'reactjs/rfcs/pulls',
@@ -354,7 +467,10 @@ function buildReactRfcsDemo(): StoryBook {
         date: '2023-09-18',
         type: 'documentation',
         title: 'Clarified migration notes in RFC text (Illustrative)',
-        description: lt('Improved readability of adoption trade-offs for teams onboarding to new APIs.'),
+        description: bi(
+          'Improved readability of adoption trade-offs for teams onboarding to new APIs.',
+          'Melhorou a clareza dos trade-offs de adoção para times migrando para novas APIs.'
+        ),
         collaborators: ['ecosystem-authors'],
         evidenceUrl: 'https://github.com/reactjs/rfcs/tree/main/text',
         evidenceLabel: 'reactjs/rfcs/text',
@@ -368,10 +484,14 @@ function buildReactRfcsDemo(): StoryBook {
     owner: 'reactjs',
     repo: 'rfcs',
     repoUrl: 'https://github.com/reactjs/rfcs',
-    title: lt('The Evolution of React'),
-    subtitle: lt('The ideas, debates and decisions that shaped the React ecosystem.'),
-    description: lt(
-      'A curated editorial book exploring how public RFC proposals, debates, and trade-offs shaped React.'
+    title: bi('The Evolution of React', 'A Evolução do React'),
+    subtitle: bi(
+      'The ideas, debates and decisions that shaped the React ecosystem.',
+      'As ideias, debates e decisões que moldaram o ecossistema React.'
+    ),
+    description: bi(
+      'A curated editorial book exploring how public RFC proposals, debates, and trade-offs shaped React.',
+      'Um livro editorial curado explorando como propostas RFC públicas, debates e trade-offs moldaram o React.'
     ),
     period: '2018–2026',
     createdAt: '2018-01-19T00:00:00Z',
@@ -382,13 +502,17 @@ function buildReactRfcsDemo(): StoryBook {
     contributorsCount: 180,
     sourceLanguage: 'en',
     bookLanguage: 'en',
-    availableReadingLanguages: ['en'],
+    availableReadingLanguages: ['en', 'pt-BR'],
     provenance: 'illustrative_demo',
-    provenanceNote: lt(
-      'Curated Illustrative Demo — click "Analyze Live from GitHub" to fetch real-time repository evidence.'
+    provenanceNote: bi(
+      'Curated Illustrative Demo — click "Analyze Live from GitHub" to fetch real-time repository evidence.',
+      'Demo Ilustrativa Curada — clique em "Atualizar do GitHub" para buscar evidências em tempo real.'
     ),
     limitations: [
-      lt('Currently displaying curated illustrative prototype content until live GitHub analysis is triggered.'),
+      bi(
+        'Currently displaying curated illustrative prototype content until live GitHub analysis is triggered.',
+        'Exibindo conteúdo ilustrativo curado até que a análise ao vivo do GitHub seja acionada.'
+      ),
     ],
     evidenceSummary: {
       commitsAnalyzed: 0,
@@ -409,20 +533,32 @@ function buildReactRfcsDemo(): StoryBook {
       category: 'framework',
     },
     contributors,
-    userRelationship: lt('Illustrative Demo · Community Reviewer'),
+    userRelationship: bi('Illustrative Demo · Community Reviewer', 'Demo Ilustrativa · Revisor da Comunidade'),
     userContributionsLabel: 'Illustrative preview',
     editions: {
       developer: {
         perspective: 'developer',
-        subtitle: lt('Architecture, RFC semantics, and API design trade-offs'),
-        editorialNote: lt('Illustrative Developer edition of reactjs/rfcs.'),
+        subtitle: bi(
+          'Architecture, RFC semantics, and API design trade-offs',
+          'Arquitetura, semântica de RFCs e trade-offs de design de API'
+        ),
+        editorialNote: bi(
+          'Illustrative Developer edition of reactjs/rfcs.',
+          'Edição Developer ilustrativa de reactjs/rfcs.'
+        ),
         chapters: devChapters,
         pages: devPages,
       },
       product: {
         perspective: 'product',
-        subtitle: lt('Ecosystem adoption, developer experience, and product direction'),
-        editorialNote: lt('Illustrative Product & Business edition of reactjs/rfcs.'),
+        subtitle: bi(
+          'Ecosystem adoption, developer experience, and product direction',
+          'Adoção do ecossistema, experiência de desenvolvimento e direção de produto'
+        ),
+        editorialNote: bi(
+          'Illustrative Product & Business edition of reactjs/rfcs.',
+          'Edição Produto & Negócios ilustrativa de reactjs/rfcs.'
+        ),
         chapters: devChapters,
         pages: productPages,
       },
@@ -436,8 +572,11 @@ function buildVsCodeDemo(): StoryBook {
     {
       id: 'vs-01',
       number: '01',
-      title: lt('Designing an Extensible Workbench'),
-      introduction: lt('How modular extension hosts and language protocols enabled an ecosystem.'),
+      title: bi('Designing an Extensible Workbench', 'Projetando um Workbench Extensível'),
+      introduction: bi(
+        'How modular extension hosts and language protocols enabled an ecosystem.',
+        'Como hosts de extensões modulares e protocolos de linguagem viabilizaram um ecossistema.'
+      ),
       period: '2015–2026',
       category: 'origin',
       evidenceCount: 1,
@@ -445,8 +584,11 @@ function buildVsCodeDemo(): StoryBook {
     {
       id: 'vs-02',
       number: '02',
-      title: lt('Performance at Editor Scale'),
-      introduction: lt('Continuous engineering investment in startup speed, rendering, and reliability.'),
+      title: bi('Performance at Editor Scale', 'Performance em Escala de Editor'),
+      introduction: bi(
+        'Continuous engineering investment in startup speed, rendering, and reliability.',
+        'Investimento contínuo de engenharia em tempo de inicialização, renderização e confiabilidade.'
+      ),
       period: '2017–2026',
       category: 'decisions',
       evidenceCount: 1,
@@ -458,12 +600,24 @@ function buildVsCodeDemo(): StoryBook {
       id: 'vs-dev-1',
       pageNumber: 1,
       layout: 'opening',
-      eyebrow: lt('microsoft/vscode · Illustrative Prototype Edition'),
-      headline: lt('Inside the Editor'),
-      lead: lt('Architecture, extensibility and craft behind Visual Studio Code.'),
+      eyebrow: bi(
+        'microsoft/vscode · Illustrative Prototype Edition',
+        'microsoft/vscode · Edição Ilustrativa'
+      ),
+      headline: bi('Inside the Editor', 'Por Dentro do Editor'),
+      lead: bi(
+        'Architecture, extensibility and craft behind Visual Studio Code.',
+        'Arquitetura, extensibilidade e rigor de engenharia por trás do Visual Studio Code.'
+      ),
       body: [
-        lt('Visual Studio Code demonstrates how a disciplined TypeScript core and an open extension model can scale to millions of developers.'),
-        lt('Illustrative Demo Notice: Click "Analyze Live from GitHub" to generate a live edition directly from microsoft/vscode.'),
+        bi(
+          'Visual Studio Code demonstrates how a disciplined TypeScript core and an open extension model can scale to millions of developers.',
+          'O Visual Studio Code demonstra como um núcleo disciplinado em TypeScript e um modelo aberto de extensões escalam para milhões de desenvolvedores.'
+        ),
+        bi(
+          'Illustrative Demo Notice: Click "Analyze Live from GitHub" to generate a live edition directly from microsoft/vscode.',
+          'Aviso de Demo Ilustrativa: Clique em "Atualizar do GitHub" para gerar uma edição ao vivo diretamente de microsoft/vscode.'
+        ),
       ],
       evidence: [
         {
@@ -480,8 +634,8 @@ function buildVsCodeDemo(): StoryBook {
       id: 'vs-dev-2',
       pageNumber: 2,
       layout: 'table-of-contents',
-      eyebrow: lt('Illustrative Structure'),
-      headline: lt('Table of Contents'),
+      eyebrow: bi('Illustrative Structure', 'Estrutura Ilustrativa'),
+      headline: bi('Table of Contents', 'Sumário'),
       tocEntries: [
         { chapterId: 'vs-01', chapterNumber: '01', title: chapters[0].title, period: '2015–2026', startPageNumber: 3, category: 'origin' },
         { chapterId: 'vs-02', chapterNumber: '02', title: chapters[1].title, period: '2017–2026', startPageNumber: 4, category: 'decisions' },
@@ -495,13 +649,22 @@ function buildVsCodeDemo(): StoryBook {
       layout: 'technical',
       chapterId: 'vs-01',
       chapterNumber: '01',
-      eyebrow: lt('Chapter 01 · Architecture'),
-      headline: lt('Isolating Extensions From the Core Editor'),
+      eyebrow: bi('Chapter 01 · Architecture', 'Capítulo 01 · Arquitetura'),
+      headline: bi(
+        'Isolating Extensions From the Core Editor',
+        'Isolando Extensões do Núcleo do Editor'
+      ),
       body: [
-        lt('Running extensions out-of-process protects editor responsiveness while exposing a clean, versioned API surface.'),
+        bi(
+          'Running extensions out-of-process protects editor responsiveness while exposing a clean, versioned API surface.',
+          'Executar extensões em processo isolado protege a fluidez do editor enquanto expõe uma superfície de API limpa e versionada.'
+        ),
       ],
       codeSnippet: {
-        caption: lt('Conceptual workbench separation (illustrative)'),
+        caption: bi(
+          'Conceptual workbench separation (illustrative)',
+          'Separação conceitual do workbench (ilustrativo)'
+        ),
         language: 'text',
         code: 'Workbench UI  <-- IPC -->  Extension Host  <-- LSP -->  Language Servers',
       },
@@ -520,9 +683,12 @@ function buildVsCodeDemo(): StoryBook {
       id: 'vs-dev-4',
       pageNumber: 4,
       layout: 'closing',
-      eyebrow: lt('Closing Reflection'),
-      headline: lt('Crafted for Everyday Engineering'),
-      lead: lt('Analyze live from GitHub to inspect recent commits, issues, releases, and contributors from microsoft/vscode.'),
+      eyebrow: bi('Closing Reflection', 'Reflexão Final'),
+      headline: bi('Crafted for Everyday Engineering', 'Feito para a Engenharia do Dia a Dia'),
+      lead: bi(
+        'Analyze live from GitHub to inspect recent commits, issues, releases, and contributors from microsoft/vscode.',
+        'Atualize ao vivo do GitHub para inspecionar commits recentes, issues, releases e contribuidores de microsoft/vscode.'
+      ),
       evidence: [
         {
           id: 'ev-vs-gh',
@@ -542,10 +708,16 @@ function buildVsCodeDemo(): StoryBook {
           ...p,
           id: 'vs-prod-3',
           layout: 'narrative',
-          eyebrow: lt('Product Strategy · Ecosystem Flywheel'),
-          headline: lt('Turning an Editor Into a Developer Platform'),
+          eyebrow: bi('Product Strategy · Ecosystem Flywheel', 'Estratégia de Produto · Volante do Ecossistema'),
+          headline: bi(
+            'Turning an Editor Into a Developer Platform',
+            'Transformando um Editor em uma Plataforma de Desenvolvimento'
+          ),
           body: [
-            lt('By decoupling language intelligence via open protocols and an extension marketplace, VS Code grew with every new language and framework community.'),
+            bi(
+              'By decoupling language intelligence via open protocols and an extension marketplace, VS Code grew with every new language and framework community.',
+              'Ao desacoplar a inteligência de linguagens via protocolos abertos e um marketplace de extensões, o VS Code cresceu junto com cada nova comunidade.'
+            ),
           ],
           codeSnippet: undefined,
         }
@@ -557,9 +729,15 @@ function buildVsCodeDemo(): StoryBook {
     owner: 'microsoft',
     repo: 'vscode',
     repoUrl: 'https://github.com/microsoft/vscode',
-    title: lt('Inside the Editor'),
-    subtitle: lt('Architecture, extensibility and craft behind Visual Studio Code.'),
-    description: lt('A structured engineering storybook exploring the workbench architecture and ecosystem of VS Code.'),
+    title: bi('Inside the Editor', 'Por Dentro do Editor'),
+    subtitle: bi(
+      'Architecture, extensibility and craft behind Visual Studio Code.',
+      'Arquitetura, extensibilidade e rigor de engenharia por trás do Visual Studio Code.'
+    ),
+    description: bi(
+      'A structured engineering storybook exploring the workbench architecture and ecosystem of VS Code.',
+      'Um livro estruturado de engenharia explorando a arquitetura do workbench e o ecossistema do VS Code.'
+    ),
     period: '2015–2026',
     createdAt: '2015-09-03T00:00:00Z',
     updatedAt: '2026-12-10T00:00:00Z',
@@ -569,11 +747,17 @@ function buildVsCodeDemo(): StoryBook {
     contributorsCount: 2000,
     sourceLanguage: 'en',
     bookLanguage: 'en',
-    availableReadingLanguages: ['en'],
+    availableReadingLanguages: ['en', 'pt-BR'],
     provenance: 'illustrative_demo',
-    provenanceNote: lt('Curated Illustrative Demo — click "Analyze Live from GitHub" to fetch live repository evidence.'),
+    provenanceNote: bi(
+      'Curated Illustrative Demo — click "Analyze Live from GitHub" to fetch live repository evidence.',
+      'Demo Ilustrativa Curada — clique em "Atualizar do GitHub" para buscar evidências ao vivo.'
+    ),
     limitations: [
-      lt('Currently displaying curated illustrative prototype content until live GitHub analysis is triggered.'),
+      bi(
+        'Currently displaying curated illustrative prototype content until live GitHub analysis is triggered.',
+        'Exibindo conteúdo ilustrativo curado até que a análise ao vivo do GitHub seja acionada.'
+      ),
     ],
     evidenceSummary: {
       commitsAnalyzed: 0,
@@ -597,31 +781,46 @@ function buildVsCodeDemo(): StoryBook {
       {
         login: 'vscode-team',
         profileUrl: 'https://github.com/microsoft/vscode/graphs/contributors',
-        roleLabel: lt('Core Maintainers & Community'),
+        roleLabel: bi('Core Maintainers & Community', 'Mantenedores Principais & Comunidade'),
         isIllustrative: true,
       },
     ],
-    userRelationship: lt('Illustrative Demo · Extension Author'),
+    userRelationship: bi('Illustrative Demo · Extension Author', 'Demo Ilustrativa · Autor de Extensões'),
     userContributionsLabel: 'Illustrative preview',
     editions: {
       developer: {
         perspective: 'developer',
-        subtitle: lt('Workbench architecture, IPC boundaries, and editor performance'),
-        editorialNote: lt('Illustrative Developer edition of microsoft/vscode.'),
+        subtitle: bi(
+          'Workbench architecture, IPC boundaries, and editor performance',
+          'Arquitetura do workbench, fronteiras IPC e performance do editor'
+        ),
+        editorialNote: bi(
+          'Illustrative Developer edition of microsoft/vscode.',
+          'Edição Developer ilustrativa de microsoft/vscode.'
+        ),
         chapters,
         pages: devPages,
       },
       product: {
         perspective: 'product',
-        subtitle: lt('Platform extensibility, user workflows, and monthly release cadence'),
-        editorialNote: lt('Illustrative Product & Business edition of microsoft/vscode.'),
+        subtitle: bi(
+          'Platform extensibility, user workflows, and monthly release cadence',
+          'Extensibilidade da plataforma, fluxos de uso e cadência mensal de releases'
+        ),
+        editorialNote: bi(
+          'Illustrative Product & Business edition of microsoft/vscode.',
+          'Edição Produto & Negócios ilustrativa de microsoft/vscode.'
+        ),
         chapters,
         pages: productPages,
       },
     },
     footprint: {
       username: 'demo-contributor',
-      relationshipSummary: lt('Illustrative Footprint Preview — connect GitHub OAuth in a future release to inspect your real VS Code issues and PRs.'),
+      relationshipSummary: bi(
+        'Illustrative Footprint Preview — connect GitHub OAuth in a future release to inspect your real VS Code issues and PRs.',
+        'Prévia Ilustrativa de Pegada — conecte o GitHub OAuth para inspecionar suas issues e PRs reais no VS Code.'
+      ),
       period: '2020–2025',
       isIllustrative: true,
       items: [
@@ -630,7 +829,10 @@ function buildVsCodeDemo(): StoryBook {
           date: '2023-03-04',
           type: 'issue',
           title: 'Reported keyboard accessibility edge case in panel focus (Illustrative)',
-          description: lt('Documented reproduction steps for keyboard navigation in split editors.'),
+          description: bi(
+            'Documented reproduction steps for keyboard navigation in split editors.',
+            'Documentou passos de reprodução para navegação por teclado em editores divididos.'
+          ),
           evidenceUrl: 'https://github.com/microsoft/vscode/issues',
           evidenceLabel: 'microsoft/vscode/issues',
           classification: 'illustrative_demo',
@@ -645,8 +847,11 @@ function buildAudacityDemo(): StoryBook {
     {
       id: 'aud-01',
       number: '01',
-      title: lt('Open Audio for Everyone'),
-      introduction: lt('How an open-source audio editor became a creative staple across generations.'),
+      title: bi('Open Audio for Everyone', 'Áudio Aberto para Todos'),
+      introduction: bi(
+        'How an open-source audio editor became a creative staple across generations.',
+        'Como um editor de áudio open-source se tornou referência criativa através de gerações.'
+      ),
       period: '2000–2026',
       category: 'origin',
       evidenceCount: 1,
@@ -654,8 +859,11 @@ function buildAudacityDemo(): StoryBook {
     {
       id: 'aud-02',
       number: '02',
-      title: lt('Modernizing a Beloved Creative Tool'),
-      introduction: lt('Balancing decades of muscle memory with modern non-destructive editing workflows.'),
+      title: bi('Modernizing a Beloved Creative Tool', 'Modernizando uma Ferramenta Criativa Clássica'),
+      introduction: bi(
+        'Balancing decades of muscle memory with modern non-destructive editing workflows.',
+        'Equilibrando décadas de memória muscular com fluxos modernos de edição não destrutiva.'
+      ),
       period: '2021–2026',
       category: 'evolution',
       evidenceCount: 1,
@@ -667,12 +875,24 @@ function buildAudacityDemo(): StoryBook {
       id: 'aud-dev-1',
       pageNumber: 1,
       layout: 'opening',
-      eyebrow: lt('audacity/audacity · Illustrative Prototype Edition'),
-      headline: lt('Sound, Open Source & Community'),
-      lead: lt('Two decades of audio engineering, open collaboration and creative tools.'),
+      eyebrow: bi(
+        'audacity/audacity · Illustrative Prototype Edition',
+        'audacity/audacity · Edição Ilustrativa'
+      ),
+      headline: bi('Sound, Open Source & Community', 'Som, Código Aberto & Comunidade'),
+      lead: bi(
+        'Two decades of audio engineering, open collaboration and creative tools.',
+        'Duas décadas de engenharia de áudio, colaboração aberta e ferramentas criativas.'
+      ),
       body: [
-        lt('Audacity represents a very different kind of repository story: long-lived C++ desktop audio engineering shaped closely by musicians, podcasters, educators, and open-source contributors.'),
-        lt('Illustrative Demo Notice: Click "Analyze Live from GitHub" to generate a live edition directly from audacity/audacity.'),
+        bi(
+          'Audacity represents a very different kind of repository story: long-lived C++ desktop audio engineering shaped closely by musicians, podcasters, educators, and open-source contributors.',
+          'O Audacity representa um tipo diferente de história de repositório: engenharia de áudio desktop em C++ de longa duração moldada por músicos, podcasters, educadores e contribuidores open-source.'
+        ),
+        bi(
+          'Illustrative Demo Notice: Click "Analyze Live from GitHub" to generate a live edition directly from audacity/audacity.',
+          'Aviso de Demo Ilustrativa: Clique em "Atualizar do GitHub" para gerar uma edição ao vivo diretamente de audacity/audacity.'
+        ),
       ],
       evidence: [
         {
@@ -689,8 +909,8 @@ function buildAudacityDemo(): StoryBook {
       id: 'aud-dev-2',
       pageNumber: 2,
       layout: 'table-of-contents',
-      eyebrow: lt('Illustrative Structure'),
-      headline: lt('Table of Contents'),
+      eyebrow: bi('Illustrative Structure', 'Estrutura Ilustrativa'),
+      headline: bi('Table of Contents', 'Sumário'),
       tocEntries: [
         { chapterId: 'aud-01', chapterNumber: '01', title: chapters[0].title, period: '2000–2026', startPageNumber: 3, category: 'origin' },
         { chapterId: 'aud-02', chapterNumber: '02', title: chapters[1].title, period: '2021–2026', startPageNumber: 4, category: 'evolution' },
@@ -704,14 +924,26 @@ function buildAudacityDemo(): StoryBook {
       layout: 'evolution',
       chapterId: 'aud-02',
       chapterNumber: '02',
-      eyebrow: lt('Chapter 02 · Audio Engine Evolution'),
-      headline: lt('From Destructive Edits to Modern Audio Workflows'),
+      eyebrow: bi('Chapter 02 · Audio Engine Evolution', 'Capítulo 02 · Evolução do Motor de Áudio'),
+      headline: bi(
+        'From Destructive Edits to Modern Audio Workflows',
+        'De Edições Destrutivas a Fluxos Modernos de Áudio'
+      ),
       evolution: {
-        beforeLabel: lt('Classic Workflow'),
-        beforeText: lt('Direct waveform mutations prized for simplicity and low hardware overhead.'),
-        afterLabel: lt('Modernizing Architecture'),
-        afterText: lt('Real-time effects, project database formats, and refreshed cross-platform UI architecture.'),
-        whyItChanged: lt('Illustrative summary — analyze live from GitHub to inspect exact releases and pull requests.'),
+        beforeLabel: bi('Classic Workflow', 'Fluxo Clássico'),
+        beforeText: bi(
+          'Direct waveform mutations prized for simplicity and low hardware overhead.',
+          'Mutações diretas na forma de onda valorizadas pela simplicidade e baixo consumo de hardware.'
+        ),
+        afterLabel: bi('Modernizing Architecture', 'Arquitetura em Modernização'),
+        afterText: bi(
+          'Real-time effects, project database formats, and refreshed cross-platform UI architecture.',
+          'Efeitos em tempo real, formatos de banco de dados de projeto e arquitetura de UI multiplataforma renovada.'
+        ),
+        whyItChanged: bi(
+          'Illustrative summary — analyze live from GitHub to inspect exact releases and pull requests.',
+          'Resumo ilustrativo — atualize ao vivo do GitHub para inspecionar releases e pull requests exatos.'
+        ),
       },
       evidence: [
         {
@@ -728,9 +960,12 @@ function buildAudacityDemo(): StoryBook {
       id: 'aud-dev-4',
       pageNumber: 4,
       layout: 'closing',
-      eyebrow: lt('Closing Reflection'),
-      headline: lt('Built With Listeners and Creators'),
-      lead: lt('Trigger "Analyze Live from GitHub" to inspect live commits, releases, and contributors from audacity/audacity.'),
+      eyebrow: bi('Closing Reflection', 'Reflexão Final'),
+      headline: bi('Built With Listeners and Creators', 'Construído com Ouvintes e Criadores'),
+      lead: bi(
+        'Trigger "Analyze Live from GitHub" to inspect live commits, releases, and contributors from audacity/audacity.',
+        'Acione "Atualizar do GitHub" para inspecionar commits, releases e contribuidores reais de audacity/audacity.'
+      ),
       evidence: [
         {
           id: 'ev-aud-gh',
@@ -749,8 +984,11 @@ function buildAudacityDemo(): StoryBook {
       ? {
           ...p,
           id: 'aud-prod-3',
-          eyebrow: lt('Product Evolution · Creator Experience'),
-          headline: lt('Respecting Longtime Users While Welcoming New Creators'),
+          eyebrow: bi('Product Evolution · Creator Experience', 'Evolução de Produto · Experiência do Criador'),
+          headline: bi(
+            'Respecting Longtime Users While Welcoming New Creators',
+            'Respeitando Usuários Veteranos ao Acolher Novos Criadores'
+          ),
         }
       : { ...p, id: `aud-prod-${idx + 1}` }
   );
@@ -760,9 +998,15 @@ function buildAudacityDemo(): StoryBook {
     owner: 'audacity',
     repo: 'audacity',
     repoUrl: 'https://github.com/audacity/audacity',
-    title: lt('Sound, Open Source & Community'),
-    subtitle: lt('Two decades of audio engineering, open collaboration and creative tools.'),
-    description: lt('An expressive storybook documenting the open-source audio community and evolution of Audacity.'),
+    title: bi('Sound, Open Source & Community', 'Som, Código Aberto & Comunidade'),
+    subtitle: bi(
+      'Two decades of audio engineering, open collaboration and creative tools.',
+      'Duas décadas de engenharia de áudio, colaboração aberta e ferramentas criativas.'
+    ),
+    description: bi(
+      'An expressive storybook documenting the open-source audio community and evolution of Audacity.',
+      'Um livro expressivo documentando a comunidade de áudio open-source e a evolução do Audacity.'
+    ),
     period: '2000–2026',
     createdAt: '2015-05-12T00:00:00Z',
     updatedAt: '2026-12-08T00:00:00Z',
@@ -772,11 +1016,17 @@ function buildAudacityDemo(): StoryBook {
     contributorsCount: 450,
     sourceLanguage: 'en',
     bookLanguage: 'en',
-    availableReadingLanguages: ['en'],
+    availableReadingLanguages: ['en', 'pt-BR'],
     provenance: 'illustrative_demo',
-    provenanceNote: lt('Curated Illustrative Demo — click "Analyze Live from GitHub" to fetch live repository evidence.'),
+    provenanceNote: bi(
+      'Curated Illustrative Demo — click "Analyze Live from GitHub" to fetch live repository evidence.',
+      'Demo Ilustrativa Curada — clique em "Atualizar do GitHub" para buscar evidências ao vivo.'
+    ),
     limitations: [
-      lt('Currently displaying curated illustrative prototype content until live GitHub analysis is triggered.'),
+      bi(
+        'Currently displaying curated illustrative prototype content until live GitHub analysis is triggered.',
+        'Exibindo conteúdo ilustrativo curado até que a análise ao vivo do GitHub seja acionada.'
+      ),
     ],
     evidenceSummary: {
       commitsAnalyzed: 0,
@@ -800,31 +1050,46 @@ function buildAudacityDemo(): StoryBook {
       {
         login: 'audacity-contributors',
         profileUrl: 'https://github.com/audacity/audacity/graphs/contributors',
-        roleLabel: lt('Audio Engineers & Community Translators'),
+        roleLabel: bi('Audio Engineers & Community Translators', 'Engenheiros de Áudio & Tradutores da Comunidade'),
         isIllustrative: true,
       },
     ],
-    userRelationship: lt('Illustrative Demo · Audio Contributor'),
+    userRelationship: bi('Illustrative Demo · Audio Contributor', 'Demo Ilustrativa · Contribuidor de Áudio'),
     userContributionsLabel: 'Illustrative preview',
     editions: {
       developer: {
         perspective: 'developer',
-        subtitle: lt('C++ audio architecture, real-time effects, and desktop engineering'),
-        editorialNote: lt('Illustrative Developer edition of audacity/audacity.'),
+        subtitle: bi(
+          'C++ audio architecture, real-time effects, and desktop engineering',
+          'Arquitetura de áudio em C++, efeitos em tempo real e engenharia desktop'
+        ),
+        editorialNote: bi(
+          'Illustrative Developer edition of audacity/audacity.',
+          'Edição Developer ilustrativa de audacity/audacity.'
+        ),
         chapters,
         pages: devPages,
       },
       product: {
         perspective: 'product',
-        subtitle: lt('Creator workflows, accessibility, and open-source stewardship'),
-        editorialNote: lt('Illustrative Product & Business edition of audacity/audacity.'),
+        subtitle: bi(
+          'Creator workflows, accessibility, and open-source stewardship',
+          'Fluxos criativos, acessibilidade e curadoria open-source'
+        ),
+        editorialNote: bi(
+          'Illustrative Product & Business edition of audacity/audacity.',
+          'Edição Produto & Negócios ilustrativa de audacity/audacity.'
+        ),
         chapters,
         pages: productPages,
       },
     },
     footprint: {
       username: 'demo-contributor',
-      relationshipSummary: lt('Illustrative Footprint Preview — connect GitHub OAuth in a future release to map your Audacity PRs and translations.'),
+      relationshipSummary: bi(
+        'Illustrative Footprint Preview — connect GitHub OAuth in a future release to map your Audacity PRs and translations.',
+        'Prévia Ilustrativa de Pegada — conecte o GitHub OAuth para mapear seus PRs e traduções no Audacity.'
+      ),
       period: '2022–2025',
       isIllustrative: true,
       items: [
@@ -833,7 +1098,10 @@ function buildAudacityDemo(): StoryBook {
           date: '2024-02-11',
           type: 'documentation',
           title: 'Contributed Portuguese localization notes (Illustrative)',
-          description: lt('Refined terminology for audio export dialogs.'),
+          description: bi(
+            'Refined terminology for audio export dialogs.',
+            'Refinou a terminologia das caixas de diálogo de exportação de áudio.'
+          ),
           evidenceUrl: 'https://github.com/audacity/audacity/pulls',
           evidenceLabel: 'audacity/audacity/pulls',
           classification: 'illustrative_demo',

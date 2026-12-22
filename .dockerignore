@@ -1,0 +1,10 @@
+node_modules
+dist
+.cache
+.vite
+.env
+.env.*
+!.env.example
+.git
+*.log
+docs/architecture/diagrams

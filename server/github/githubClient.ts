@@ -1,8 +1,41 @@
+import { z } from 'zod';
+import type { AuthorEditionConfig } from '../../src/types/storybook';
 import {
   analyzeGitBloblessArchive,
   type GitArchiveAnalysis,
   type GitCommandRunner,
 } from './gitArchiveAdapter';
+import {
+  buildStackInspection,
+  parseBuildGradle,
+  parsePomXml,
+  type RepositoryStackInspection,
+} from './stackInspector';
+
+const SAFE_HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+const AuthorEditionSchema = z.object({
+  title: z.string().trim().min(1).max(120).optional(),
+  subtitle: z.string().trim().min(1).max(220).optional(),
+  foreword: z.string().trim().min(1).max(500).optional(),
+  verifiedBy: z.string().trim().min(1).max(60).optional(),
+  coverColor: z.string().regex(SAFE_HEX_COLOR).optional(),
+  coverAccent: z.string().regex(SAFE_HEX_COLOR).optional(),
+  finish: z.enum(['linen', 'leather', 'matte']).optional(),
+  fontStyle: z.enum(['editorial-serif', 'technical-mono']).optional(),
+  allowPdfExport: z.boolean().optional(),
+});
+
+export function parseAuthorEditionJson(rawText: string | null): AuthorEditionConfig | null {
+  if (!rawText) return null;
+  try {
+    const parsed = JSON.parse(rawText);
+    const result = AuthorEditionSchema.safeParse(parsed);
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface RawGitHubRepo {
   name: string;
@@ -19,6 +52,7 @@ export interface RawGitHubRepo {
   forks_count: number;
   open_issues_count: number;
   default_branch: string;
+  fork?: boolean;
   private?: boolean;
   archived?: boolean;
   homepage?: string | null;
@@ -100,7 +134,7 @@ export interface RawGitHubContentEntry {
 export interface RepoManifestSummary {
   fileName: string;
   url: string;
-  ecosystem: 'node' | 'rust' | 'python' | 'go' | 'cpp' | 'ruby' | 'other';
+  ecosystem: 'node' | 'rust' | 'python' | 'go' | 'cpp' | 'ruby' | 'java' | 'other';
   packageName?: string;
   workspaces: string[];
   dependencies: string[];
@@ -144,6 +178,14 @@ export interface RawGitHubDataset {
   incidentEvidence?: RawGitHubIssue[];
   /** Full-history deterministic analysis from blobless git clone (Etapa 2A). */
   gitArchive?: GitArchiveAnalysis | null;
+  /** Map of key repository file paths (README, manifest, architecture, changelog) -> git blob SHA. */
+  keyFileBlobShas?: Record<string, string>;
+  /** Optional official author customization parsed from `.storybook.json` in repo root. */
+  authorEdition?: AuthorEditionConfig | null;
+  /** Raw README text (when available) for deep archetype/endpoint inspection. */
+  readme?: string | null;
+  /** Universal stack, source-layer, Docker & deterministic engineering review inspection. */
+  stackInspection?: RepositoryStackInspection | null;
   releases: RawGitHubRelease[];
   contributors: RawGitHubContributor[];
   limitations: string[];
@@ -394,6 +436,31 @@ export function parseManifestContent(
     };
   }
 
+  if (lower === 'pom.xml') {
+    const pom = parsePomXml(rawContent);
+    return {
+      fileName,
+      url,
+      ecosystem: 'java',
+      packageName: pom.artifactId,
+      workspaces: [],
+      dependencies: pom.dependencies,
+      scripts: ['mvn test', 'mvn package'],
+    };
+  }
+
+  if (lower === 'build.gradle' || lower === 'build.gradle.kts') {
+    const gradle = parseBuildGradle(rawContent);
+    return {
+      fileName,
+      url,
+      ecosystem: 'java',
+      workspaces: [],
+      dependencies: gradle.dependencies,
+      scripts: ['gradle test', 'gradle build'],
+    };
+  }
+
   if (lower === 'cmakelists.txt') {
     const projName = rawContent.match(/project\s*\(\s*([a-zA-Z0-9._-]+)/i)?.[1];
     const subdirs = Array.from(rawContent.matchAll(/add_subdirectory\s*\(\s*([^)\s]+)/gi))
@@ -547,14 +614,25 @@ export async function fetchLiveGitHubDataset(
 
   const manifestEntry = findEntry([
     'package.json',
+    'pom.xml',
+    'build.gradle',
+    'build.gradle.kts',
     'gemfile',
     'cargo.toml',
     'go.mod',
     'pyproject.toml',
     'cmakelists.txt',
   ]);
+  const dockerfileEntry = findEntry(['dockerfile']);
+  const composeEntry = findEntry([
+    'docker-compose.yml',
+    'docker-compose.yaml',
+    'compose.yml',
+    'compose.yaml',
+  ]);
   const archEntry = findEntry(['architecture.md', 'contributing.md', 'design.md']);
   const changelogEntry = findEntry(['changelog.md', 'history.md', 'releases.md']);
+  const authorEditionEntry = findEntry(['.storybook.json', 'storybook.json']);
   const docsDirEntry = findEntry(['docs', 'doc', 'documentation'], 'dir');
   const proposalDirEntry = findEntry(['rfcs', 'keps', 'adrs', 'proposals', 'text'], 'dir');
 
@@ -596,6 +674,7 @@ export async function fetchLiveGitHubDataset(
     manifestRaw,
     archRaw,
     changelogRaw,
+    authorEditionRaw,
     docsContents,
     proposalContents,
     earlyCommits,
@@ -627,6 +706,15 @@ export async function fetchLiveGitHubDataset(
           null,
           limitations,
           `Changelog (${changelogEntry.name})`,
+          fetchOpts
+        )
+      : Promise.resolve(null),
+    authorEditionEntry
+      ? fetchOptional<{ content?: string; encoding?: string; sha?: string } | null>(
+          `${base}/contents/${encodeURIComponent(authorEditionEntry.path)}`,
+          null,
+          limitations,
+          `Author Edition (${authorEditionEntry.name})`,
           fetchOpts
         )
       : Promise.resolve(null),
@@ -744,6 +832,9 @@ export async function fetchLiveGitHubDataset(
     changelogEntry && changelogText
       ? { path: changelogEntry.path, url: blobUrl(changelogEntry.path), excerpt: changelogText }
       : null;
+
+  const authorEditionText = decodeBase64Content(authorEditionRaw, 4000);
+  const authorEdition = parseAuthorEditionJson(authorEditionText);
 
   const docsEntries = Array.isArray(docsContents)
     ? docsContents.slice(0, 20).map((e) => ({ name: e.name, path: e.path, type: e.type }))
@@ -956,6 +1047,165 @@ export async function fetchLiveGitHubDataset(
     }
   });
 
+  // Universal Stack & Source Inspector (pom.xml/build.gradle, Docker, recursive tree, key source files)
+  let stackInspection: RepositoryStackInspection | null = null;
+  try {
+    const [dockerfileRawObj, composeRawObj, recursiveTreeObj] = await Promise.all([
+      dockerfileEntry
+        ? fetchOptional<{ content?: string; encoding?: string } | null>(
+            `${base}/contents/${encodeURIComponent(dockerfileEntry.path)}`,
+            null,
+            limitations,
+            'Dockerfile',
+            fetchOpts
+          )
+        : Promise.resolve(null),
+      composeEntry
+        ? fetchOptional<{ content?: string; encoding?: string } | null>(
+            `${base}/contents/${encodeURIComponent(composeEntry.path)}`,
+            null,
+            limitations,
+            `Compose (${composeEntry.name})`,
+            fetchOpts
+          )
+        : Promise.resolve(null),
+      fetchOptional<{ tree?: Array<{ path?: string; type?: string }> } | null>(
+        `${base}/git/trees/${encodeURIComponent(defaultBranch)}?recursive=1`,
+        null,
+        limitations,
+        'Repository tree',
+        fetchOpts
+      ),
+    ]);
+
+    const treePaths = Array.isArray(recursiveTreeObj?.tree)
+      ? recursiveTreeObj.tree
+          .filter((item) => item.type === 'blob' && typeof item.path === 'string')
+          .map((item) => item.path as string)
+      : topLevelEntries.map((e) => e.path);
+
+    const dockerfileRaw = decodeBase64Content(dockerfileRawObj);
+    const composeRaw = decodeBase64Content(composeRawObj);
+    const manifestDecoded = decodeBase64Content(manifestRaw);
+    const pomInfo =
+      manifestEntry?.name.toLowerCase() === 'pom.xml' && manifestDecoded
+        ? parsePomXml(manifestDecoded)
+        : null;
+    const gradleJavaVersion =
+      (manifestEntry?.name.toLowerCase() === 'build.gradle' ||
+        manifestEntry?.name.toLowerCase() === 'build.gradle.kts') &&
+      manifestDecoded
+        ? parseBuildGradle(manifestDecoded).javaVersion
+        : undefined;
+
+    // For focused / solo / low-PR repositories, inspect up to 4 key source files in memory
+    // (Controller, Service, Client, Config) to power concrete, evidence-backed engineering insights.
+    const sourceSnippets: Record<string, string> = {};
+    if (mergedPulls.length < 5 && treePaths.length > 0) {
+      const candidateFiles = treePaths
+        .filter((p) => {
+          const lower = p.toLowerCase();
+          const isTestPath =
+            (!lower.includes('src/main/') &&
+              (lower.includes('src/test/') || lower.includes('/tests/') || lower.includes('__tests__'))) ||
+            /\.(test|spec)\.|Tests?\.java$/i.test(p);
+          return (
+            !isTestPath &&
+            (/\.(java|kt|ts|tsx|js|py|go|rs|rb)$/i.test(p) ||
+              /application\.(properties|ya?ml)$/i.test(p))
+          );
+        })
+        .sort((a, b) => {
+          const score = (f: string) =>
+            /(controller|router|handler)/i.test(f)
+              ? 0
+              : /(client|gateway|adapter|http)/i.test(f)
+                ? 1
+                : /(service|usecase)/i.test(f)
+                  ? 2
+                  : /application\.(properties|ya?ml)/i.test(f)
+                    ? 3
+                    : 4;
+          return score(a) - score(b);
+        })
+        .slice(0, 4);
+
+      const fetchedSnippets = await Promise.all(
+        candidateFiles.map((filePath) =>
+          fetchOptional<{ content?: string; encoding?: string } | null>(
+            `${base}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}`,
+            null,
+            limitations,
+            `Source (${filePath})`,
+            fetchOpts
+          ).then((raw) => ({ filePath, text: decodeBase64Content(raw) }))
+        )
+      );
+      for (const item of fetchedSnippets) {
+        if (item.text) {
+          sourceSnippets[item.filePath] = item.text.slice(0, 6000);
+        }
+      }
+    }
+
+    stackInspection = buildStackInspection({
+      treePaths,
+      readme: readmeExcerpt,
+      manifestDependencies: manifestSummary?.dependencies ?? [],
+      pomInfo,
+      gradleJavaVersion,
+      dockerfileRaw,
+      composeRaw,
+      sourceSnippets,
+    });
+  } catch {
+    stackInspection = null;
+  }
+
+  // Capture git blob SHAs of key root files directly from already-fetched GitHub Contents API responses (0 extra requests).
+  const KEY_FILE_NAMES = new Set([
+    'readme.md',
+    'readme',
+    'package.json',
+    'pom.xml',
+    'build.gradle',
+    'build.gradle.kts',
+    'dockerfile',
+    'docker-compose.yml',
+    'docker-compose.yaml',
+    'gemfile',
+    'cargo.toml',
+    'go.mod',
+    'pyproject.toml',
+    'cmakelists.txt',
+    'architecture.md',
+    'contributing.md',
+    'design.md',
+    'changelog.md',
+    'history.md',
+    'releases.md',
+  ]);
+  const keyFileBlobShas: Record<string, string> = {};
+  if (Array.isArray(rootContents)) {
+    for (const entry of rootContents as Array<RawGitHubContentEntry & { sha?: string }>) {
+      if (entry.type === 'file' && entry.sha && KEY_FILE_NAMES.has(entry.name.toLowerCase())) {
+        keyFileBlobShas[entry.path] = entry.sha;
+      }
+    }
+  }
+  const recordRawSha = (filePath: string | undefined, raw: { sha?: string } | null | undefined) => {
+    if (filePath && raw?.sha && !keyFileBlobShas[filePath]) {
+      keyFileBlobShas[filePath] = raw.sha;
+    }
+  };
+  recordRawSha(
+    (readmeRaw as { path?: string; sha?: string } | null)?.path ?? 'README.md',
+    readmeRaw as { sha?: string } | null
+  );
+  recordRawSha(manifestEntry?.path, manifestRaw as { sha?: string } | null);
+  recordRawSha(archEntry?.path, archRaw as { sha?: string } | null);
+  recordRawSha(changelogEntry?.path, changelogRaw as { sha?: string } | null);
+
   return {
     repo: repoData,
     readmeExcerpt,
@@ -978,6 +1228,10 @@ export async function fetchLiveGitHubDataset(
     migrationEvidence,
     incidentEvidence,
     gitArchive,
+    keyFileBlobShas,
+    authorEdition,
+    readme: readmeExcerpt,
+    stackInspection,
     releases,
     contributors,
     limitations,

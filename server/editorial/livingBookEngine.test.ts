@@ -139,4 +139,38 @@ describe('livingBookEngine — incremental editions & Living Changelog (Etapa 2C
       prodClosing?.body?.some((b) => resolveLocalizedText(b).includes('Edition 2'))
     ).toBe(true);
   });
+
+  it('tracks key file git blob SHAs and flags affected chapters when a key file changes', () => {
+    const ds1 = makeDataset('aaaa1111bbbb2222');
+    ds1.keyFileBlobShas = {
+      'README.md': '1111111111111111111111111111111111111111',
+      Gemfile: '2222222222222222222222222222222222222222',
+    };
+
+    const ed1 = applyLivingBookState(
+      generateStoryBookFromLiveGitHub(ds1),
+      null,
+      ds1,
+      '2026-01-01T10:00:00Z'
+    );
+    expect(ed1.livingBook?.trackedBlobShas).toEqual(ds1.keyFileBlobShas);
+
+    const ds2 = makeDataset('cccc3333dddd4444', 5);
+    ds2.keyFileBlobShas = {
+      'README.md': '9999999999999999999999999999999999999999', // changed!
+      Gemfile: '2222222222222222222222222222222222222222',
+    };
+
+    const ed2 = applyLivingBookState(
+      generateStoryBookFromLiveGitHub(ds2),
+      ed1,
+      ds2,
+      '2026-01-12T10:00:00Z'
+    );
+    expect(ed2.livingBook?.editionNumber).toBe(2);
+    expect(ed2.livingBook?.changelog[0].changedKeyFiles).toEqual(['README.md']);
+    expect(ed2.livingBook?.changelog[0].affectedChapters?.length).toBeGreaterThanOrEqual(1);
+    expect(ed2.livingBook?.changelog[0].affectedChapters?.[0].changedFiles).toContain('README.md');
+    expect(ed2.livingBook?.changelog[0].summary).toContain('Key files changed: README.md');
+  });
 });

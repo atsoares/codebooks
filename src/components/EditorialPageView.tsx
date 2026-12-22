@@ -1,10 +1,43 @@
 import type { CSSProperties } from 'react';
+import { classificationLabel, uiCopy } from '../lib/i18n';
 import {
   resolveLocalizedText,
   type BookVisualIdentity,
-  type EvidenceClassification,
+  type EditorialBookPart,
   type StoryPage,
 } from '../types/storybook';
+
+const PART_ORDER: EditorialBookPart[] = ['architecture', 'features', 'decisions', 'gotchas'];
+
+function inferPart(category: string, part?: EditorialBookPart): EditorialBookPart {
+  if (part) return part;
+  if (category === 'engineering_challenges' || category === 'unshipped') return 'gotchas';
+  if (category === 'technical_decisions' || category === 'decisions') return 'decisions';
+  if (
+    category === 'product_evolution' ||
+    category === 'feature_histories' ||
+    category === 'community_collaboration' ||
+    category === 'evolution' ||
+    category === 'people'
+  ) {
+    return 'features';
+  }
+  return 'architecture';
+}
+
+function partHeadingLabel(part: EditorialBookPart, lang: string): string {
+  const isPt = lang === 'pt-BR';
+  switch (part) {
+    case 'architecture':
+      return isPt ? 'I · ARQUITETURA & CONCEITOS' : 'I · ARCHITECTURE & CONCEPTS';
+    case 'features':
+      return isPt ? 'II · FEATURES & EVOLUÇÃO' : 'II · FEATURES & EVOLUTION';
+    case 'decisions':
+      return isPt ? 'III · DECISÕES & TRADE-OFFS' : 'III · DECISIONS & TRADE-OFFS';
+    case 'gotchas':
+      return isPt ? 'IV · GOTCHAS & LIÇÕES' : 'IV · GOTCHAS & LESSONS';
+  }
+}
 
 export interface PageMarginInsight {
   lens: 'developer' | 'product';
@@ -20,19 +53,6 @@ interface EditorialPageViewProps {
   includeTestId?: boolean;
   onNavigateToPage?: (pageNumber: number) => void;
   marginInsight?: PageMarginInsight | null;
-}
-
-function classificationTag(c: EvidenceClassification): string {
-  switch (c) {
-    case 'verified_fact':
-      return 'Verified Fact';
-    case 'evidence_interpretation':
-      return 'Interpretation';
-    case 'editorial_summary':
-      return 'Editorial Summary';
-    case 'illustrative_demo':
-      return 'Illustrative Demo';
-  }
 }
 
 /**
@@ -93,7 +113,7 @@ export function EditorialPageView({
           {page.eyebrow ? resolveLocalizedText(page.eyebrow, readingLanguage) : ''}
         </span>
         <span className={`ed-class-tag ed-class-${page.classification}`}>
-          {classificationTag(page.classification)}
+          {classificationLabel(page.classification, readingLanguage)}
         </span>
       </header>
 
@@ -118,44 +138,86 @@ export function EditorialPageView({
           </div>
         )}
 
-        {page.layout === 'table-of-contents' && (
-          <div className="ed-toc-layout">
-            <h2 className="ed-page-heading">
-              {resolveLocalizedText(page.headline, readingLanguage)}
-            </h2>
-            {page.lead && (
-              <p className="ed-page-lead">
-                {renderHighlightedLead(
-                  resolveLocalizedText(page.lead, readingLanguage),
-                  marginInsight
-                )}
-              </p>
-            )}
-            <ol className="ed-toc-list">
-              {page.tocEntries?.map((entry) => {
-                const titleText = resolveLocalizedText(entry.title, readingLanguage);
-                return (
-                  <li key={entry.chapterId} className="ed-toc-item">
-                    <button
-                      type="button"
-                      className="ed-toc-link"
-                      data-toc-page={entry.startPageNumber}
-                      aria-label={`Go to Chapter ${entry.chapterNumber}: ${titleText}, page ${entry.startPageNumber}`}
-                      onClick={() => onNavigateToPage?.(entry.startPageNumber)}
-                    >
-                      <span className="ed-toc-num">{entry.chapterNumber}</span>
-                      <div className="ed-toc-info">
-                        <span className="ed-toc-title">{titleText}</span>
-                        <span className="ed-toc-period">{entry.period}</span>
+        {page.layout === 'table-of-contents' && (() => {
+          const entries = page.tocEntries ?? [];
+          // Render 4-Part section headers ONLY when entries are already in monotonic Part order
+          // (all newly generated books are sorted by Part before numbering). Never scramble
+          // chapter numbers or page numbers on legacy cached books!
+          const partRank: Record<EditorialBookPart, number> = {
+            architecture: 0,
+            features: 1,
+            decisions: 2,
+            gotchas: 3,
+          };
+          let isMonotonicByPart = entries.length > 0;
+          let maxRankSeen = -1;
+          for (const e of entries) {
+            const r = partRank[inferPart(e.category, e.part)];
+            if (r < maxRankSeen) {
+              isMonotonicByPart = false;
+              break;
+            }
+            maxRankSeen = r;
+          }
+
+          const renderEntryRow = (entry: NonNullable<StoryPage['tocEntries']>[number]) => {
+            const titleText = resolveLocalizedText(entry.title, readingLanguage);
+            return (
+              <li key={entry.chapterId} className="ed-toc-item">
+                <button
+                  type="button"
+                  className="ed-toc-link"
+                  data-toc-page={entry.startPageNumber}
+                  aria-label={`Go to Chapter ${entry.chapterNumber}: ${titleText}, page ${entry.startPageNumber}`}
+                  onClick={() => onNavigateToPage?.(entry.startPageNumber)}
+                >
+                  <span className="ed-toc-num">{entry.chapterNumber}</span>
+                  <div className="ed-toc-info">
+                    <span className="ed-toc-title">{titleText}</span>
+                    <span className="ed-toc-period">{entry.period}</span>
+                  </div>
+                  <span className="ed-toc-page">p. {entry.startPageNumber}</span>
+                </button>
+              </li>
+            );
+          };
+
+          return (
+            <div className="ed-toc-layout">
+              <h2 className="ed-page-heading">
+                {resolveLocalizedText(page.headline, readingLanguage)}
+              </h2>
+              {page.lead && (
+                <p className="ed-page-lead">
+                  {renderHighlightedLead(
+                    resolveLocalizedText(page.lead, readingLanguage),
+                    marginInsight
+                  )}
+                </p>
+              )}
+              <div className="ed-toc-grouped">
+                {isMonotonicByPart ? (
+                  PART_ORDER.map((partKey) => {
+                    const items = entries.filter(
+                      (e) => inferPart(e.category, e.part) === partKey
+                    );
+                    if (items.length === 0) return null;
+                    return (
+                      <div key={partKey} className="ed-toc-part-group">
+                        <div className={`ed-toc-part-label ed-toc-part-${partKey}`}>
+                          {partHeadingLabel(partKey, readingLanguage)}
+                        </div>
+                        <ol className="ed-toc-list">{items.map(renderEntryRow)}</ol>
                       </div>
-                      <span className="ed-toc-page">p. {entry.startPageNumber}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        )}
+                    );
+                  })
+                ) : (
+                  <ol className="ed-toc-list">{entries.map(renderEntryRow)}</ol>
+                )}
+              </div>
+            </div>
+          );
+        })()}
 
         {page.layout === 'reader-orientation' && page.orientation && (
           <div className="ed-orientation-layout">
@@ -172,20 +234,20 @@ export function EditorialPageView({
             )}
             <div className="ed-orientation-grid">
               <div className="ed-orientation-block">
-                <div className="ed-decision-label">Intended Audience</div>
+                <div className="ed-decision-label">{uiCopy(readingLanguage).intendedAudience}</div>
                 <p className="ed-body-para">
                   {resolveLocalizedText(page.orientation.audience, readingLanguage)}
                 </p>
               </div>
               <div className="ed-orientation-block">
-                <div className="ed-decision-label">Prerequisites</div>
+                <div className="ed-decision-label">{uiCopy(readingLanguage).prerequisites}</div>
                 <p className="ed-body-para">
                   {resolveLocalizedText(page.orientation.prerequisites, readingLanguage)}
                 </p>
               </div>
               {page.orientation.learningOutcomes.length > 0 && (
                 <div className="ed-orientation-block">
-                  <div className="ed-decision-label">What You Will Explore</div>
+                  <div className="ed-decision-label">{uiCopy(readingLanguage).whatYouWillLearn}</div>
                   <ul className="ed-clean-list">
                     {page.orientation.learningOutcomes.map((item, idx) => (
                       <li key={idx}>{resolveLocalizedText(item, readingLanguage)}</li>
@@ -195,7 +257,10 @@ export function EditorialPageView({
               )}
             </div>
             <div className="ed-orientation-freshness">
-              <span>Latest verified evidence: {page.orientation.latestEvidenceDate}</span>
+              <span>
+                {readingLanguage === 'pt-BR' ? 'Última evidência verificada: ' : 'Latest verified evidence: '}
+                {page.orientation.latestEvidenceDate}
+              </span>
             </div>
           </div>
         )}
@@ -303,7 +368,7 @@ export function EditorialPageView({
               {resolveLocalizedText(page.headline, readingLanguage)}
             </h2>
             <div className="ed-decision-card">
-              <div className="ed-decision-label">Question / Proposal</div>
+              <div className="ed-decision-label">{uiCopy(readingLanguage).evidenceQuestion}</div>
               <p className="ed-decision-question">
                 {renderHighlightedLead(
                   resolveLocalizedText(page.decision.question, readingLanguage),
@@ -311,14 +376,18 @@ export function EditorialPageView({
                 )}
               </p>
 
-              <div className="ed-decision-label">Context</div>
+              <div className="ed-decision-label">
+                {readingLanguage === 'pt-BR' ? 'Contexto' : 'Context'}
+              </div>
               <p className="ed-body-para">
                 {resolveLocalizedText(page.decision.context, readingLanguage)}
               </p>
 
               {page.decision.alternatives.length > 0 && (
                 <>
-                  <div className="ed-decision-label">Alternatives & Paths</div>
+                  <div className="ed-decision-label">
+                    {readingLanguage === 'pt-BR' ? 'Alternativas & Caminhos' : 'Alternatives & Paths'}
+                  </div>
                   <ul className="ed-clean-list">
                     {page.decision.alternatives.map((alt, i) => (
                       <li key={i}>{resolveLocalizedText(alt, readingLanguage)}</li>
@@ -327,7 +396,7 @@ export function EditorialPageView({
                 </>
               )}
 
-              <div className="ed-decision-label">Recorded Outcome</div>
+              <div className="ed-decision-label">{uiCopy(readingLanguage).recordedOutcome}</div>
               <p className="ed-decision-outcome">
                 {resolveLocalizedText(page.decision.outcome, readingLanguage)}
               </p>
@@ -460,7 +529,17 @@ export function EditorialPageView({
                   {resolveLocalizedText(page.codeSnippet.caption, readingLanguage)}
                 </figcaption>
                 <pre className="ed-code-block">
-                  <code>{page.codeSnippet.code}</code>
+                  <code>
+                    {readingLanguage === 'pt-BR' && page.codeSnippet.language === 'text'
+                      ? page.codeSnippet.code
+                          .replace(/Documented purpose and problem space/g, 'Propósito documentado e espaço do problema')
+                          .replace(/How the repository structure organizes its core[^.\n]*/g, 'Como a estrutura do repositório organiza seus módulos centrais')
+                          .replace(/What remains undocumented about day-one origins/g, 'O que permanece sem documentação sobre a origem inicial')
+                          .replace(/Core module topology and workspace boundaries/g, 'Topologia central de módulos e fronteiras do workspace')
+                          .replace(/Key external dependencies and toolchain scripts/g, 'Principais dependências externas e scripts de build/testes')
+                          .replace(/Documented architectural conventions and unknowns/g, 'Convenções arquiteturais documentadas e lacunas em aberto')
+                      : page.codeSnippet.code}
+                  </code>
                 </pre>
               </figure>
             )}

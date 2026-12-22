@@ -111,10 +111,16 @@ export function parseCookieValue(cookieHeader: string | undefined, name: string)
   return undefined;
 }
 
-export function buildSessionCookieHeader(sessionId: string, maxAgeSeconds = 28_800): string {
-  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionId)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}`;
+export function buildSessionCookieHeader(
+  sessionId: string,
+  maxAgeSeconds = 28_800,
+  secure = false
+): string {
+  const secureAttr = secure ? '; Secure' : '';
+  return `${SESSION_COOKIE_NAME}=${encodeURIComponent(sessionId)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAgeSeconds}${secureAttr}`;
 }
 
-export function buildClearSessionCookieHeader(): string {
-  return `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`;
+export function buildClearSessionCookieHeader(secure = false): string {
+  const secureAttr = secure ? '; Secure' : '';
+  return `${SESSION_COOKIE_NAME}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0${secureAttr}`;
 }

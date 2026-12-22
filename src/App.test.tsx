@@ -74,10 +74,11 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
       screen.getByRole('button', { name: /Open Sound, Open Source & Community/i })
     ).toBeInTheDocument();
 
-    // Screen 02: Project Book Cover (clean coffee-table cover, zero elastic)
+    // Screen 02: Project Book Cover (Proposal 01 — clean editorial cover; Author Studio hidden for non-owners)
     fireEvent.click(reactBookBtn);
     expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
-    expect(screen.getByText('Source & Credibility:')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Colophon & Engine/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Customize Cover/i })).not.toBeInTheDocument();
 
     // Screen 03: Flipbook Reading Experience + Click TOC Chapter + Dual Post-Its (no top perspective tabs)
     fireEvent.click(screen.getByRole('button', { name: 'Open Book →' }));
@@ -88,7 +89,8 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     // Clicking Chapter 02 in Table of Contents navigates to its spread
     const tocButtons = await screen.findAllByRole('button', { name: /Go to Chapter/i });
     expect(tocButtons.length).toBeGreaterThanOrEqual(2);
-    fireEvent.click(tocButtons[1]);
+    const chapter02Btn = screen.getByRole('button', { name: /Go to Chapter 02:/i });
+    fireEvent.click(chapter02Btn);
     expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
     // Post-Its are removed; instead Margin Notes highlights carry distinct non-repeating insight tooltips

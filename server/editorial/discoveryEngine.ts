@@ -13,6 +13,7 @@ import type {
   RepositoryUnderstanding,
 } from '../../src/types/editorial';
 import type { RawGitHubDataset } from '../github/githubClient';
+import { classifyRepositoryArchetype } from './repositoryArchetype';
 
 const BOT_OR_TRIVIAL_REGEX =
   /^(chore|ci|build|deps|bump|dependabot|renovate|update readme|typo|merge branch|revert)/i;
@@ -1868,6 +1869,321 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       },
       relatedDiscoveryIds: [],
     });
+  }
+
+  // =========================================================================
+  // Archetype-Aware Deep-Dive Chapters for Solo Services & Constrained Systems
+  // (Ensures small/solo repos like Java APIs or challenges become rich 4-chapter books)
+  // =========================================================================
+  const archetype = classifyRepositoryArchetype(dataset);
+  const stack = dataset.stackInspection;
+
+  if (
+    (archetype.id === 'solo_service' || archetype.id === 'constrained_system') &&
+    stack
+  ) {
+    // 1) Layered Architecture, Stack & Integration Technique (Part I)
+    const layerParts: string[] = [];
+    if (stack.layers.controllers.length > 0) {
+      layerParts.push(
+        `Controllers (${stack.layers.controllers.map((p) => p.split('/').pop()).slice(0, 3).join(', ')})`
+      );
+    }
+    if (stack.layers.services.length > 0) {
+      layerParts.push(
+        `Services (${stack.layers.services.map((p) => p.split('/').pop()).slice(0, 3).join(', ')})`
+      );
+    }
+    if (stack.layers.clients.length > 0) {
+      layerParts.push(
+        `External Clients (${stack.layers.clients.map((p) => p.split('/').pop()).slice(0, 3).join(', ')})`
+      );
+    }
+    if (stack.layers.models.length > 0) {
+      layerParts.push(
+        `Models/DTOs (${stack.layers.models.map((p) => p.split('/').pop()).slice(0, 3).join(', ')})`
+      );
+    }
+    if (stack.testFiles.length > 0) {
+      layerParts.push(
+        `Tests (${stack.testFiles.map((p) => p.split('/').pop()).slice(0, 3).join(', ')})`
+      );
+    }
+
+    const existingGenericArchIdx = discoveries.findIndex(
+      (d) => d.title.startsWith('System Architecture, Dependencies')
+    );
+
+    if (layerParts.length > 0 || stack.frameworks.length > 0 || stack.docker.hasDockerfile) {
+      if (existingGenericArchIdx >= 0) {
+        discoveries.splice(existingGenericArchIdx, 1);
+      }
+      const archEv: DiscoveryEvidenceItem[] = [];
+      if (dataset.manifestSummary) {
+        archEv.push({
+          id: 'ev-solo-manifest',
+          sourceType: 'manifest',
+          identifier: dataset.manifestSummary.fileName,
+          url: dataset.manifestSummary.url,
+          summary: `${stack.runtimeVersion ? `${stack.runtimeVersion} · ` : ''}${stack.frameworks.join(', ') || dataset.manifestSummary.ecosystem} · dependencies: ${dataset.manifestSummary.dependencies.slice(0, 6).join(', ') || 'standard library'}`,
+          role: 'direct',
+          proves: `Verified runtime stack and dependencies declared in ${dataset.manifestSummary.fileName}.`,
+          doesNotProve: 'Runtime performance under production load.',
+        });
+      }
+      if (layerParts.length > 0) {
+        archEv.push({
+          id: 'ev-solo-layers',
+          sourceType: 'directory',
+          identifier: `src/ (${stack.treePaths.length} files)`,
+          url: `${repo.html_url}/tree/${repo.default_branch}`,
+          summary: layerParts.join(' → '),
+          role: 'direct',
+          proves: 'Observed source code partitioning across application layers.',
+          doesNotProve: 'Internal method-level coupling.',
+        });
+      }
+      if (stack.docker.hasDockerfile || stack.docker.hasCompose) {
+        archEv.push({
+          id: 'ev-solo-docker',
+          sourceType: 'manifest',
+          identifier: stack.docker.hasCompose ? 'docker-compose.yml' : 'Dockerfile',
+          url: `${repo.html_url}/blob/${repo.default_branch}/${stack.docker.hasCompose ? 'docker-compose.yml' : 'Dockerfile'}`,
+          summary: `${stack.docker.baseImage ? `Base image ${stack.docker.baseImage}` : 'Containerized'}${stack.docker.exposedPorts.length ? ` · port ${stack.docker.exposedPorts.join(', ')}` : ''}${stack.docker.resourceLimitSummary ? ` · ${stack.docker.resourceLimitSummary}` : ''}`,
+          role: 'supporting',
+          proves: 'Reproducible containerized packaging and runtime topology.',
+          doesNotProve: 'Production orchestration or autoscaling.',
+        });
+      }
+
+      const soloArchScores = buildScorecard({
+        historicalSignificance: 4,
+        technicalOrProductDepth: 5,
+        evidenceStrength: archEv.length >= 2 ? 5 : 4,
+        narrativePotential: 4,
+        readerValue: 5,
+        originality: 4,
+        researchPotential: 4,
+      });
+      const soloArchStatus = deriveLifecycleStatus(soloArchScores);
+
+      const endpointSummary =
+        stack.detectedEndpoints.length > 0
+          ? ` Exposes ${stack.detectedEndpoints.slice(0, 3).join(', ')}.`
+          : '';
+      const clientSummary =
+        stack.httpClients.length > 0
+          ? ` External integration uses ${stack.httpClients.join(', ')}.`
+          : '';
+
+      discoveries.push({
+        id: nextId(),
+        title: `Layered Architecture, Stack & API Contract in ${repo.name}`,
+        category: 'architectural_evolution',
+        status: soloArchStatus,
+        editorialHypothesis: `${repo.name} implements a ${stack.frameworks[0] ?? repo.language ?? 'focused'} service structured across ${layerParts.slice(0, 3).join(', ') || 'its source modules'}.${endpointSummary}${clientSummary}`,
+        discoverySummary: `Mapped ${stack.treePaths.length} repository files, ${stack.frameworks.length} framework(s), and ${stack.detectedEndpoints.length} endpoint(s).`,
+        whyItMatters:
+          'Understanding the exact stack, HTTP client choice, and layered boundaries explains how requests flow end-to-end from API contract to external dependencies.',
+        evidence: archEv,
+        evidenceLimitations: [
+          `Static inspection covered ${stack.inspectedFiles.length} key source file(s), root manifest, and container config; runtime profiling requires live execution.`,
+        ],
+        scores: soloArchScores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: `Concrete module map (${layerParts.slice(0, 3).join(' · ') || 'src/'}) and integration primitives (${stack.httpClients.join(', ') || stack.frameworks.join(', ') || repo.language || 'core stack'}).`,
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: `How ${repo.name} delivers its API contract${stack.hasOpenApiDocs ? ' with interactive Swagger/OpenAPI docs' : ''} and local Docker setup.`,
+            score: 4,
+          },
+        },
+        researchGaps: ['Inspect full test assertions and runtime configuration profiles.'],
+        recommendedResearch: ['Review request/response DTOs and external API error mapping.'],
+        chapterPotential: {
+          format: 'technical-deep-dive',
+          placement: derivePlacement(soloArchScores, soloArchStatus),
+          outline: [
+            `Stack & Runtime: ${[stack.runtimeVersion, ...stack.frameworks].filter(Boolean).join(' · ') || repo.language || 'Source'}`,
+            `Layers: ${layerParts.slice(0, 4).join(' → ') || 'Root source layout'}`,
+            `API & Packaging: ${stack.detectedEndpoints.slice(0, 2).join(', ') || 'Service entrypoint'}${stack.docker.hasCompose ? ' · Docker Compose' : ''}`,
+          ],
+          readerTakeaway: `How ${repo.name} structures its layers, API contract, and external integration.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
+
+    // 2) Build Journey Across Commits (Part II — turns solo commit history into a chronological story)
+    const hasEvolutionAlready = discoveries.some(
+      (d) => d.category === 'product_evolution' || d.category === 'feature_histories'
+    );
+    const substantiveSoloCommits = commits
+      .filter((c) => {
+        const msg = (c.commit.message ?? '').split('\n')[0]?.trim() ?? '';
+        return msg.length >= 6 && !/^merge /i.test(msg);
+      })
+      .slice()
+      .reverse(); // chronological oldest -> newest
+
+    if (!hasEvolutionAlready && substantiveSoloCommits.length >= 3) {
+      const sampled =
+        substantiveSoloCommits.length <= 5
+          ? substantiveSoloCommits
+          : [
+              substantiveSoloCommits[0]!,
+              substantiveSoloCommits[Math.floor(substantiveSoloCommits.length * 0.25)]!,
+              substantiveSoloCommits[Math.floor(substantiveSoloCommits.length * 0.5)]!,
+              substantiveSoloCommits[Math.floor(substantiveSoloCommits.length * 0.75)]!,
+              substantiveSoloCommits[substantiveSoloCommits.length - 1]!,
+            ];
+
+      const commitEv: DiscoveryEvidenceItem[] = sampled.map((c, idx) => {
+        const subject = (c.commit.message ?? '').split('\n')[0]?.trim() ?? 'commit';
+        return {
+          id: `ev-solo-commit-${idx}-${c.sha.slice(0, 7)}`,
+          sourceType: 'commit',
+          identifier: `commit ${c.sha.slice(0, 7)}`,
+          url: c.html_url,
+          date: shortDate(c.commit.author?.date),
+          author: c.author?.login ?? c.commit.author?.name,
+          summary: cleanExcerpt(subject, 120),
+          role: 'direct',
+          proves: `Verified build milestone on ${shortDate(c.commit.author?.date) ?? 'recorded date'}.`,
+          doesNotProve: 'Uncommitted local experiments.',
+        };
+      });
+
+      const journeyScores = buildScorecard({
+        historicalSignificance: 4,
+        technicalOrProductDepth: 4,
+        evidenceStrength: 5,
+        narrativePotential: 4,
+        readerValue: 4,
+        originality: 4,
+        researchPotential: 3,
+      });
+      const journeyStatus = deriveLifecycleStatus(journeyScores);
+
+      discoveries.push({
+        id: nextId(),
+        title: `Build Journey: How ${repo.name} Was Constructed`,
+        category: 'product_evolution',
+        status: journeyStatus,
+        editorialHypothesis: `Across ${commits.length} commits, ${repo.name} progressed from initial scaffolding to API integration, testing, and container packaging.`,
+        discoverySummary: `Chronological trace of ${sampled.length} verified commits out of ${commits.length} total commits.`,
+        whyItMatters:
+          'Even in solo or interview repositories with zero pull requests, the commit sequence reveals the engineer’s problem-solving order and iteration priorities.',
+        evidence: commitEv,
+        evidenceLimitations: [
+          'Commit messages reflect checkpoints chosen by the author and may omit intermediate local refactors.',
+        ],
+        scores: journeyScores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: 'Step-by-step engineering progression from project skeleton to working service and tests.',
+            score: 4,
+          },
+          product: {
+            relevant: true,
+            angle: 'Delivery cadence and how core requirements were prioritized over time.',
+            score: 4,
+          },
+        },
+        researchGaps: ['Inspect full commit diffs for line-level refactoring history.'],
+        recommendedResearch: ['Compare earliest commit against final HEAD to measure scope growth.'],
+        chapterPotential: {
+          format: 'historical-narrative',
+          placement: derivePlacement(journeyScores, journeyStatus),
+          outline: sampled.slice(0, 3).map((c) => {
+            const subject = (c.commit.message ?? '').split('\n')[0]?.trim() ?? 'commit';
+            return `${shortDate(c.commit.author?.date) ?? ''} · ${cleanExcerpt(subject, 75)}`;
+          }),
+          readerTakeaway: `How ${repo.name} was built step-by-step across ${commits.length} verified commits.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
+
+    // 3) Engineering Review: Strengths & Improvement Opportunities (Part IV — Senior Engineer Audit)
+    if (stack.findings.length >= 2) {
+      const strengths = stack.findings.filter((f) => f.kind === 'strength');
+      const opportunities = stack.findings.filter((f) => f.kind === 'opportunity');
+
+      const reviewEv: DiscoveryEvidenceItem[] = stack.findings.slice(0, 5).map((f, idx) => ({
+        id: `ev-solo-review-${idx}`,
+        sourceType: 'doc',
+        identifier: f.evidenceFile ? f.evidenceFile.split('/').pop() ?? f.evidenceFile : f.area,
+        url: f.evidenceFile
+          ? `${repo.html_url}/blob/${repo.default_branch}/${f.evidenceFile}`
+          : repo.html_url,
+        summary: `${f.kind === 'strength' ? 'Strength' : 'Opportunity'}: ${f.titleEn} — ${f.detailEn}`,
+        role: 'direct',
+        proves: f.detailEn,
+        doesNotProve: 'Runtime production metrics or private requirements outside the repository.',
+      }));
+
+      const reviewScores = buildScorecard({
+        historicalSignificance: 4,
+        technicalOrProductDepth: 5,
+        evidenceStrength: 5,
+        narrativePotential: 5,
+        readerValue: 5,
+        originality: 5,
+        researchPotential: 4,
+      });
+      const reviewStatus = deriveLifecycleStatus(reviewScores);
+
+      const oppHeadline =
+        opportunities.length > 0
+          ? opportunities.slice(0, 3).map((o) => o.titleEn).join('; ')
+          : 'Core engineering baselines verified across inspected files';
+
+      discoveries.push({
+        id: nextId(),
+        title: `Engineering Review: Strengths & Improvement Opportunities`,
+        category: 'engineering_challenges',
+        status: reviewStatus,
+        editorialHypothesis: `Static inspection of ${repo.name} verified ${strengths.length} solid engineering practice(s) and surfaced ${opportunities.length} concrete improvement area(s): ${oppHeadline}.`,
+        discoverySummary: `Deterministic Senior-Engineer checklist across resilience, performance, validation, testing, and Docker operations.`,
+        whyItMatters:
+          'Reviewing resilience (timeouts, caching, parallel upstream calls), error handling, and test coverage turns a finished challenge or solo service into a concrete engineering growth roadmap.',
+        evidence: reviewEv,
+        evidenceLimitations: [
+          'Deterministic static review inspects repository structure and sampled source files; dynamic load tests and business-specific SLAs are outside static scope.',
+        ],
+        scores: reviewScores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle:
+              opportunities.length > 0
+                ? `Top actionable upgrades: ${opportunities.slice(0, 2).map((o) => o.titleEn).join(' · ')}.`
+                : 'Solid baseline engineering hygiene verified across architecture, tests, and packaging.',
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: 'Reliability, latency, and operational readiness gaps that impact real users or technical evaluations.',
+            score: 4,
+          },
+        },
+        researchGaps: ['Run live integration and load tests to measure actual p95/p99 latency.'],
+        recommendedResearch: opportunities.slice(0, 3).map((o) => `${o.titleEn}: ${o.detailEn}`),
+        chapterPotential: {
+          format: 'decision-analysis',
+          placement: derivePlacement(reviewScores, reviewStatus),
+          outline: stack.findings.slice(0, 4).map((f) => `${f.kind === 'strength' ? '[✓]' : '[→]'} ${f.titleEn}`),
+          readerTakeaway: `Concrete strengths and high-leverage engineering improvements identified in ${repo.name}.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
   }
 
   // Sort discoveries by Editorial Score descending (strongest stories first)
