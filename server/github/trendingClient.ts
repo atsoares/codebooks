@@ -488,9 +488,12 @@ export async function fetchGitHubCollection(
     }
   }
 
+  const fallbackItems = (COLLECTION_FALLBACKS[slug] ?? FALLBACK_TRENDING_REPOS.slice(0, 4)).map(
+    (item, idx) => ({ ...item, rank: idx + 1 })
+  );
   return {
     ...meta,
-    items: COLLECTION_FALLBACKS[slug] ?? FALLBACK_TRENDING_REPOS.slice(0, 4),
+    items: fallbackItems,
   };
 }
 

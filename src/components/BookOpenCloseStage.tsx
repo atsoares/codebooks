@@ -223,7 +223,7 @@ export function BookOpenCloseStage({
       data-testid={`book-transition-${mode}`}
       style={{
         ...bookVars,
-        background: `radial-gradient(ellipse at 50% 42%, rgba(230, 222, 208, ${0.4 + 0.6 * backdropOpacity}) 0%, rgba(206, 195, 176, ${0.4 + 0.6 * backdropOpacity}) 100%)`,
+        background: `radial-gradient(ellipse at 50% 42%, rgba(20, 26, 38, ${0.72 + 0.28 * backdropOpacity}) 0%, rgba(10, 12, 16, ${0.88 + 0.12 * backdropOpacity}) 100%)`,
       }}
       aria-busy="true"
       aria-label={mode === 'opening' ? 'Opening book' : 'Closing book'}

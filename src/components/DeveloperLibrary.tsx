@@ -216,6 +216,18 @@ export function DeveloperLibrary({
     }
   };
 
+  const isDedicatedShelf =
+    (shelfSource === 'public-profile' && Boolean(viewingProfile)) ||
+    (shelfSource === 'my-github' && Boolean(authUser));
+  const shelfOwnerProfile =
+    shelfSource === 'public-profile' ? viewingProfile : shelfSource === 'my-github' ? authUser : null;
+
+  useEffect(() => {
+    if (isDedicatedShelf && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [isDedicatedShelf, shelfOwnerProfile?.login]);
+
   const hasAnyForks = useMemo(() => books.some((b) => Boolean(b.isFork)), [books]);
 
   const sortedBooks = useMemo(() => {
@@ -379,7 +391,64 @@ export function DeveloperLibrary({
       </header>
 
       <div className="cb-container">
-        {/* Hero & Onboarding URL Command Bar — Centered Minimalist Studio (Prancha 07) */}
+        {/* Dedicated Profile / My GitHub Header (immediate top-of-page focus, zero scroll needed!) */}
+        {isDedicatedShelf && shelfOwnerProfile && (
+          <section className="cb-profile-banner" aria-label="Developer profile bookshelf">
+            <div className="cb-profile-banner-left">
+              {shelfOwnerProfile.avatarUrl && (
+                <img
+                  src={shelfOwnerProfile.avatarUrl}
+                  alt={`@${shelfOwnerProfile.login}`}
+                  className="cb-profile-avatar"
+                />
+              )}
+              <div>
+                <p className="cb-section-kicker" style={{ marginBottom: '0.25rem' }}>
+                  {shelfSource === 'my-github'
+                    ? isPt
+                      ? 'MINHA ESTANTE PESSOAL · GITHUB'
+                      : 'MY PERSONAL BOOKSHELF · GITHUB'
+                    : isPt
+                      ? 'ESTANTE PÚBLICA DE DESENVOLVEDOR'
+                      : 'PUBLIC DEVELOPER BOOKSHELF'}
+                </p>
+                <h1 className="cb-profile-name">
+                  {shelfOwnerProfile.name || `@${shelfOwnerProfile.login}`}
+                  <span className="cb-profile-handle">@{shelfOwnerProfile.login}</span>
+                </h1>
+                <p className="cb-section-sub">
+                  {sortedBooks.length}{' '}
+                  {isPt
+                    ? sortedBooks.length === 1
+                      ? 'repositório pronto para leitura'
+                      : 'repositórios prontos para leitura'
+                    : sortedBooks.length === 1
+                      ? 'repository ready to read'
+                      : 'repositories ready to read'}
+                </p>
+              </div>
+            </div>
+            <div className="cb-profile-banner-actions">
+              <button
+                type="button"
+                className="cb-nav-btn"
+                onClick={onResetToDefaultLibrary}
+              >
+                {isPt ? '← Voltar para Home & Trending' : '← Back to Home & Trending'}
+              </button>
+              <button
+                type="button"
+                className="cb-nav-cta"
+                onClick={onShareLibrary}
+              >
+                {isPt ? 'Compartilhar Estante' : 'Share Shelf'}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Hero & Onboarding URL Command Bar — shown on main Home view */}
+        {!isDedicatedShelf && (
         <section className="cb-hero cb-hero-centered" aria-label="Transform any repository into a book">
           <p className="cb-hero-eyebrow">
             <span className="cb-hero-dot" aria-hidden="true" />
@@ -544,9 +613,10 @@ export function DeveloperLibrary({
             </div>
           )}
         </section>
+        )}
 
-        {/* Section 01 · GitHub Trending Today (Top 4 Covers + Full Ranked Top 25 + Collections) */}
-        {trendingRepos.length > 0 && (
+        {/* Section 01 · GitHub Trending Today (Home view only) */}
+        {!isDedicatedShelf && trendingRepos.length > 0 && (
           <section className="cb-section" aria-label="GitHub Trending Today">
             <div className="cb-section-header">
               <div>
@@ -1071,8 +1141,8 @@ export function DeveloperLibrary({
           </div>
         </main>
 
-        {/* Section 03 · Most Read on Codebooks (Live Community Ranking) */}
-        {mostReadBooks.length > 0 && (
+        {/* Section 03 · Most Read on Codebooks (Home view only) */}
+        {!isDedicatedShelf && mostReadBooks.length > 0 && (
           <section className="cb-section" aria-label="Most read books on Codebooks">
             <div className="cb-section-header">
               <div>
@@ -1136,24 +1206,41 @@ export function DeveloperLibrary({
           aria-label="Sign in with GitHub"
         >
           <div className="editorial-modal-card">
-            <p className="editorial-modal-eyebrow">GITHUB AUTHENTICATION &amp; PRIVACY</p>
-            <h2 className="editorial-modal-title">Your Personal Repository Bookshelf</h2>
+            <p className="editorial-modal-eyebrow">
+              {isPt ? 'AUTENTICAÇÃO & PRIVACIDADE GITHUB' : 'GITHUB AUTHENTICATION & PRIVACY'}
+            </p>
+            <h2 className="editorial-modal-title">
+              {isPt ? 'Sua Estante Pessoal de Repositórios' : 'Your Personal Repository Bookshelf'}
+            </h2>
             <p className="editorial-modal-body">
-              Sign in with GitHub to preview your public and private repositories as a physical
-              bookshelf. Your OAuth token lives strictly in server RAM for your session.
+              {isPt
+                ? 'Entre com o GitHub para visualizar seus repositórios públicos e privados como uma biblioteca pessoal. Seu token OAuth vive estritamente na memória RAM do servidor durante a sessão.'
+                : 'Sign in with GitHub to preview your public and private repositories as a physical bookshelf. Your OAuth token lives strictly in server RAM for your session.'}
             </p>
             <ul className="editorial-modal-list">
               <li>
-                <strong>Zero Disk Storage for Private Repos:</strong> Private repositories are never
-                analyzed automatically and never written to disk or cache.
+                <strong>
+                  {isPt ? 'Zero Armazenamento em Disco:' : 'Zero Disk Storage for Private Repos:'}
+                </strong>{' '}
+                {isPt
+                  ? 'Repositórios privados nunca são analisados automaticamente e nunca são gravados em disco ou banco.'
+                  : 'Private repositories are never analyzed automatically and never written to disk or cache.'}
               </li>
               <li>
-                <strong>Explicit Consent Per Book:</strong> You confirm before any private
-                repository is transformed into an in-memory book.
+                <strong>
+                  {isPt ? 'Consentimento Explícito por Livro:' : 'Explicit Consent Per Book:'}
+                </strong>{' '}
+                {isPt
+                  ? 'Você confirma antes de qualquer repositório privado ser transformado em livro na memória.'
+                  : 'You confirm before any private repository is transformed into an in-memory book.'}
               </li>
               <li>
-                <strong>Safe Redacted Sharing:</strong> Optional share links disable all repository,
-                PR, issue, and commit URLs while keeping only public contributor profile links.
+                <strong>
+                  {isPt ? 'Compartilhamento Seguro com Redação:' : 'Safe Redacted Sharing:'}
+                </strong>{' '}
+                {isPt
+                  ? 'Links compartilhados opcionais removem URLs privadas de PRs, issues e commits, mantendo apenas perfis públicos.'
+                  : 'Optional share links disable all repository, PR, issue, and commit URLs while keeping only public contributor profile links.'}
               </li>
             </ul>
 

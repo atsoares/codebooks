@@ -143,8 +143,22 @@ export function StoryFlipBook({
     () => typeof window !== 'undefined' && window.innerWidth < 820
   );
   const isContinuousMode = isMobile || readingMode === 'pdf';
+  const computeSpreadMetrics = useCallback(() => {
+    const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const availW = Math.max(540, Math.min(vw - 64, 1000));
+    const availH = Math.max(360, Math.min(vh - 178, 640));
+    const spreadAspect = 1.54;
+    const spreadW = Math.min(availW, Math.floor(availH * spreadAspect));
+    const spreadH = Math.floor(spreadW / spreadAspect);
+    return {
+      width: Math.max(260, Math.floor(spreadW / 2)),
+      height: Math.max(340, spreadH),
+    };
+  }, []);
+
   const [useStaticFallback, setUseStaticFallback] = useState(false);
-  const [pageMetrics, setPageMetrics] = useState({ width: 458, height: 590 });
+  const [pageMetrics, setPageMetrics] = useState(() => computeSpreadMetrics());
 
   const evenPages = useMemo<Array<StoryPage | null>>(() => {
     const list: Array<StoryPage | null> =
@@ -250,25 +264,27 @@ export function StoryFlipBook({
   }, [evenPages, totalSpreads, productEdition.pages, readingLanguage]);
 
   useEffect(() => {
-    const onResize = () => {
+    let timer: number | null = null;
+    const updateMetrics = () => {
       setIsMobile(window.innerWidth < 820);
-      const el = spreadContainerRef.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        const w = Math.max(260, Math.floor(rect.width / 2));
-        const h = Math.max(360, Math.floor(rect.height));
-        setPageMetrics((prev) =>
-          Math.abs(prev.width - w) > 4 || Math.abs(prev.height - h) > 4
-            ? { width: w, height: h }
-            : prev
-        );
-      }
+      const next = computeSpreadMetrics();
+      setPageMetrics((prev) =>
+        Math.abs(prev.width - next.width) > 4 || Math.abs(prev.height - next.height) > 4
+          ? next
+          : prev
+      );
     };
-    onResize();
+    const onResize = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = window.setTimeout(updateMetrics, 120);
+    };
+    updateMetrics();
     window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
+    return () => {
+      if (timer !== null) window.clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [computeSpreadMetrics]);
 
   const processQueue = useCallback(() => {
     const instance = flipInstanceRef.current;
@@ -573,6 +589,10 @@ export function StoryFlipBook({
 
   const shellVars = {
     '--cover-base': book.visual.coverColor,
+    width: `${pageMetrics.width * 2 + 24}px`,
+    height: `${pageMetrics.height + 24}px`,
+    maxWidth: 'calc(100vw - 32px)',
+    maxHeight: 'calc(100dvh - 150px)',
   } as CSSProperties;
 
   const canPrev = isMobile ? mobilePageIndex > 0 : spreadIndex > 0;
@@ -582,7 +602,7 @@ export function StoryFlipBook({
 
   return (
     <div
-      className={`reader-screen ${isContinuousMode ? 'cb-reader-dark' : ''}`}
+      className="reader-screen cb-reader-dark"
       data-notes-visible={notesEnabled ? 'true' : 'false'}
     >
       {/* Minimal editorial top bar */}

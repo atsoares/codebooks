@@ -1762,3 +1762,181 @@
     padding-left: 2.8rem;
   }
 }
+
+/* ==========================================================================
+   Unified Dark Studio Theme for 3D Flipbook, Open/Close Stage & Bottom Bar
+   (Prepares clean Dark/Light token architecture with zero beige flicker)
+   ========================================================================== */
+.book-open-stage,
+.book-open-backdrop {
+  background: var(--cb-bg) !important;
+}
+
+.reader-screen.cb-reader-dark .story-book-shell {
+  margin: auto;
+  flex-shrink: 0;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.65);
+}
+
+.reader-screen.cb-reader-dark .spread-pages {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.reader-screen.cb-reader-dark .reader-bottom-bar {
+  position: relative;
+  z-index: 25;
+  color: var(--cb-text-muted);
+}
+
+.reader-screen.cb-reader-dark .desk-whisper-btn {
+  color: #d1d5db;
+  border: 1px solid var(--cb-hairline);
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  padding: 0.42rem 0.85rem;
+}
+
+.reader-screen.cb-reader-dark .desk-whisper-btn:hover:not(:disabled) {
+  color: #ffffff;
+  border-color: var(--cb-hairline-strong);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.reader-screen.cb-reader-dark .reader-page-counter {
+  color: var(--cb-text-muted);
+}
+
+/* ==========================================================================
+   Unified Dark Studio Modals (GitHub OAuth, Private Consent, PDF Gate, Share)
+   & Dedicated @Profile / My GitHub Shelf Banner
+   ========================================================================== */
+.editorial-modal-backdrop {
+  background: rgba(5, 7, 11, 0.78) !important;
+  backdrop-filter: blur(8px);
+}
+
+.editorial-modal-card {
+  background: #11151e !important;
+  color: var(--cb-text) !important;
+  border: 1px solid var(--cb-hairline-strong) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 28px 72px rgba(0, 0, 0, 0.65) !important;
+}
+
+.editorial-modal-eyebrow {
+  font-family: var(--cb-font-mono) !important;
+  color: var(--cb-amber) !important;
+  letter-spacing: 0.1em !important;
+}
+
+.editorial-modal-title {
+  font-family: var(--cb-font-serif) !important;
+  color: #f9fafb !important;
+}
+
+.editorial-modal-body,
+.editorial-modal-list,
+.editorial-modal-list li {
+  color: #d1d5db !important;
+}
+
+.editorial-modal-list strong {
+  color: #f9fafb !important;
+}
+
+.editorial-modal-card code {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #93c5fd !important;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+}
+
+.editorial-modal-warning {
+  background: rgba(245, 158, 11, 0.1) !important;
+  border: 1px solid rgba(245, 158, 11, 0.35) !important;
+  color: #fde68a !important;
+}
+
+.editorial-modal-card .ds-btn-primary,
+.editorial-modal-card .library-primary-btn {
+  background: var(--cb-blue-solid) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(96, 165, 250, 0.45) !important;
+  border-radius: 9px !important;
+}
+
+.editorial-modal-card .ds-btn-primary:hover,
+.editorial-modal-card .library-primary-btn:hover {
+  background: #2563eb !important;
+}
+
+.editorial-modal-card .ds-btn-secondary,
+.editorial-modal-card .library-ghost-btn {
+  background: rgba(255, 255, 255, 0.04) !important;
+  color: #e5e7eb !important;
+  border: 1px solid var(--cb-hairline-strong) !important;
+  border-radius: 9px !important;
+}
+
+.editorial-modal-card .ds-btn-secondary:hover,
+.editorial-modal-card .library-ghost-btn:hover {
+  background: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Dedicated Profile Shelf Banner */
+.cb-profile-banner {
+  margin-top: 2rem;
+  padding: 1.5rem 1.75rem;
+  border-radius: 14px;
+  background: var(--cb-surface);
+  border: 1px solid var(--cb-hairline-strong);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.cb-profile-banner-left {
+  display: flex;
+  align-items: center;
+  gap: 1.15rem;
+  min-width: 0;
+}
+
+.cb-profile-avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  border: 2px solid rgba(96, 165, 250, 0.45);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.cb-profile-name {
+  margin: 0;
+  font-family: var(--cb-font-serif);
+  font-size: 1.75rem;
+  font-weight: 500;
+  color: #f9fafb;
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.cb-profile-handle {
+  font-family: var(--cb-font-mono);
+  font-size: 0.85rem;
+  color: var(--cb-blue);
+  font-weight: 400;
+}
+
+.cb-profile-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}

@@ -68,6 +68,7 @@ export function App() {
   const [libraryTheme, setLibraryTheme] = useState<LibraryThemeId>(loadSavedLibraryTheme);
   const [readingLanguage, setReadingLanguage] = useState<ReadingLanguage>(loadSavedReadingLanguage);
   const [screen, setScreen] = useState<ScreenState>('library');
+  const [isRouteHydrated, setIsRouteHydrated] = useState(false);
   const [books, setBooks] = useState<LibraryBookSummary[]>([]);
   const [activeBook, setActiveBook] = useState<StoryBook | null>(null);
   const [perspective, setPerspective] = useState<ReadingPerspective>('developer');
@@ -161,8 +162,9 @@ export function App() {
   }, [refreshLibrary, refreshAuthStatus]);
 
   // Keep browser URL & document.title synchronized with active Codebooks screen
+  // Guarded by isRouteHydrated so F5/refresh NEVER wipes the initial URL back to '/'
   useEffect(() => {
-    if (screen === 'opening' || screen === 'closing') return;
+    if (!isRouteHydrated || screen === 'opening' || screen === 'closing') return;
     if (screen === 'library') {
       if (shelfSource === 'public-profile' && viewingProfile) {
         syncBrowserUrl({ kind: 'profile', username: viewingProfile.login });
@@ -185,7 +187,7 @@ export function App() {
       syncBrowserUrl({ kind: 'footprint', owner: activeBook.owner, repo: activeBook.repo });
       document.title = `My Footprint · ${bookTitle} — Codebooks`;
     }
-  }, [screen, activeBook, shelfSource, viewingProfile]);
+  }, [isRouteHydrated, screen, activeBook, shelfSource, viewingProfile]);
 
   // Support clean SPA routes (/book/:owner/:repo, /book/:owner/:repo/read, /u/:user, /share/:token)
   // AND browser Back/Forward navigation via popstate
@@ -203,13 +205,15 @@ export function App() {
             setBooks(myBooks);
             showShareToast(`Signed in as @${user.login} — showing your public & private shelf.`);
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => setIsRouteHydrated(true));
         return;
       }
 
       const route = parseAppRoute(window.location.pathname, window.location.search);
       if (route.kind === 'library') {
         setScreen('library');
+        setIsRouteHydrated(true);
         return;
       }
       if (route.kind === 'share') {
@@ -221,7 +225,8 @@ export function App() {
           })
           .catch(() => {
             showShareToast('Shared book link is invalid or has expired.');
-          });
+          })
+          .finally(() => setIsRouteHydrated(true));
         return;
       }
       if (route.kind === 'profile') {
@@ -232,19 +237,32 @@ export function App() {
             setBooks(profileBooks);
             setScreen('library');
           })
-          .catch(() => {});
+          .catch(() => {})
+          .finally(() => setIsRouteHydrated(true));
         return;
       }
 
-      // cover | reader | footprint
+      // cover | reader | footprint — try cache first, then live analyze if not cached yet
       void fetchStoryBook(route.owner, route.repo)
+        .catch(async () => {
+          const result = await analyzeGitHubRepository({
+            url: `https://github.com/${route.owner}/${route.repo}`,
+          });
+          if (result.book) return result.book;
+          throw new Error(result.failure?.error ?? 'Book not found');
+        })
         .then((book) => {
+          bookCacheRef.current.set(
+            `${book.owner.toLowerCase()}/${book.repo.toLowerCase()}`,
+            book
+          );
           setActiveBook(book);
           setScreen(route.kind);
         })
         .catch(() => {
-          // Stay on library if book isn't cached yet
-        });
+          setScreen('library');
+        })
+        .finally(() => setIsRouteHydrated(true));
     };
 
     applyCurrentRoute();
