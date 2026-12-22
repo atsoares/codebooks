@@ -223,13 +223,30 @@ export function createApp(options?: CreateAppOptions) {
   }>();
 
   // Global HTTP Security Headers middleware
+  const FRONTEND_CSP = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com data:",
+    "img-src 'self' data: blob: https://avatars.githubusercontent.com https://img.shields.io",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+
   app.use('*', async (c, next) => {
     await next();
     c.header('X-Content-Type-Options', 'nosniff');
     c.header('X-Frame-Options', 'DENY');
     c.header('Referrer-Policy', 'no-referrer');
     c.header('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    c.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
+    if (!c.res.headers.has('Content-Security-Policy')) {
+      c.header(
+        'Content-Security-Policy',
+        c.req.path.startsWith('/api/')
+          ? "default-src 'none'; frame-ancestors 'none'"
+          : FRONTEND_CSP
+      );
+    }
     if (isSecureCookieEnv()) {
       c.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
