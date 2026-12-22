@@ -91,6 +91,9 @@ export function classifyRepositoryArchetype(
   }
 
   // 2. Benchmark / Challenge / Competition Hub (universal structural signals)
+  const hasNativeSystemsManifest = treePaths.some((p) =>
+    /(^|\/)(Cargo\.toml|CMakeLists\.txt|meson\.build|build\.zig)$/i.test(p)
+  );
   const benchmarkEntries = new Set(
     treePaths
       .filter((p) => BENCHMARK_DIR_REGEX.test(p))
@@ -100,7 +103,10 @@ export function classifyRepositoryArchetype(
     treePaths.some((p) => LOAD_TEST_REGEX.test(p)) ||
     (topLevelEntries ?? []).some((e) => LOAD_TEST_REGEX.test(e.name));
 
-  if (benchmarkEntries.size >= 4 || (benchmarkEntries.size >= 2 && hasLoadTestHarness)) {
+  if (
+    !hasNativeSystemsManifest &&
+    (benchmarkEntries.size >= 4 || (benchmarkEntries.size >= 2 && hasLoadTestHarness))
+  ) {
     signals.push(`submission_entries=${benchmarkEntries.size}`);
     if (hasLoadTestHarness) signals.push('load_test_harness_detected');
     return {
@@ -215,12 +221,9 @@ export function classifyRepositoryArchetype(
   // 3.8. High-Performance Systems Engine (Rust / C++ / C / Go / Zig — Archetype #9)
   const isSystemsLang = Boolean(repo.language && SYSTEMS_LANG_REGEX.test(repo.language));
   const hasSystemsPaths = uniquePaths.some((p) => SYSTEMS_PATH_REGEX.test(p));
-  const hasNativeBuildManifest = uniquePaths.some((p) =>
-    /(^|\/)(Cargo\.toml|CMakeLists\.txt|meson\.build|build\.zig)$/i.test(p)
-  );
-  if (isSystemsLang && (hasSystemsPaths || hasNativeBuildManifest) && pulls.length < 5) {
+  if (isSystemsLang && (hasSystemsPaths || hasNativeSystemsManifest)) {
     signals.push(`systems_language=${repo.language}`);
-    if (hasNativeBuildManifest) signals.push('native_build_manifest');
+    if (hasNativeSystemsManifest) signals.push('native_build_manifest');
     if (hasSystemsPaths) signals.push('systems_subsystem_paths');
     return {
       id: 'systems_engine',

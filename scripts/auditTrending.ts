@@ -21,7 +21,7 @@ async function main() {
     try {
       const dataset = await fetchLiveGitHubDataset(item.owner, item.repo, { authToken: token });
       const archetype = classifyRepositoryArchetype(dataset);
-      const { book } = generateStoryBookFromLiveGitHub(dataset);
+      const book = generateStoryBookFromLiveGitHub(dataset);
       const chapters = book.editions.developer.chapters.length;
       const pages = book.editions.developer.pages.length;
       const qg = book.qualityReport?.score ?? 0;
