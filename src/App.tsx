@@ -9,6 +9,7 @@ import {
   saveReadingLanguage,
   type ReadingLanguage,
 } from './lib/i18n';
+import { buildRoutePath, parseAppRoute, syncBrowserUrl } from './lib/router';
 import {
   analyzeGitHubRepository,
   createPrivateRedactedShare,
@@ -82,6 +83,7 @@ export function App() {
   // GitHub Auth, Public Profile Shelf, Private Repo Consent & Redacted Share state
   const [authUser, setAuthUser] = useState<AuthUserProfile | null>(null);
   const [oauthConfigured, setOauthConfigured] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [viewingProfile, setViewingProfile] = useState<AuthUserProfile | null>(null);
   const [shelfSource, setShelfSource] = useState<'local' | 'my-github' | 'public-profile'>('local');
   const [pendingPrivateRepo, setPendingPrivateRepo] = useState<LibraryBookSummary | null>(null);
@@ -141,64 +143,113 @@ export function App() {
     }
   }, []);
 
+  const refreshAuthStatus = useCallback(async () => {
+    try {
+      const res = await fetchAuthMe();
+      setOauthConfigured(res.oauthConfigured);
+      setAuthUser(res.user);
+    } catch {
+      // Non-blocking if auth endpoint is unavailable in minimal mocks
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshLibrary();
-    void fetchAuthMe()
-      .then((res) => {
-        setOauthConfigured(res.oauthConfigured);
-        setAuthUser(res.user);
-      })
-      .catch(() => {
-        // Non-blocking if auth endpoint is unavailable in minimal mocks
-      });
-  }, [refreshLibrary]);
+    void refreshAuthStatus();
+  }, [refreshLibrary, refreshAuthStatus]);
 
-  // Support opening shared book URLs (?book=owner/repo&section=footprint) AND redacted private shares (?share=token)
+  // Keep browser URL & document.title synchronized with active Codebooks screen
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const shareToken = params.get('share');
-    if (shareToken) {
-      void fetchRedactedSharedBook(shareToken)
+    if (screen === 'opening' || screen === 'closing') return;
+    if (screen === 'library') {
+      if (shelfSource === 'public-profile' && viewingProfile) {
+        syncBrowserUrl({ kind: 'profile', username: viewingProfile.login });
+        document.title = `Codebooks — @${viewingProfile.login}`;
+      } else {
+        syncBrowserUrl({ kind: 'library' });
+        document.title = 'Codebooks — The Developer Library';
+      }
+      return;
+    }
+    if (!activeBook) return;
+    const bookTitle = activeBook.title.default;
+    if (screen === 'cover') {
+      syncBrowserUrl({ kind: 'cover', owner: activeBook.owner, repo: activeBook.repo });
+      document.title = `${bookTitle} — Codebooks`;
+    } else if (screen === 'reader') {
+      syncBrowserUrl({ kind: 'reader', owner: activeBook.owner, repo: activeBook.repo });
+      document.title = `Reading ${bookTitle} — Codebooks`;
+    } else if (screen === 'footprint') {
+      syncBrowserUrl({ kind: 'footprint', owner: activeBook.owner, repo: activeBook.repo });
+      document.title = `My Footprint · ${bookTitle} — Codebooks`;
+    }
+  }, [screen, activeBook, shelfSource, viewingProfile]);
+
+  // Support clean SPA routes (/book/:owner/:repo, /book/:owner/:repo/read, /u/:user, /share/:token)
+  // AND browser Back/Forward navigation via popstate
+  useEffect(() => {
+    const applyCurrentRoute = () => {
+      const params = new URLSearchParams(window.location.search);
+      const authStatus = params.get('auth');
+      if (authStatus === 'ok') {
+        syncBrowserUrl({ kind: 'library' }, true);
+        void fetchMyGitHubRepos()
+          .then(({ user, books: myBooks }) => {
+            setAuthUser(user);
+            setViewingProfile(null);
+            setShelfSource('my-github');
+            setBooks(myBooks);
+            showShareToast(`Signed in as @${user.login} — showing your public & private shelf.`);
+          })
+          .catch(() => {});
+        return;
+      }
+
+      const route = parseAppRoute(window.location.pathname, window.location.search);
+      if (route.kind === 'library') {
+        setScreen('library');
+        return;
+      }
+      if (route.kind === 'share') {
+        void fetchRedactedSharedBook(route.token)
+          .then((book) => {
+            setActiveBook(book);
+            setPerspective('developer');
+            setScreen('cover');
+          })
+          .catch(() => {
+            showShareToast('Shared book link is invalid or has expired.');
+          });
+        return;
+      }
+      if (route.kind === 'profile') {
+        void fetchPublicProfileShelf(route.username)
+          .then(({ profile, books: profileBooks }) => {
+            setViewingProfile(profile);
+            setShelfSource('public-profile');
+            setBooks(profileBooks);
+            setScreen('library');
+          })
+          .catch(() => {});
+        return;
+      }
+
+      // cover | reader | footprint
+      void fetchStoryBook(route.owner, route.repo)
         .then((book) => {
           setActiveBook(book);
-          setPerspective('developer');
-          setScreen('cover');
+          setScreen(route.kind);
         })
         .catch(() => {
-          showShareToast('Shared book link is invalid or has expired.');
+          // Stay on library if book isn't cached yet
         });
-      return;
-    }
+    };
 
-    const authStatus = params.get('auth');
-    if (authStatus === 'ok') {
-      void fetchMyGitHubRepos()
-        .then(({ user, books: myBooks }) => {
-          setAuthUser(user);
-          setViewingProfile(null);
-          setShelfSource('my-github');
-          setBooks(myBooks);
-          showShareToast(`Signed in as @${user.login} — showing your public & private shelf.`);
-        })
-        .catch(() => {});
-      return;
-    }
-
-    const sharedBook = params.get('book');
-    const sharedSection = params.get('section');
-    if (!sharedBook || !sharedBook.includes('/')) return;
-
-    const [owner, repo] = sharedBook.split('/');
-    if (!owner || !repo) return;
-
-    void fetchStoryBook(owner, repo)
-      .then((book) => {
-        setActiveBook(book);
-        setScreen(sharedSection === 'footprint' ? 'footprint' : 'cover');
-      })
-      .catch(() => {
-        // Stay on library if book isn't cached yet
-      });
+    applyCurrentRoute();
+    window.addEventListener('popstate', applyCurrentRoute);
+    return () => window.removeEventListener('popstate', applyCurrentRoute);
   }, [showShareToast]);
 
   const handleLoadMyGitHubShelf = async () => {
@@ -380,7 +431,7 @@ export function App() {
       setShowPrivateShareModal(true);
       return;
     }
-    const url = `${window.location.origin}/?book=${activeBook.owner}/${activeBook.repo}`;
+    const url = `${window.location.origin}${buildRoutePath({ kind: 'cover', owner: activeBook.owner, repo: activeBook.repo })}`;
     const msg = await copyShareUrl(url);
     showShareToast(msg);
   };
@@ -414,7 +465,7 @@ export function App() {
 
   const handleShareFootprint = async () => {
     if (!activeBook) return;
-    const url = `${window.location.origin}/?book=${activeBook.owner}/${activeBook.repo}&section=footprint`;
+    const url = `${window.location.origin}${buildRoutePath({ kind: 'footprint', owner: activeBook.owner, repo: activeBook.repo })}`;
     const msg = await copyShareUrl(url);
     showShareToast(msg);
   };
@@ -668,6 +719,8 @@ export function App() {
         shareFeedback={shareFeedback}
         authUser={authUser}
         oauthConfigured={oauthConfigured}
+        authChecked={authChecked}
+        onRecheckAuth={refreshAuthStatus}
         viewingProfile={viewingProfile}
         shelfSource={shelfSource}
         onChangeTheme={setLibraryTheme}

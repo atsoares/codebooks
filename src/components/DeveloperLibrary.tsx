@@ -59,6 +59,8 @@ interface DeveloperLibraryProps {
   shareFeedback: string | null;
   authUser: AuthUserProfile | null;
   oauthConfigured: boolean;
+  authChecked?: boolean;
+  onRecheckAuth?: () => Promise<void>;
   viewingProfile: AuthUserProfile | null;
   shelfSource: 'local' | 'my-github' | 'public-profile';
   onChangeTheme: (theme: LibraryThemeId) => void;
@@ -100,6 +102,8 @@ export function DeveloperLibrary({
   shareFeedback,
   authUser,
   oauthConfigured,
+  authChecked = true,
+  onRecheckAuth,
   viewingProfile,
   shelfSource,
   onChangeTheme,
@@ -298,7 +302,12 @@ export function DeveloperLibrary({
             <button
               type="button"
               className="study-cta-pill"
-              onClick={() => setShowLoginModal(true)}
+              onClick={() => {
+                setShowLoginModal(true);
+                if (!oauthConfigured) {
+                  void onRecheckAuth?.();
+                }
+              }}
             >
               {uiCopy(readingLanguage).signInGithub}
             </button>
@@ -807,24 +816,40 @@ export function DeveloperLibrary({
               </li>
             </ul>
 
-            {!oauthConfigured && (
+            {authChecked && !oauthConfigured && (
               <p className="editorial-modal-warning">
-                Local server OAuth is not configured yet. Add{' '}
-                <code>GITHUB_OAUTH_CLIENT_ID</code> and <code>GITHUB_OAUTH_CLIENT_SECRET</code> to
-                your local <code>.env</code> (callback:{' '}
-                <code>http://127.0.0.1:3001/api/auth/github/callback</code>), or switch to{' '}
-                <strong>@Profile</strong> above to explore any public GitHub shelf without signing
-                in.
+                {isPt ? (
+                  <>
+                    OAuth do servidor ainda não está configurado. Adicione{' '}
+                    <code>GITHUB_OAUTH_CLIENT_ID</code> e <code>GITHUB_OAUTH_CLIENT_SECRET</code> nas
+                    variáveis de ambiente (callback:{' '}
+                    <code>
+                      {typeof window !== 'undefined' ? window.location.origin : ''}/api/auth/github/callback
+                    </code>
+                    ), ou use <strong>@Profile</strong> acima para explorar qualquer estante pública.
+                  </>
+                ) : (
+                  <>
+                    Server OAuth is not configured yet. Add{' '}
+                    <code>GITHUB_OAUTH_CLIENT_ID</code> and <code>GITHUB_OAUTH_CLIENT_SECRET</code> to
+                    your server environment (callback:{' '}
+                    <code>
+                      {typeof window !== 'undefined' ? window.location.origin : ''}/api/auth/github/callback
+                    </code>
+                    ), or switch to <strong>@Profile</strong> above to explore any public GitHub shelf
+                    without signing in.
+                  </>
+                )}
               </p>
             )}
 
             <div className="editorial-modal-actions">
               <a
                 href="/api/auth/github/start"
-                className={`ds-btn ds-btn-primary ${!oauthConfigured ? 'is-disabled-link' : ''}`}
-                aria-disabled={!oauthConfigured}
+                className={`ds-btn ds-btn-primary ${authChecked && !oauthConfigured ? 'is-disabled-link' : ''}`}
+                aria-disabled={authChecked && !oauthConfigured}
                 onClick={(e) => {
-                  if (!oauthConfigured) e.preventDefault();
+                  if (authChecked && !oauthConfigured) e.preventDefault();
                 }}
               >
                 {isPt ? 'Continuar com GitHub OAuth →' : 'Continue with GitHub OAuth →'}
