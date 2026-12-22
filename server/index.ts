@@ -872,7 +872,21 @@ export function createApp(options?: CreateAppOptions) {
         .catch(() => {});
       return llmResult.book;
     }
-    return book;
+    if (llmResult.reason && llmResult.reason !== 'disabled_no_key') {
+      console.warn(
+        `[codebooks] LLM cache-upgrade fallback (${llmResult.reason}) for ${owner}/${repo}: ${llmResult.diagnostic ?? ''}`
+      );
+    }
+    return {
+      ...book,
+      editorialEngine: {
+        mode: 'deterministic',
+        fallbackReason: llmResult.diagnostic
+          ? `${llmResult.reason}: ${llmResult.diagnostic.slice(0, 120)}`
+          : llmResult.reason,
+        generatedAt: new Date().toISOString(),
+      },
+    };
   };
 
   app.get('/api/books/:owner/:repo', async (c) => {
@@ -1049,7 +1063,18 @@ export function createApp(options?: CreateAppOptions) {
               dataset,
               fetchImpl: fetchFn,
             });
-            const book = llmResult.book;
+            const book: StoryBook = llmResult.enhanced
+              ? llmResult.book
+              : {
+                  ...llmResult.book,
+                  editorialEngine: {
+                    mode: 'deterministic',
+                    fallbackReason: llmResult.diagnostic
+                      ? `${llmResult.reason}: ${llmResult.diagnostic.slice(0, 120)}`
+                      : llmResult.reason,
+                    generatedAt: new Date().toISOString(),
+                  },
+                };
             await bookRepository.save(target.owner, target.repo, book);
             if (llmResult.enhanced && llmResult.usage) {
               const status = getDefaultLlmBudgetStatus();
@@ -1078,6 +1103,10 @@ export function createApp(options?: CreateAppOptions) {
                   publicRepoSlug: singleFlightKey,
                 })
                 .catch(() => {});
+            } else if (llmResult.reason && llmResult.reason !== 'disabled_no_key') {
+              console.warn(
+                `[codebooks] LLM fallback (${llmResult.reason}) for ${singleFlightKey}: ${llmResult.diagnostic ?? ''}`
+              );
             }
             void analyticsRepository
               .record({

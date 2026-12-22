@@ -79,6 +79,16 @@ export function ColophonDrawer({
                   ? 'Gerado 100% pelo motor editorial determinístico sem chamada externa de LLM.'
                   : 'Generated 100% by the deterministic editorial engine with zero external LLM calls.'}
             </p>
+            {book.editorialEngine?.mode !== 'llm_editorial' &&
+              book.editorialEngine?.fallbackReason && (
+                <p
+                  className="colophon-text"
+                  style={{ marginTop: 6, marginBottom: 0, fontSize: '0.78rem', opacity: 0.78 }}
+                >
+                  <strong>{isPt ? 'Motivo do fallback:' : 'Fallback reason:'}</strong>{' '}
+                  <code>{book.editorialEngine.fallbackReason}</code>
+                </p>
+              )}
           </section>
 
           {book.qualityReport && (

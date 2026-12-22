@@ -2428,7 +2428,65 @@ body,
   overflow-y: auto !important;
   overflow-x: hidden !important;
   scrollbar-width: thin;
+  scrollbar-color: rgba(120, 108, 92, 0.28) transparent;
   padding-right: 4px;
+}
+
+.story-book-shell .ed-sheet-body::-webkit-scrollbar {
+  width: 4px;
+}
+
+.story-book-shell .ed-sheet-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.story-book-shell .ed-sheet-body::-webkit-scrollbar-thumb {
+  background: rgba(120, 108, 92, 0.25);
+  border-radius: 999px;
+}
+
+/* Centered Book-Generation Modal Popup */
+.cb-generating-modal {
+  max-width: 460px;
+  padding: 2rem 1.75rem;
+}
+
+.cb-generating-modal-head {
+  display: flex;
+  justify-content: center;
+}
+
+.cb-generating-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.9rem 1rem;
+  border-radius: 10px;
+  background: var(--cb-surface-elevated);
+  border: 1px solid var(--cb-hairline);
+}
+
+.cb-generating-step {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-family: var(--cb-font-mono);
+  font-size: 0.78rem;
+  color: var(--cb-text-muted);
+}
+
+.cb-generating-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--cb-blue);
+  flex-shrink: 0;
+  animation: cbPulseDot 1.6s ease-in-out infinite;
+}
+
+@keyframes cbPulseDot {
+  0%, 100% { opacity: 0.35; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.15); }
 }
 
 .story-book-shell .ed-margin-tooltip {

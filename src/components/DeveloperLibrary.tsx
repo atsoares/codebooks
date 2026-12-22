@@ -573,20 +573,48 @@ export function DeveloperLibrary({
           </div>
 
           {isAnalyzing && (
-            <div className="cb-loading-banner" role="status" aria-live="polite">
-              <CodebooksLogo
-                size="sm"
-                variant="dark"
-                loading
-                loadingLabel={
-                  isPt
-                    ? 'Lendo commits, PRs, manifestos e montando os capítulos…'
-                    : 'Reading commits, PRs, manifests, and composing chapters…'
-                }
-              />
-              <span className="cb-loading-sub">
-                {isPt ? 'Motor Editorial Determinístico' : 'Deterministic Editorial Engine'}
-              </span>
+            <div className="ds-modal-backdrop" role="dialog" aria-modal="true" aria-live="polite">
+              <div className="ds-modal cb-generating-modal">
+                <div className="cb-generating-modal-head">
+                  <CodebooksLogo size="md" variant="dark" loading />
+                </div>
+                <h2 className="ds-modal-title" style={{ marginTop: 14, textAlign: 'center' }}>
+                  {isPt
+                    ? 'Transformando repositório em livro…'
+                    : 'Transforming repository into a book…'}
+                </h2>
+                <p className="ds-modal-lead" style={{ textAlign: 'center', marginBottom: 16 }}>
+                  {isPt
+                    ? 'O Codebooks está inspecionando commits, PRs, manifestos e escrevendo os capítulos. Assim que concluir, você será levado para a capa do livro.'
+                    : 'Codebooks is inspecting commits, PRs, manifests, and composing chapters. You will be taken straight to the book cover once ready.'}
+                </p>
+                <div className="cb-generating-steps">
+                  <div className="cb-generating-step is-active">
+                    <span className="cb-generating-dot" aria-hidden="true" />
+                    <span>
+                      {isPt
+                        ? '1. Lendo commits, PRs, issues e estrutura de módulos'
+                        : '1. Reading commits, PRs, issues, and module topology'}
+                    </span>
+                  </div>
+                  <div className="cb-generating-step is-active">
+                    <span className="cb-generating-dot" aria-hidden="true" />
+                    <span>
+                      {isPt
+                        ? '2. Verificando evidências e montando o grafo causal'
+                        : '2. Verifying evidence and building the causal graph'}
+                    </span>
+                  </div>
+                  <div className="cb-generating-step is-active">
+                    <span className="cb-generating-dot" aria-hidden="true" />
+                    <span>
+                      {isPt
+                        ? '3. Escrevendo Edição Narrativa bilíngue (EN & PT-BR)'
+                        : '3. Composing bilingual Narrative Edition (EN & PT-BR)'}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
           )}
 

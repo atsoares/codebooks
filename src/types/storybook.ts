@@ -322,6 +322,7 @@ export interface StoryBook {
     mode: 'deterministic' | 'llm_editorial';
     model?: string;
     generatedAt?: string;
+    fallbackReason?: string;
   };
   qualityReport?: import('./editorial').BookQualityReport;
   limitations: LocalizedText[];

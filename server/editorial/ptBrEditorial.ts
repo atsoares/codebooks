@@ -106,6 +106,12 @@ const EXACT_PHRASES: Record<string, string> = {
     'A inspeção estática verifica a topologia de diretórios e manifestos sem executar sessões de agentes.',
   'Registry Taxonomy & Directory Conventions': 'Taxonomia do Catálogo & Convenções de Diretórios',
   'Anatomy of a Reusable Skill / Plugin Manifest': 'Anatomia de um Manifesto de Skill / Plugin',
+  'Internal execution model, compiler/runtime boundaries, and invariants governing state and rendering.':
+    'Modelo interno de execução, fronteiras de compilador/runtime e invariantes de estado e renderização.',
+  'Changes to core runtime semantics ripple through every downstream application and library.':
+    'Mudanças na semântica do runtime central reverberam por todas as aplicações e bibliotecas dependentes.',
+  'How modular packaging and documented architecture enable contributors and ecosystem integrations.':
+    'Como o empacotamento modular e a arquitetura documentada viabilizam contribuidores e integrações do ecossistema.',
   'Agent Compatibility & Composition Patterns': 'Compatibilidade entre Agentes & Padrões de Composição',
 };
 
@@ -117,6 +123,11 @@ const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
   [/^Deletion as a Feature: Capabilities Deliberately Removed(.*)$/, (_, rest) => `Deleção como Feature: Capacidades Removidas Deliberadamente${rest}`],
   [/^Longitudinal Evolution Across Eras(.*)$/, (_, rest) => `Evolução Longitudinal Através das Eras${rest}`],
   [/^Extensibility, Plugins & Isolation Boundaries in (.+)$/, (_, name) => `Extensibilidade, Plugins & Fronteiras de Isolamento em ${name}`],
+  [/^Core Runtime, Compiler & Rendering Semantics in (.+)$/, (_, name) => `Runtime Central, Compilador & Semântica de Renderização em ${name}`],
+  [/^Compatibility, Security & Platform Constraints in (.+)$/, (_, name) => `Compatibilidade, Segurança & Restrições de Plataforma em ${name}`],
+  [/^How (.+?) navigated (.+?) through concrete, traceable engineering compromises\.$/, (_, name, topic) => `Como ${name} conduziu ${topic} através de trade-offs concretos e rastreáveis.`],
+  [/^Across (\d+) high-discussion issues, (.+?) reveals how (.+?) shaped recurring engineering decisions and system boundaries\.$/, (_, n, name, topic) => `Em ${n} issues de alta discussão, ${name} revela como ${topic} moldou decisões recorrentes de engenharia e fronteiras do sistema.`],
+  [/^Full commit history \(([^)]+)\) was indexed via blobless git; full PR review comments and GitHub Discussions remain outside this summary\.$/, (_, count) => `Todo o histórico de commits (${count}) foi indexado via git blobless; comentários completos de revisão de PR e GitHub Discussions permanecem fora deste resumo.`],
   [/^API Design Debates & Specification Governance in (.+)$/, (_, name) => `Debates de Design de API & Governança de Especificações em ${name}`],
   [/^System Architecture, Dependencies & Module Map(.*)$/, (_, rest) => `Arquitetura do Sistema, Dependências & Mapa de Módulos${rest}`],
   [/^Release Milestones & Product Turning Points(.*)$/, (_, rest) => `Marcos de Release & Pontos de Virada do Produto${rest}`],
