@@ -19,7 +19,7 @@ ENV NODE_ENV=production
 ENV PORT=3001
 
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm install --no-save tsx
+RUN npm ci --omit=dev && npm install -g tsx
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server ./server
@@ -35,4 +35,4 @@ EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD sh -c 'wget -qO- "http://127.0.0.1:${PORT:-3001}/api/health" || exit 1'
 
-CMD ["./node_modules/.bin/tsx", "server/index.ts"]
+CMD ["tsx", "server/index.ts"]
