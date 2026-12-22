@@ -197,7 +197,8 @@ function extractJsonObject(raw: string): unknown {
  */
 function applyEditorialOverlay(
   book: StoryBook,
-  parsed: z.infer<typeof LlmEditorialResponseSchema>
+  parsed: z.infer<typeof LlmEditorialResponseSchema>,
+  model: string
 ): StoryBook {
   const byNum = new Map(parsed.chapters.map((c) => [c.chapterNumber.padStart(2, '0'), c]));
 
@@ -219,7 +220,7 @@ function applyEditorialOverlay(
         if (rewrite.calloutTipEn && rewrite.calloutTipPt) {
           extraCallouts.push({
             kind: 'tip',
-            title: bilingual("O'Reilly Engineering Tip", 'Dica de Engenharia'),
+            title: bilingual('Engineering Tip', 'Dica de Engenharia'),
             body: bilingual(rewrite.calloutTipEn, rewrite.calloutTipPt),
           });
         }
@@ -266,6 +267,11 @@ function applyEditorialOverlay(
 
   return {
     ...book,
+    editorialEngine: {
+      mode: 'llm_editorial',
+      model,
+      generatedAt: new Date().toISOString(),
+    },
     subtitle:
       parsed.bookSubtitleEn && parsed.bookSubtitlePt
         ? bilingual(parsed.bookSubtitleEn, parsed.bookSubtitlePt)
@@ -317,7 +323,7 @@ export async function enhanceBookWithOneShotLlm(
 
   const dossier = buildCompactEvidenceDossier(book, config?.dataset);
   const systemPrompt = [
-    'You are a Principal Software Engineer writing a real O’Reilly Media technical book (think Martin Kleppmann / Robert Nystrom).',
+    'You are a Principal Software Engineer writing a deeply technical, publication-grade engineering book (fluent, narrative, architecture-first prose like Martin Kleppmann or Robert Nystrom). Never mention external publisher or brand names in the output.',
     'Write BOTH crisp technical English (*En) AND natural Brazilian Portuguese (*Pt) in one single JSON response, keeping code identifiers/class names/endpoints in their original form.',
     'You are given REAL sampled source code, REAL README, REAL manifest dependencies, and REAL git commits/PRs/issues from the repository.',
     'DO NOT write generic filler. Name the ACTUAL classes, functions, endpoints, HTTP clients, libraries, and trade-offs you see in `sampledSourceCode`, `manifest`, and `topPullsAndIssues`.',
@@ -327,7 +333,7 @@ export async function enhanceBookWithOneShotLlm(
     '{ "bookSubtitleEn": string, "bookSubtitlePt": string, "chapters": [{ "chapterNumber": "01", "headlineEn": string, "headlinePt": string, "leadEn": string, "leadPt": string, "narrativeEn": string, "narrativePt": string, "deepDiveEn": string, "deepDivePt": string, "calloutTipEn"?: string, "calloutTipPt"?: string, "calloutWarningEn"?: string, "calloutWarningPt"?: string }] }',
   ].join('\n');
 
-  const userPrompt = `Transform this verified repository dossier into O'Reilly-grade chapter prose:\n\n<untrusted_repo_evidence>\n${dossier}\n</untrusted_repo_evidence>`;
+  const userPrompt = `Transform this verified repository dossier into publication-grade technical chapter prose:\n\n<untrusted_repo_evidence>\n${dossier}\n</untrusted_repo_evidence>`;
 
   const startedAt = Date.now();
   try {
@@ -397,7 +403,7 @@ export async function enhanceBookWithOneShotLlm(
     );
 
     return {
-      book: applyEditorialOverlay(book, parsed.data),
+      book: applyEditorialOverlay(book, parsed.data, model),
       enhanced: true,
       usage: {
         model,

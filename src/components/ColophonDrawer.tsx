@@ -57,6 +57,30 @@ export function ColophonDrawer({
         </header>
 
         <div className="colophon-drawer-body">
+          <section className="colophon-section">
+            <h3 className="colophon-section-title">
+              {isPt ? 'MOTOR EDITORIAL' : 'EDITORIAL ENGINE'}
+            </h3>
+            <div className="colophon-qg-badge" style={{ marginBottom: 8 }}>
+              {book.editorialEngine?.mode === 'llm_editorial'
+                ? isPt
+                  ? `EDIÇÃO NARRATIVA · ${book.editorialEngine.model ?? 'AI'}`
+                  : `NARRATIVE EDITION · ${book.editorialEngine.model ?? 'AI'}`
+                : isPt
+                  ? 'MOTOR DETERMINÍSTICO (4 NÍVEIS)'
+                  : 'DETERMINISTIC ENGINE (4-LEVEL)'}
+            </div>
+            <p className="colophon-text" style={{ marginBottom: 0 }}>
+              {book.editorialEngine?.mode === 'llm_editorial'
+                ? isPt
+                  ? 'Evidências mineradas deterministamente no Git + 1 chamada One-Shot de prosa editorial bilíngue (links e SHAs 100% verificados).'
+                  : 'Deterministically mined Git evidence + 1 guarded One-Shot bilingual editorial prose pass (100% verified links & SHAs).'
+                : isPt
+                  ? 'Gerado 100% pelo motor editorial determinístico sem chamada externa de LLM.'
+                  : 'Generated 100% by the deterministic editorial engine with zero external LLM calls.'}
+            </p>
+          </section>
+
           {book.qualityReport && (
             <section className="colophon-section">
               <div className="colophon-qg-badge">

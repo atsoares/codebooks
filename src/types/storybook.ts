@@ -318,6 +318,11 @@ export interface StoryBook {
   livingBook?: LivingBookState;
   /** Optional official author customization parsed from `.storybook.json` in the repo root. */
   authorEdition?: AuthorEditionConfig;
+  editorialEngine?: {
+    mode: 'deterministic' | 'llm_editorial';
+    model?: string;
+    generatedAt?: string;
+  };
   qualityReport?: import('./editorial').BookQualityReport;
   limitations: LocalizedText[];
   evidenceSummary: {

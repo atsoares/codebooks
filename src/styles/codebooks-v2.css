@@ -2387,3 +2387,54 @@
   gap: 0.6rem;
   flex-wrap: wrap;
 }
+
+/* ==========================================================================
+   Final Fixes: Global Sticky TOC (html/body overflow-x: clip),
+   Light Mode TOC Hover, Flipbook Unclipped Content, & AI Editorial Badge
+   ========================================================================== */
+
+/* Override storybook.css line 10 (overflow-x: hidden on html/body kills position: sticky!) */
+html,
+body,
+#root {
+  overflow-x: clip !important;
+}
+
+/* Fix Light Mode hover on Dual Reader left CHAPTERS rail */
+:root[data-theme='light'] .reader-screen.cb-reader-dark .cb-dual-toc-btn:hover {
+  background: rgba(24, 24, 27, 0.06) !important;
+  color: #18181b !important;
+}
+
+/* Never clip text at the bottom of Flipbook 3D pages + tighter TOC/Orientation rhythm */
+.story-book-shell .editorial-page-content {
+  overflow-y: auto !important;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+
+.story-book-shell .ed-toc-item {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.story-book-shell .ed-orientation-grid {
+  gap: 8px;
+}
+
+.story-book-shell .ed-clean-list li {
+  margin-bottom: 2px;
+  line-height: 1.38;
+}
+
+/* Discreet AI Editorial Edition pill on Cover */
+.cb-llm-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  background: rgba(59, 130, 246, 0.16);
+  border: 1px solid rgba(96, 165, 250, 0.42);
+  color: var(--cb-blue);
+  font-weight: 600;
+}

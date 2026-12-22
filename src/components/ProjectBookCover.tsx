@@ -316,6 +316,14 @@ export function ProjectBookCover({
           )}
 
           <p className="colophon-quiet-hint cb-cover-quiet-hint">
+            {book.editorialEngine?.mode === 'llm_editorial' && (
+              <>
+                <span className="cb-llm-badge">
+                  ✦ {isPt ? 'Edição Narrativa' : 'Narrative Edition'}
+                </span>{' '}
+                ·{' '}
+              </>
+            )}
             {provenanceText} ·{' '}
             <button
               type="button"
