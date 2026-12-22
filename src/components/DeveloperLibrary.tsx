@@ -1,14 +1,19 @@
-import { useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
-import {
-  LIBRARY_THEMES,
-  type LibraryThemeId,
-} from '../types/libraryTheme';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import type { LibraryThemeId } from '../types/libraryTheme';
 import {
   resolveLocalizedText,
   type LibraryBookSummary,
 } from '../types/storybook';
 import { uiCopy, type ReadingLanguage } from '../lib/i18n';
-import type { AnalyzeErrorResult, AuthUserProfile } from '../lib/storybookApi';
+import {
+  fetchMostReadBooks,
+  fetchTrendingRepos,
+  type AnalyzeErrorResult,
+  type AuthUserProfile,
+  type MostReadBookItem,
+  type TrendingRepoItem,
+} from '../lib/storybookApi';
+import { CodebooksLogo } from './CodebooksLogo';
 import { CoverArtwork } from './CoverArtwork';
 import { LanguageToggle } from './LanguageToggle';
 
@@ -18,6 +23,39 @@ type CommandMode = 'repo' | 'profile';
 const SHELF_ORDER_STORAGE_KEY = 'storybook:shelf-order:v1';
 const SHELF_SORT_STORAGE_KEY = 'storybook:shelf-sort:v1';
 const RECOMMENDED_STORAGE_KEY = 'storybook:recommended-ids:v1';
+
+const LANGUAGE_COLORS: Record<string, string> = {
+  typescript: '#3B82F6',
+  javascript: '#F59E0B',
+  python: '#60A5FA',
+  rust: '#F97316',
+  ruby: '#E11D48',
+  go: '#06B6D4',
+  java: '#EF4444',
+  kotlin: '#A855F7',
+  swift: '#FB923C',
+  'c++': '#8B5CF6',
+  c: '#94A3B8',
+  'c#': '#22C55E',
+  php: '#818CF8',
+  shell: '#10B981',
+  markdown: '#60A5FA',
+};
+
+function getLanguageColor(language?: string | null, fallback?: string): string {
+  const key = (language ?? '').trim().toLowerCase();
+  if (key && LANGUAGE_COLORS[key]) {
+    return LANGUAGE_COLORS[key];
+  }
+  return fallback || '#60A5FA';
+}
+
+function formatStarCount(stars: number): string {
+  if (stars >= 1000) {
+    return `${(stars / 1000).toFixed(stars >= 10000 ? 0 : 1)}k`;
+  }
+  return String(stars);
+}
 
 function readStoredSortMode(): SortMode {
   try {
@@ -74,23 +112,17 @@ interface DeveloperLibraryProps {
   onLogout: () => Promise<void>;
 }
 
-function provenanceLabel(provenance: LibraryBookSummary['provenance']): string {
-  if (provenance === 'live_github') return 'Verified Live GitHub';
-  if (provenance === 'cached_github') return 'Cached GitHub Analysis';
-  return 'Illustrative Demo';
-}
-
-function chunkIntoBays(books: LibraryBookSummary[], perBay = 9): LibraryBookSummary[][] {
-  if (books.length === 0) return [[]];
-  const bays: LibraryBookSummary[][] = [];
-  for (let i = 0; i < books.length; i += perBay) {
-    bays.push(books.slice(i, i + perBay));
+function provenanceLabel(
+  provenance: LibraryBookSummary['provenance'],
+  isPt: boolean
+): string {
+  if (provenance === 'live_github') {
+    return isPt ? 'GitHub Ao Vivo Verificado' : 'Verified Live GitHub';
   }
-  // Ensure at least 2 architectural bays when there is space so the reading room feels authentic
-  if (bays.length === 1 && bays[0].length >= 6) {
-    bays.push([]);
+  if (provenance === 'cached_github') {
+    return isPt ? 'Análise GitHub em Cache' : 'Cached GitHub Analysis';
   }
-  return bays;
+  return isPt ? 'Demo Ilustrativa' : 'Illustrative Demo';
 }
 
 export function DeveloperLibrary({
@@ -106,7 +138,6 @@ export function DeveloperLibrary({
   onRecheckAuth,
   viewingProfile,
   shelfSource,
-  onChangeTheme,
   onChangeReadingLanguage,
   onSelectBook,
   onAnalyzeRepo,
@@ -137,10 +168,28 @@ export function DeveloperLibrary({
   const [commandInput, setCommandInput] = useState('');
   const [hideForks, setHideForks] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
-  const [showThemeSettings, setShowThemeSettings] = useState(false);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [trendingRepos, setTrendingRepos] = useState<TrendingRepoItem[]>([]);
+  const [mostReadBooks, setMostReadBooks] = useState<MostReadBookItem[]>([]);
+  const [isLiveMostRead, setIsLiveMostRead] = useState(false);
   const commandInputRef = useRef<HTMLInputElement | null>(null);
   const isPt = readingLanguage === 'pt-BR';
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetchTrendingRepos().then((items) => {
+      if (!cancelled) setTrendingRepos(items);
+    });
+    void fetchMostReadBooks().then((result) => {
+      if (!cancelled) {
+        setMostReadBooks(result.items);
+        setIsLiveMostRead(result.isLiveRanking);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const hasAnyForks = useMemo(() => books.some((b) => Boolean(b.isFork)), [books]);
 
@@ -195,8 +244,6 @@ export function DeveloperLibrary({
   const activePreview =
     sortedBooks.find((b) => b.id === hoveredId) ?? sortedBooks[0] ?? null;
 
-  const shelfBays = useMemo(() => chunkIntoBays(sortedBooks, 9), [sortedBooks]);
-
   const handleUnifiedSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const raw = commandInput.trim();
@@ -206,7 +253,10 @@ export function DeveloperLibrary({
       commandMode === 'profile' || (raw.startsWith('@') && !raw.includes('/'));
 
     if (looksLikeProfile) {
-      const cleaned = raw.replace(/^@/, '').replace(/^https?:\/\/github\.com\//i, '').split('/')[0];
+      const cleaned = raw
+        .replace(/^@/, '')
+        .replace(/^https?:\/\/github\.com\//i, '')
+        .split('/')[0];
       if (!cleaned) return;
       await onExploreProfileShelf(cleaned);
       return;
@@ -215,576 +265,649 @@ export function DeveloperLibrary({
     await onAnalyzeRepo(raw);
   };
 
+  const handleOpenMostRead = (item: MostReadBookItem) => {
+    const existing = books.find(
+      (b) =>
+        b.owner.toLowerCase() === item.owner.toLowerCase() &&
+        b.repo.toLowerCase() === item.repo.toLowerCase()
+    );
+    if (existing) {
+      onSelectBook(existing);
+      return;
+    }
+    void onAnalyzeRepo(`https://github.com/${item.owner}/${item.repo}`);
+  };
+
   return (
-    <div className="study-library-screen" data-library-theme={libraryTheme}>
-      {/* Concept 01 — The Green Reading Room Top Bar */}
-      <header className="study-top-bar">
-        <div className="study-brand">
-          <h1 className="study-brand-title">
-            Codebooks{' '}
-            <span className="study-brand-sep" aria-hidden="true">
-              —
-            </span>{' '}
-            <span className="study-brand-edition">
+    <div className="cb-home-screen" data-library-theme={libraryTheme}>
+      {/* Sticky Minimalist Dark Editorial Header */}
+      <header className="cb-topbar">
+        <div className="cb-topbar-inner">
+          <button
+            type="button"
+            className="cb-topbar-brand"
+            onClick={onResetToDefaultLibrary}
+            aria-label="Codebooks — The Developer Library"
+          >
+            <CodebooksLogo size="md" variant="dark" showDotDev />
+            <span className="cb-topbar-divider" aria-hidden="true" />
+            <span className="cb-topbar-edition">
               {isPt ? 'A Biblioteca do Desenvolvedor' : 'The Developer Library'}
             </span>
-          </h1>
-          <p className="study-brand-sub">
-            {isPt ? 'Uma trajetória em repositórios.' : 'A lifetime in repositories.'}
-            {viewingProfile ? (
-              <span className="study-context-pill">
-                @{viewingProfile.login} · {isPt ? 'Estante Pública' : 'Public Shelf'}
-              </span>
-            ) : authUser ? (
-              <span className="study-context-pill study-context-personal">
-                @{authUser.login} · {books.length}{' '}
-                {isPt
-                  ? books.length === 1
-                    ? 'livro'
-                    : 'livros'
-                  : books.length === 1
-                    ? 'book'
-                    : 'books'}
-              </span>
-            ) : null}
-          </p>
-        </div>
-
-        <nav className="study-top-nav" aria-label="Library controls">
-          <button
-            type="button"
-            className={`study-pill-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
-            onClick={onResetToDefaultLibrary}
-          >
-            {isPt ? 'A Estante' : 'The Shelf'}
           </button>
 
-          <button
-            type="button"
-            className="study-pill-btn"
-            onClick={() => setShowThemeSettings((v) => !v)}
-            aria-expanded={showThemeSettings}
-          >
-            {isPt ? 'Tema: Estúdio' : 'Theme: Study'}
-          </button>
-
-          <button type="button" className="study-pill-btn" onClick={onShareLibrary}>
-            {uiCopy(readingLanguage).shareLibrary}
-          </button>
-
-          {onChangeReadingLanguage && (
-            <LanguageToggle
-              value={readingLanguage}
-              onChange={onChangeReadingLanguage}
-              variant="study"
-            />
-          )}
-
-          {authUser ? (
-            <>
-              <button
-                type="button"
-                className={`study-pill-btn ${shelfSource === 'my-github' ? 'is-active' : ''}`}
-                onClick={() => void onLoadMyGitHubShelf()}
-                disabled={isAnalyzing}
-              >
-                {uiCopy(readingLanguage).shelfMyGithub}
-              </button>
-              <button
-                type="button"
-                className="study-pill-btn"
-                onClick={() => void onLogout()}
-              >
-                {uiCopy(readingLanguage).signOut}
-              </button>
-            </>
-          ) : (
+          <nav className="cb-topbar-nav" aria-label="Library controls">
             <button
               type="button"
-              className="study-cta-pill"
-              onClick={() => {
-                setShowLoginModal(true);
-                if (!oauthConfigured) {
-                  void onRecheckAuth?.();
-                }
-              }}
+              className={`cb-nav-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
+              onClick={onResetToDefaultLibrary}
             >
-              {uiCopy(readingLanguage).signInGithub}
+              {isPt ? 'A Estante' : 'The Shelf'}
             </button>
-          )}
 
-          {showThemeSettings && (
-            <div
-              className="library-theme-popover study-theme-popover"
-              role="dialog"
-              aria-label="Library Theme Settings"
-            >
-              <div className="theme-popover-title">Library Presentation Theme</div>
-              <p className="theme-popover-note">
-                Changes only the library atmosphere. Book covers and contents stay consistent.
-              </p>
-              <div className="theme-option-list">
-                {LIBRARY_THEMES.map((theme) => (
-                  <button
-                    key={theme.id}
-                    type="button"
-                    className="theme-option-btn"
-                    aria-pressed={libraryTheme === theme.id}
-                    disabled={!theme.implemented}
-                    onClick={() => {
-                      if (theme.implemented) {
-                        onChangeTheme(theme.id);
-                        setShowThemeSettings(false);
-                      }
-                    }}
-                  >
-                    <span className="theme-option-name">
-                      {theme.name}
-                      {!theme.implemented && <em className="theme-soon-tag"> · Coming soon</em>}
-                    </span>
-                    <span className="theme-option-desc">{theme.description}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </nav>
-      </header>
-
-      {/* Unified Command Bar (Repo URL | @Profile + Sort) */}
-      <section className="study-command-bar" aria-label="Add repository or explore public profile">
-        <form className="study-command-shell" onSubmit={handleUnifiedSubmit}>
-          <div className="study-mode-switch" role="group" aria-label="Input mode">
-            <button
-              type="button"
-              className={`study-mode-btn ${commandMode === 'repo' ? 'is-active' : ''}`}
-              aria-pressed={commandMode === 'repo'}
-              onClick={() => setCommandMode('repo')}
-            >
-              Repo URL
+            <button type="button" className="cb-nav-btn" onClick={onShareLibrary}>
+              {uiCopy(readingLanguage).shareLibrary}
             </button>
-            <button
-              type="button"
-              className={`study-mode-btn ${commandMode === 'profile' ? 'is-active' : ''}`}
-              aria-pressed={commandMode === 'profile'}
-              onClick={() => setCommandMode('profile')}
-            >
-              @Profile
-            </button>
-          </div>
 
-          <input
-            ref={commandInputRef}
-            type="text"
-            className="study-command-input"
-            value={commandInput}
-            onChange={(e) => setCommandInput(e.target.value)}
-            placeholder={
-              commandMode === 'repo'
-                ? 'https://github.com/reactjs/rfcs or paste any repository...'
-                : 'Enter any GitHub @username to browse their public shelf...'
-            }
-            aria-label={
-              commandMode === 'repo'
-                ? 'GitHub repository URL'
-                : 'GitHub username to explore public shelf'
-            }
-            disabled={isAnalyzing}
-          />
+            {onChangeReadingLanguage && (
+              <LanguageToggle
+                value={readingLanguage}
+                onChange={onChangeReadingLanguage}
+                variant="study"
+              />
+            )}
 
-          <button
-            type="submit"
-            className="study-command-submit"
-            disabled={isAnalyzing || !commandInput.trim()}
-          >
-            {isAnalyzing
-              ? isPt
-                ? 'Analisando…'
-                : 'Analyzing…'
-              : commandMode === 'repo'
-                ? isPt
-                  ? 'Criar Livro'
-                  : 'Create Book'
-                : isPt
-                  ? 'Ver Estante'
-                  : 'View Shelf'}
-          </button>
-        </form>
-
-        <div className="study-sort-group" role="group" aria-label="Sort bookshelf">
-          <span className="study-sort-label">{isPt ? 'ORDENAR:' : 'SORT:'}</span>
-          {(
-            [
-              ['recent', isPt ? 'Recentes' : 'Recent'],
-              ['chronological', isPt ? 'Cronológico' : 'Chronological'],
-              ['category', isPt ? 'Categoria' : 'Category'],
-              ['custom', isPt ? 'Minha Ordem' : 'Custom'],
-            ] as Array<[SortMode, string]>
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              className={`study-sort-btn ${sortMode === id ? 'is-active' : ''}`}
-              aria-pressed={sortMode === id}
-              onClick={() => setSortMode(id)}
-            >
-              {label}
-            </button>
-          ))}
-          {hasAnyForks && (
-            <button
-              type="button"
-              className={`study-sort-btn ${hideForks ? 'is-active' : ''}`}
-              aria-pressed={hideForks}
-              onClick={() => setHideForks((v) => !v)}
-              title={
-                isPt
-                  ? 'Ocultar repositórios forkados da sua estante'
-                  : 'Hide forked repositories from your shelf'
-              }
-            >
-              {hideForks
-                ? isPt
-                  ? 'Forks Ocultos'
-                  : 'Forks Hidden'
-                : isPt
-                  ? 'Ocultar Forks'
-                  : 'Hide Forks'}
-            </button>
-          )}
-        </div>
-      </section>
-
-      {shareFeedback && <div className="study-toast">{shareFeedback}</div>}
-
-      {analyzeFailure && (
-        <div className="study-error-wrap">
-          <div className="library-error-banner" role="alert">
-            <span>{analyzeFailure.error}</span>
-            {analyzeFailure.hasIllustrativeFallback &&
-              analyzeFailure.owner &&
-              analyzeFailure.repo && (
+            {authUser ? (
+              <>
                 <button
                   type="button"
-                  className="library-fallback-btn"
-                  onClick={() =>
-                    void onAnalyzeRepo(`${analyzeFailure.owner}/${analyzeFailure.repo}`, true)
-                  }
+                  className={`cb-nav-btn ${shelfSource === 'my-github' ? 'is-active' : ''}`}
+                  onClick={() => void onLoadMyGitHubShelf()}
+                  disabled={isAnalyzing}
                 >
-                  Open Curated Illustrative Demo Instead
+                  {uiCopy(readingLanguage).shelfMyGithub}
+                </button>
+                <button
+                  type="button"
+                  className="cb-nav-btn"
+                  onClick={() => void onLogout()}
+                >
+                  {uiCopy(readingLanguage).signOut}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="cb-nav-cta"
+                onClick={() => {
+                  setShowLoginModal(true);
+                  if (!oauthConfigured) {
+                    void onRecheckAuth?.();
+                  }
+                }}
+              >
+                {uiCopy(readingLanguage).signInGithub}
+              </button>
+            )}
+          </nav>
+        </div>
+      </header>
+
+      <div className="cb-container">
+        {/* Hero & Onboarding URL Command Bar */}
+        <section className="cb-hero" aria-label="Transform any repository into a book">
+          <p className="cb-hero-eyebrow">
+            <span className="cb-hero-dot" aria-hidden="true" />
+            {isPt ? 'Uma trajetória em repositórios.' : 'A lifetime in repositories.'}
+          </p>
+
+          <h1 className="cb-hero-title">
+            {isPt
+              ? 'Transforme repositórios GitHub em livros técnicos com evidências reais.'
+              : 'Turn GitHub repositories into evidence-backed engineering books.'}
+          </h1>
+
+          <p className="cb-hero-sub">
+            {isPt
+              ? 'Cole qualquer repositório ou explore um @perfil para gerar capítulos sobre arquitetura, decisões, evolução e pontos de melhoria — 100% determinístico e com zero armazenamento em disco para repositórios privados.'
+              : 'Paste any repository URL or explore a @profile to read architecture, trade-offs, evolution, and engineering takeaways — 100% deterministic with zero disk storage for private repos.'}
+          </p>
+
+          {(viewingProfile || authUser) && (
+            <div className="cb-hero-context-row">
+              {viewingProfile ? (
+                <span className="cb-context-badge">
+                  @{viewingProfile.login} · {isPt ? 'Estante Pública' : 'Public Shelf'}
+                </span>
+              ) : authUser ? (
+                <span className="cb-context-badge">
+                  @{authUser.login} · {books.length}{' '}
+                  {isPt
+                    ? books.length === 1
+                      ? 'livro'
+                      : 'livros'
+                    : books.length === 1
+                      ? 'book'
+                      : 'books'}
+                </span>
+              ) : null}
+            </div>
+          )}
+
+          <form className="cb-command-form" onSubmit={handleUnifiedSubmit}>
+            <div className="cb-mode-switch" role="group" aria-label="Input mode">
+              <button
+                type="button"
+                className={`cb-mode-btn ${commandMode === 'repo' ? 'is-active' : ''}`}
+                aria-pressed={commandMode === 'repo'}
+                onClick={() => setCommandMode('repo')}
+              >
+                Repo URL
+              </button>
+              <button
+                type="button"
+                className={`cb-mode-btn ${commandMode === 'profile' ? 'is-active' : ''}`}
+                aria-pressed={commandMode === 'profile'}
+                onClick={() => setCommandMode('profile')}
+              >
+                @Profile
+              </button>
+            </div>
+
+            <input
+              ref={commandInputRef}
+              type="text"
+              className="cb-command-input"
+              value={commandInput}
+              onChange={(e) => setCommandInput(e.target.value)}
+              placeholder={
+                commandMode === 'repo'
+                  ? 'github.com/owner/repo'
+                  : isPt
+                    ? '@usuario para explorar estante pública...'
+                    : '@username to browse their public shelf...'
+              }
+              aria-label={
+                commandMode === 'repo'
+                  ? 'GitHub repository URL'
+                  : 'GitHub username to explore public shelf'
+              }
+              disabled={isAnalyzing}
+            />
+
+            <button
+              type="submit"
+              className="cb-command-submit"
+              disabled={isAnalyzing || !commandInput.trim()}
+            >
+              {isAnalyzing
+                ? isPt
+                  ? 'Gerando…'
+                  : 'Generating…'
+                : commandMode === 'repo'
+                  ? isPt
+                    ? 'Gerar Livro →'
+                    : 'Generate Book →'
+                  : isPt
+                    ? 'Ver Estante →'
+                    : 'View Shelf →'}
+            </button>
+          </form>
+
+          {isAnalyzing && (
+            <div className="cb-loading-banner" role="status" aria-live="polite">
+              <CodebooksLogo
+                size="sm"
+                variant="dark"
+                loading
+                loadingLabel={
+                  isPt
+                    ? 'Lendo commits, PRs, manifestos e montando os capítulos…'
+                    : 'Reading commits, PRs, manifests, and composing chapters…'
+                }
+              />
+              <span className="cb-loading-sub">
+                {isPt ? 'Motor Editorial Determinístico' : 'Deterministic Editorial Engine'}
+              </span>
+            </div>
+          )}
+
+          {shareFeedback && <div className="cb-toast">{shareFeedback}</div>}
+
+          {analyzeFailure && (
+            <div className="cb-error-banner" role="alert">
+              <span>{analyzeFailure.error}</span>
+              {analyzeFailure.hasIllustrativeFallback &&
+                analyzeFailure.owner &&
+                analyzeFailure.repo && (
+                  <button
+                    type="button"
+                    className="cb-nav-btn"
+                    onClick={() =>
+                      void onAnalyzeRepo(
+                        `${analyzeFailure.owner}/${analyzeFailure.repo}`,
+                        true
+                      )
+                    }
+                  >
+                    {isPt
+                      ? 'Abrir Demo Ilustrativa'
+                      : 'Open Curated Illustrative Demo Instead'}
+                  </button>
+                )}
+            </div>
+          )}
+        </section>
+
+        {/* Section 01 · GitHub Trending Today (Collectible O'Reilly Dark Mode Covers) */}
+        {trendingRepos.length > 0 && (
+          <section className="cb-section" aria-label="GitHub Trending Today">
+            <div className="cb-section-header">
+              <div>
+                <p className="cb-section-kicker">
+                  {isPt ? '01 · GITHUB TRENDING HOJE' : '01 · GITHUB TRENDING TODAY'}
+                </p>
+                <h2 className="cb-section-title">
+                  {isPt ? 'Em alta no GitHub, prontos para ler' : 'Trending on GitHub, ready to read'}
+                </h2>
+                <p className="cb-section-sub">
+                  {isPt
+                    ? 'Clique em qualquer capa colecionável para abrir ou gerar o livro completo.'
+                    : 'Select any collectible edition to open or generate its full engineering book.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="cb-book-grid">
+              {trendingRepos.map((item) => {
+                const langColor = getLanguageColor(item.language);
+                return (
+                  <button
+                    key={item.fullName}
+                    type="button"
+                    className="cb-book-card"
+                    style={{ '--lang-color': langColor } as CSSProperties}
+                    disabled={isAnalyzing}
+                    onClick={() => void onAnalyzeRepo(item.url)}
+                    aria-label={`Read trending book ${item.title} (${item.fullName})`}
+                  >
+                    <span className="cb-book-topbar" aria-hidden="true" />
+                    <span className="cb-book-spine-groove" aria-hidden="true" />
+                    <div className="cb-book-inner">
+                      <div className="cb-book-meta-row">
+                        <span className="cb-book-lang">{item.language}</span>
+                        <span className="cb-book-badge">★ {formatStarCount(item.stars)}</span>
+                      </div>
+
+                      <div className="cb-book-artwork-wrap" aria-hidden="true">
+                        <CoverArtwork
+                          motif={item.motif}
+                          accent={langColor}
+                          className="cb-book-artwork"
+                        />
+                      </div>
+
+                      <h3 className="cb-book-title">{item.title}</h3>
+                      <p className="cb-book-repo">{item.fullName}</p>
+                      <p className="cb-book-desc">{item.description}</p>
+
+                      <div className="cb-book-footer">
+                        <span>{isPt ? 'Edição Trending' : 'Trending Edition'}</span>
+                        <span className="cb-book-cta-hint">
+                          {isPt ? 'Ler →' : 'Read →'}
+                        </span>
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Section 02 · Personal & Curated Bookshelf */}
+        <main className="cb-section" aria-label="Project books shelf">
+          <div className="cb-section-header">
+            <div>
+              <p className="cb-section-kicker">
+                {viewingProfile
+                  ? isPt
+                    ? `02 · ESTANTE DE @${viewingProfile.login.toUpperCase()}`
+                    : `02 · @${viewingProfile.login.toUpperCase()}'S BOOKSHELF`
+                  : shelfSource === 'my-github' && authUser
+                    ? isPt
+                      ? `02 · MINHA ESTANTE (@${authUser.login.toUpperCase()})`
+                      : `02 · MY BOOKSHELF (@${authUser.login.toUpperCase()})`
+                    : isPt
+                      ? '02 · BIBLIOTECA & COLEÇÃO'
+                      : '02 · LIBRARY & COLLECTION'}
+              </p>
+              <h2 className="cb-section-title">
+                {isPt
+                  ? `${sortedBooks.length} ${sortedBooks.length === 1 ? 'volume na estante' : 'volumes na estante'}`
+                  : `${sortedBooks.length} ${sortedBooks.length === 1 ? 'volume on the shelf' : 'volumes on the shelf'}`}
+              </h2>
+            </div>
+
+            <div className="cb-sort-controls" role="group" aria-label="Sort bookshelf">
+              {(
+                [
+                  ['recent', isPt ? 'Recentes' : 'Recent'],
+                  ['chronological', isPt ? 'Cronológico' : 'Chronological'],
+                  ['category', isPt ? 'Categoria' : 'Category'],
+                  ['custom', isPt ? 'Minha Ordem' : 'Custom'],
+                ] as Array<[SortMode, string]>
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`cb-sort-chip ${sortMode === id ? 'is-active' : ''}`}
+                  aria-pressed={sortMode === id}
+                  onClick={() => setSortMode(id)}
+                >
+                  {label}
+                </button>
+              ))}
+              {hasAnyForks && (
+                <button
+                  type="button"
+                  className={`cb-sort-chip ${hideForks ? 'is-active' : ''}`}
+                  aria-pressed={hideForks}
+                  onClick={() => setHideForks((v) => !v)}
+                >
+                  {hideForks
+                    ? isPt
+                      ? 'Forks Ocultos'
+                      : 'Forks Hidden'
+                    : isPt
+                      ? 'Ocultar Forks'
+                      : 'Hide Forks'}
                 </button>
               )}
+            </div>
           </div>
-        </div>
-      )}
 
-      {/* Forest-Green Architectural Bookcase with Brass Under-Shelf Lighting & Walnut Ledges */}
-      <main className="study-bookcase" aria-label="Project books shelf">
-        {shelfBays.map((bayBooks, bayIdx) => {
-          const isLastBay = bayIdx === shelfBays.length - 1;
-          return (
-            <section key={bayIdx} className="study-shelf-bay" aria-label={`Bookshelf row ${bayIdx + 1}`}>
-              <div className="study-brass-light" aria-hidden="true" />
-              {bayIdx === 0 && (
-                <div className="study-shelf-plaque">
-                  <span className="study-shelf-plaque-label">
-                    {isPt
-                      ? 'PRATELEIRA I · MEUS REPOSITÓRIOS & BIBLIOTECA'
-                      : 'SHELF I · MY REPOSITORIES & COLLECTION'}
-                  </span>
-                  <span className="study-shelf-plaque-count">
-                    {sortedBooks.length}{' '}
-                    {isPt
-                      ? sortedBooks.length === 1
-                        ? 'volume'
-                        : 'volumes'
-                      : sortedBooks.length === 1
-                        ? 'volume'
-                        : 'volumes'}
-                  </span>
-                </div>
-              )}
+          <div className="cb-book-grid">
+            {sortedBooks.map((book) => {
+              const isSelected = activePreview?.id === book.id;
+              const langColor = getLanguageColor(book.primaryLanguage, book.visual.coverAccent);
+              const titleText = resolveLocalizedText(book.title, readingLanguage);
 
-              <div className="study-bay-books">
-                {bayBooks.map((book) => {
-                  const isSelected = activePreview?.id === book.id;
-                  const spineHeight = Math.max(236, Math.min(308, book.visual.spineHeight - 18));
-                  const spineWidth = Math.max(54, Math.min(72, book.visual.spineWidth + 10));
-                  const spineStyle = {
-                    '--spine-bg': book.visual.spineColor,
-                    '--spine-text': book.visual.textColor,
-                    '--spine-accent': book.visual.coverAccent,
-                    height: `${spineHeight}px`,
-                    width: `${spineWidth}px`,
-                  } as CSSProperties;
-
-                  return (
-                    <button
-                      key={book.id}
-                      type="button"
-                      className={`study-book-spine${isSelected ? ' is-selected' : ''}${book.hasAuthorEdition ? ' is-author-edition' : ''}`}
-                      style={spineStyle}
-                      onMouseEnter={() => setHoveredId(book.id)}
-                      onFocus={() => setHoveredId(book.id)}
-                      onClick={() => onSelectBook(book)}
-                      aria-label={`Open ${resolveLocalizedText(book.title, readingLanguage)} (${book.owner}/${book.repo})`}
-                    >
+              return (
+                <button
+                  key={book.id}
+                  type="button"
+                  className={`cb-book-card${isSelected ? ' is-selected' : ''}`}
+                  style={{ '--lang-color': langColor } as CSSProperties}
+                  onMouseEnter={() => setHoveredId(book.id)}
+                  onFocus={() => setHoveredId(book.id)}
+                  onClick={() => onSelectBook(book)}
+                  aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
+                >
+                  <span className="cb-book-topbar" aria-hidden="true" />
+                  <span className="cb-book-spine-groove" aria-hidden="true" />
+                  <div className="cb-book-inner">
+                    <div className="cb-book-meta-row">
+                      <span className="cb-book-lang">{book.primaryLanguage}</span>
                       {book.hasAuthorEdition ? (
-                        <span
-                          className="study-spine-author-badge"
-                          title={isPt ? 'Edição Oficial do Autor (.storybook.json)' : 'Official Author Edition (.storybook.json)'}
-                        >
+                        <span className="cb-book-badge cb-book-badge-author">
                           {isPt ? 'AUTOR' : 'AUTHOR'}
                         </span>
                       ) : book.isPrivate ? (
-                        <span className="study-spine-priv" title="Private repository">
-                          PRIV
-                        </span>
+                        <span className="cb-book-badge cb-book-badge-private">PRIV</span>
                       ) : book.isFork ? (
-                        <span className="study-spine-priv" title={isPt ? 'Repositório Fork' : 'Forked repository'}>
-                          FORK
-                        </span>
+                        <span className="cb-book-badge">FORK</span>
                       ) : (
-                        <span className="study-spine-band" aria-hidden="true" />
+                        <span className="cb-book-badge">{book.period}</span>
                       )}
-                      <span className="study-spine-title">
-                        {resolveLocalizedText(book.title, readingLanguage)}
+                    </div>
+
+                    <div className="cb-book-artwork-wrap" aria-hidden="true">
+                      <CoverArtwork
+                        motif={book.visual.motif}
+                        accent={langColor}
+                        className="cb-book-artwork"
+                      />
+                    </div>
+
+                    <h3 className="cb-book-title">{titleText}</h3>
+                    <p className="cb-book-repo">
+                      {book.owner}/{book.repo}
+                    </p>
+                    <p className="cb-book-desc">
+                      {resolveLocalizedText(book.description, readingLanguage)}
+                    </p>
+
+                    <div className="cb-book-footer">
+                      <span>{book.period}</span>
+                      <span className="cb-book-cta-hint">
+                        {book.isPrivate
+                          ? isPt
+                            ? 'Autorizar →'
+                            : 'Authorize →'
+                          : isPt
+                            ? 'Abrir →'
+                            : 'Open →'}
                       </span>
-                      <span className="study-spine-owner">{book.owner}</span>
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              className="cb-book-add-card"
+              onClick={() => commandInputRef.current?.focus()}
+            >
+              <span className="cb-book-add-plus" aria-hidden="true">
+                +
+              </span>
+              <strong>
+                {isPt ? 'Adicionar repositório' : 'Add your next repository'}
+              </strong>
+              <span>
+                {isPt
+                  ? 'Cole qualquer URL do GitHub acima ou entre para montar sua estante.'
+                  : 'Paste any GitHub URL above or sign in to fill your shelf.'}
+              </span>
+            </button>
+          </div>
+
+          {/* Selected Book Quick Inspector & Shelf Curation Controls */}
+          {activePreview && (
+            <aside className="cb-inspector-bar" aria-label="Selected book details">
+              <div className="cb-inspector-info">
+                <div className="cb-inspector-kicker">
+                  <span>
+                    {activePreview.owner}/{activePreview.repo}
+                  </span>
+                  <span>·</span>
+                  <span>
+                    {activePreview.isPrivate
+                      ? '🔒 Private · Zero Disk Storage'
+                      : provenanceLabel(activePreview.provenance, isPt)}
+                  </span>
+                  {activePreview.hasAuthorEdition && (
+                    <>
+                      <span>·</span>
+                      <span style={{ color: '#fcd34d' }}>
+                        ★ {isPt ? 'Edição Oficial do Autor' : 'Official Author Edition'}
+                      </span>
+                    </>
+                  )}
+                </div>
+                <h3 className="cb-inspector-title">
+                  {resolveLocalizedText(activePreview.title, readingLanguage)}
+                </h3>
+                <p className="cb-inspector-desc">
+                  {resolveLocalizedText(activePreview.description, readingLanguage)}
+                </p>
+              </div>
+
+              <div className="cb-inspector-actions">
+                <button
+                  type="button"
+                  className="cb-nav-cta"
+                  onClick={() => onSelectBook(activePreview)}
+                >
+                  {activePreview.isPrivate
+                    ? isPt
+                      ? 'Autorizar & Abrir →'
+                      : 'Authorize & Open →'
+                    : isPt
+                      ? 'Ver Publicação →'
+                      : 'Inspect Publication →'}
+                </button>
+                <button
+                  type="button"
+                  className={`cb-nav-btn ${recommendedSet.has(activePreview.id) ? 'is-active' : ''}`}
+                  onClick={() => toggleRecommended(activePreview.id)}
+                >
+                  {recommendedSet.has(activePreview.id)
+                    ? isPt
+                      ? '★ Recomendado'
+                      : '★ Pinned'
+                    : isPt
+                      ? '+ Recomendados'
+                      : '+ Recommend'}
+                </button>
+                <button
+                  type="button"
+                  className="cb-nav-btn"
+                  onClick={() => moveBookOnShelf(activePreview.id, -1)}
+                  aria-label={isPt ? 'Mover livro para a esquerda' : 'Move book left on shelf'}
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  className="cb-nav-btn"
+                  onClick={() => moveBookOnShelf(activePreview.id, 1)}
+                  aria-label={isPt ? 'Mover livro para a direita' : 'Move book right on shelf'}
+                >
+                  ▶
+                </button>
+              </div>
+            </aside>
+          )}
+
+          {/* Recommended Reading Sub-shelf */}
+          <div className="cb-recommended-wrap">
+            <div className="cb-section-header">
+              <div>
+                <p className="cb-section-kicker">
+                  {isPt ? 'CURADORIA · LEITURAS RECOMENDADAS' : 'CURATED · RECOMMENDED READING'}
+                </p>
+                <h3 className="cb-section-title">
+                  {isPt
+                    ? `${recommendedBooks.length} ${recommendedBooks.length === 1 ? 'livro recomendado' : 'livros recomendados'}`
+                    : `${recommendedBooks.length} pinned`}
+                </h3>
+              </div>
+            </div>
+
+            {recommendedBooks.length > 0 ? (
+              <div className="cb-book-grid">
+                {recommendedBooks.map((book) => {
+                  const langColor = getLanguageColor(book.primaryLanguage, book.visual.coverAccent);
+                  const titleText = resolveLocalizedText(book.title, readingLanguage);
+                  return (
+                    <button
+                      key={`rec-${book.id}`}
+                      type="button"
+                      className="cb-book-card"
+                      style={{ '--lang-color': langColor } as CSSProperties}
+                      onClick={() => onSelectBook(book)}
+                      aria-label={`Open recommended ${titleText}`}
+                    >
+                      <span className="cb-book-topbar" aria-hidden="true" />
+                      <span className="cb-book-spine-groove" aria-hidden="true" />
+                      <div className="cb-book-inner">
+                        <div className="cb-book-meta-row">
+                          <span className="cb-book-lang">{book.primaryLanguage}</span>
+                          <span className="cb-book-badge cb-book-badge-author">★</span>
+                        </div>
+                        <h3 className="cb-book-title">{titleText}</h3>
+                        <p className="cb-book-repo">
+                          {book.owner}/{book.repo}
+                        </p>
+                        <div className="cb-book-footer">
+                          <span>{book.period}</span>
+                          <span className="cb-book-cta-hint">
+                            {isPt ? 'Abrir →' : 'Open →'}
+                          </span>
+                        </div>
+                      </div>
                     </button>
                   );
                 })}
-
-                {isLastBay && (
-                  <button
-                    type="button"
-                    className="study-empty-slot"
-                    onClick={() => commandInputRef.current?.focus()}
-                  >
-                    <span className="study-empty-title">
-                      {isPt ? 'Espaço para o seu próximo repositório' : 'Space for your next repository'}
-                    </span>
-                    <span className="study-empty-sub">
-                      {isPt
-                        ? 'Cole qualquer URL do GitHub acima ou entre para preencher sua estante'
-                        : 'Paste any GitHub URL above or sign in to fill your shelf'}
-                    </span>
-                  </button>
-                )}
               </div>
-
-              <div className="study-walnut-ledge" aria-hidden="true" />
-            </section>
-          );
-        })}
-
-        {/* Prateleira II — Leituras Recomendadas */}
-        <section
-          className="study-shelf-bay study-shelf-recommended"
-          aria-label={isPt ? 'Prateleira de Leituras Recomendadas' : 'Recommended Reading Shelf'}
-        >
-          <div className="study-brass-light" aria-hidden="true" />
-          <div className="study-shelf-plaque">
-            <span className="study-shelf-plaque-label">
-              {isPt
-                ? 'PRATELEIRA II · LEITURAS RECOMENDADAS'
-                : 'SHELF II · RECOMMENDED READING'}
-            </span>
-            <span className="study-shelf-plaque-count">
-              {recommendedBooks.length}{' '}
-              {isPt
-                ? recommendedBooks.length === 1
-                  ? 'recomendado'
-                  : 'recomendados'
-                : 'pinned'}
-            </span>
-          </div>
-
-          <div className="study-bay-books study-bay-recommended">
-            {recommendedBooks.length > 0 ? (
-              recommendedBooks.map((book) => {
-                const isSelected = activePreview?.id === book.id;
-                const spineStyle = {
-                  '--spine-bg': book.visual.spineColor,
-                  '--spine-text': book.visual.textColor,
-                  '--spine-accent': book.visual.coverAccent,
-                  height: `${Math.max(220, Math.min(284, book.visual.spineHeight - 24))}px`,
-                  width: `${Math.max(54, Math.min(68, book.visual.spineWidth + 8))}px`,
-                } as CSSProperties;
-
-                return (
-                  <button
-                    key={`rec-${book.id}`}
-                    type="button"
-                    className={`study-book-spine${isSelected ? ' is-selected' : ''}${book.hasAuthorEdition ? ' is-author-edition' : ''}`}
-                    style={spineStyle}
-                    onMouseEnter={() => setHoveredId(book.id)}
-                    onFocus={() => setHoveredId(book.id)}
-                    onClick={() => onSelectBook(book)}
-                    aria-label={`Open recommended ${resolveLocalizedText(book.title, readingLanguage)}`}
-                  >
-                    {book.hasAuthorEdition ? (
-                      <span className="study-spine-author-badge">
-                        {isPt ? 'AUTOR' : 'AUTHOR'}
-                      </span>
-                    ) : (
-                      <span className="study-spine-star" aria-hidden="true">
-                        ★
-                      </span>
-                    )}
-                    <span className="study-spine-title">
-                      {resolveLocalizedText(book.title, readingLanguage)}
-                    </span>
-                    <span className="study-spine-owner">{book.owner}</span>
-                  </button>
-                );
-              })
             ) : (
-              <div className="study-recommended-empty">
-                <span className="study-empty-title">
-                  {isPt
-                    ? 'Curadoria pessoal de leituras essenciais'
-                    : 'Curate your essential reading shelf'}
-                </span>
-                <span className="study-empty-sub">
-                  {isPt
-                    ? 'Selecione qualquer livro acima e clique em "★ Recomendados" no painel inferior para fixá-lo aqui.'
-                    : 'Select any book above and click "★ Recommend" in the reading desk below to pin it here.'}
-                </span>
+              <div className="cb-recommended-empty">
+                {isPt
+                  ? 'Selecione qualquer livro acima e clique em "+ Recomendados" para destacar suas leituras essenciais.'
+                  : 'Select any book above and click "+ Recommend" to highlight your essential engineering reads.'}
               </div>
             )}
           </div>
+        </main>
 
-          <div className="study-walnut-ledge" aria-hidden="true" />
-        </section>
-      </main>
-
-      {/* Bottom Reading Desk Inspector Dock */}
-      {activePreview && (
-        <aside className="study-reading-dock" aria-label="Selected book details">
-          <div className="study-dock-left">
-            <button
-              type="button"
-              className="study-dock-cover"
-              style={
-                {
-                  '--book-cover': activePreview.visual.coverColor,
-                  '--book-spine': activePreview.visual.spineColor,
-                  '--book-text': activePreview.visual.textColor,
-                  '--book-accent': activePreview.visual.coverAccent,
-                } as CSSProperties
-              }
-              onClick={() => onSelectBook(activePreview)}
-              aria-label={`Inspect ${resolveLocalizedText(activePreview.title, readingLanguage)}`}
-            >
-              <span className="study-dock-cover-repo">
-                {activePreview.owner}/{activePreview.repo}
-              </span>
-              <CoverArtwork
-                motif={activePreview.visual.motif}
-                accent={activePreview.visual.coverAccent}
-                className="study-dock-cover-art"
-              />
-              <div className="study-dock-cover-bottom">
-                <span className="study-dock-cover-title">
-                  {resolveLocalizedText(activePreview.title, readingLanguage)}
-                </span>
-                <span className="study-dock-cover-period">{activePreview.period}</span>
+        {/* Section 03 · Most Read on Codebooks (Live Community Ranking) */}
+        {mostReadBooks.length > 0 && (
+          <section className="cb-section" aria-label="Most read books on Codebooks">
+            <div className="cb-section-header">
+              <div>
+                <p className="cb-section-kicker">
+                  {isPt ? '03 · MAIS LIDOS NO CODEBOOKS' : '03 · MOST READ ON CODEBOOKS'}
+                </p>
+                <h2 className="cb-section-title">
+                  {isLiveMostRead
+                    ? isPt
+                      ? 'Ranking ao vivo da comunidade'
+                      : 'Live community reading ranking'
+                    : isPt
+                      ? 'Leituras em destaque para começar'
+                      : 'Featured editions to start reading'}
+                </h2>
               </div>
-            </button>
-
-            <div className="study-dock-meta">
-              <div className="study-dock-badges">
-                {activePreview.hasAuthorEdition && (
-                  <span className="study-author-edition-pill">
-                    ★ {isPt ? 'Edição Oficial do Autor' : 'Official Author Edition'}
-                  </span>
-                )}
-                {activePreview.isPrivate ? (
-                  <span className="provenance-pill provenance-private">
-                    🔒 Private · Zero Disk Storage
-                  </span>
-                ) : (
-                  <span className={`provenance-pill provenance-${activePreview.provenance}`}>
-                    {provenanceLabel(activePreview.provenance)} · {activePreview.period}
-                  </span>
-                )}
-                <span className="study-dock-lang">{activePreview.primaryLanguage}</span>
-              </div>
-
-              <h2 className="study-dock-title">
-                {resolveLocalizedText(activePreview.title, readingLanguage)}
-              </h2>
-              <p className="study-dock-desc">
-                {resolveLocalizedText(activePreview.description, readingLanguage)}
-              </p>
-              <p className="study-dock-rel">
-                {resolveLocalizedText(activePreview.userRelationship, readingLanguage)}
-                {activePreview.userContributionsLabel
-                  ? ` · ${activePreview.userContributionsLabel}`
-                  : ''}
-              </p>
             </div>
-          </div>
 
-          <div className="study-dock-actions">
-            <button
-              type="button"
-              className="study-cta-pill study-dock-primary"
-              onClick={() => onSelectBook(activePreview)}
-            >
-              {activePreview.isPrivate
-                ? isPt
-                  ? 'Autorizar & Abrir →'
-                  : 'Authorize & Open →'
-                : isPt
-                  ? 'Ver Publicação →'
-                  : 'Inspect Publication →'}
-            </button>
-            <div className="study-dock-shelf-tools">
-              <button
-                type="button"
-                className={`study-pill-btn study-dock-tool-btn ${recommendedSet.has(activePreview.id) ? 'is-active' : ''}`}
-                onClick={() => toggleRecommended(activePreview.id)}
-                title={isPt ? 'Fixar ou remover das Leituras Recomendadas' : 'Pin or unpin from Recommended Reading'}
-              >
-                {recommendedSet.has(activePreview.id)
-                  ? isPt
-                    ? '★ Recomendado'
-                    : '★ Pinned'
-                  : isPt
-                    ? '+ Recomendados'
-                    : '+ Recommend'}
-              </button>
-              <button
-                type="button"
-                className="study-pill-btn study-dock-move-btn"
-                onClick={() => moveBookOnShelf(activePreview.id, -1)}
-                aria-label={isPt ? 'Mover livro para a esquerda' : 'Move book left on shelf'}
-                title={isPt ? 'Mover para a esquerda' : 'Move left'}
-              >
-                ◀
-              </button>
-              <button
-                type="button"
-                className="study-pill-btn study-dock-move-btn"
-                onClick={() => moveBookOnShelf(activePreview.id, 1)}
-                aria-label={isPt ? 'Mover livro para a direita' : 'Move book right on shelf'}
-                title={isPt ? 'Mover para a direita' : 'Move right'}
-              >
-                ▶
-              </button>
+            <div className="cb-most-read-grid">
+              {mostReadBooks.map((item, idx) => (
+                <button
+                  key={item.repoSlug}
+                  type="button"
+                  className="cb-rank-card"
+                  disabled={isAnalyzing}
+                  onClick={() => handleOpenMostRead(item)}
+                >
+                  <span className="cb-rank-num">
+                    {String(idx + 1).padStart(2, '0')}
+                  </span>
+                  <div className="cb-rank-body">
+                    <h3 className="cb-rank-title">{item.title}</h3>
+                    <p className="cb-rank-repo">{item.repoSlug}</p>
+                    <div className="cb-rank-stats">
+                      <span>{item.language}</span>
+                      <span>·</span>
+                      <span>
+                        {item.reads > 0
+                          ? isPt
+                            ? `${item.reads} leituras`
+                            : `${item.reads} reads`
+                          : isPt
+                            ? 'Destaque editorial'
+                            : 'Editorial pick'}
+                      </span>
+                    </div>
+                  </div>
+                </button>
+              ))}
             </div>
-            <button
-              type="button"
-              className="study-pill-btn study-dock-secondary"
-              onClick={onShareLibrary}
-            >
-              {isPt ? 'Compartilhar Estante' : 'Share Shelf'}
-            </button>
-          </div>
-        </aside>
-      )}
+          </section>
+        )}
+      </div>
 
       {/* GitHub Login & Privacy Architecture Modal */}
       {showLoginModal && (

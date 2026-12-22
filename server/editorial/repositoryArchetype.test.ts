@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildStackInspection, parsePomXml } from '../github/stackInspector';
 import { classifyRepositoryArchetype } from './repositoryArchetype';
 import { runEditorialDiscovery } from './discoveryEngine';
+import { translateEditorialStringToPtBr } from './ptBrEditorial';
 import type { RawGitHubDataset } from '../github/githubClient';
 
 const SAMPLE_POM_XML = `
@@ -192,5 +193,83 @@ describe('Universal Repository Archetype Classifier & Solo Service Deep-Dive', (
     expect(titles.some((t) => t.includes('Layered Architecture, Stack & API Contract'))).toBe(true);
     expect(titles.some((t) => t.includes('Build Journey'))).toBe(true);
     expect(titles.some((t) => t.includes('Engineering Review: Strengths & Improvement Opportunities'))).toBe(true);
+  });
+
+  it('classifies PDF/eBook study repositories as curated_collection (Archetype #7) and builds a catalog chapter', () => {
+    const base = buildHolidayApiDataset();
+    const pdfDataset: RawGitHubDataset = {
+      ...base,
+      repo: {
+        ...base.repo,
+        name: 'oreilly-books-collection-',
+        full_name: 'DanielRizvi/oreilly-books-collection-',
+        language: null,
+        description: 'Curated OReilly study books for backend and systems engineering',
+      },
+      topLevelEntries: [
+        { name: 'README.md', path: 'README.md', type: 'file' },
+        { name: 'Designing_Data_Intensive_Applications.pdf', path: 'Designing_Data_Intensive_Applications.pdf', type: 'file' },
+        { name: 'Systems_Performance.pdf', path: 'Systems_Performance.pdf', type: 'file' },
+        { name: 'Site_Reliability_Engineering.pdf', path: 'Site_Reliability_Engineering.pdf', type: 'file' },
+      ],
+      stackInspection: buildStackInspection({
+        treePaths: [
+          'README.md',
+          'distributed/Designing_Data_Intensive_Applications.pdf',
+          'performance/Systems_Performance.pdf',
+          'sre/Site_Reliability_Engineering.pdf',
+        ],
+        readme: 'Collection of engineering study PDFs',
+        manifestDependencies: [],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+
+    const profile = classifyRepositoryArchetype(pdfDataset);
+    expect(profile.id).toBe('curated_collection');
+
+    const catalog = runEditorialDiscovery(pdfDataset);
+    const catalogDiscovery = catalog.discoveries.find((d) =>
+      d.title.includes('Curated Library & Reading Catalog')
+    );
+    expect(catalogDiscovery).toBeDefined();
+    expect(translateEditorialStringToPtBr(catalogDiscovery!.title)).toContain(
+      'Biblioteca Curada & Catálogo de Leitura'
+    );
+  });
+
+  it('inspects Python CLI/Agent repos (reverse-api-engineer shape) with Playwright, Pydantic, and httpx signals', () => {
+    const inspection = buildStackInspection({
+      treePaths: [
+        'pyproject.toml',
+        'src/reverse_api/cli.py',
+        'src/reverse_api/browser_capture.py',
+        'src/reverse_api/har_parser.py',
+        'src/reverse_api/client_generator.py',
+        'tests/test_har_parser.py',
+      ],
+      readme: 'Reverse API Engineer — capture browser traffic and generate Python API clients.',
+      manifestDependencies: ['playwright', 'pydantic', 'httpx', 'typer', 'rich'],
+      dockerfileRaw: null,
+      composeRaw: null,
+      sourceSnippets: {
+        'src/reverse_api/browser_capture.py': 'import httpx\nfrom playwright.sync_api import sync_playwright\n',
+      },
+    });
+
+    expect(inspection.frameworks).toContain('Playwright');
+    expect(inspection.frameworks).toContain('Pydantic');
+    expect(inspection.frameworks).toContain('Typer CLI');
+    expect(inspection.httpClients).toContain('httpx (Python)');
+    expect(inspection.layers.controllers.length).toBeGreaterThanOrEqual(1);
+    expect(inspection.layers.services.length).toBeGreaterThanOrEqual(2);
+    expect(inspection.layers.clients.length).toBeGreaterThanOrEqual(1);
+    expect(inspection.findings.some((f) => f.titleEn.includes('Pydantic'))).toBe(true);
+    expect(inspection.findings.some((f) => f.titleEn.includes('traffic capture pipeline'))).toBe(true);
+    expect(translateEditorialStringToPtBr('Documented purpose and problem space')).toBe(
+      'Propósito documentado e espaço do problema'
+    );
   });
 });

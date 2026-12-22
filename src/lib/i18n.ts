@@ -1,9 +1,191 @@
 import type { EvidenceClassification, LocalizedText } from '../types/storybook';
 
-export type ReadingLanguage = 'en' | 'pt-BR';
+export const SUPPORTED_LANGUAGES = ['en', 'pt-BR'] as const;
+export type ReadingLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 export const DEFAULT_READING_LANGUAGE: ReadingLanguage = 'en';
 export const READING_LANGUAGE_STORAGE_KEY = 'github-storybook-reading-language';
+
+/**
+ * Compile-time enforced UI MessageCatalog.
+ * Adding a new key or a new locale (e.g. 'es') without translating every entry
+ * causes `tsc --noEmit` to fail immediately — preventing partial translations.
+ */
+export interface MessageCatalog {
+  langToggleLabel: string;
+  // Library
+  libraryEyebrow: string;
+  libraryTitle: string;
+  shelfLocal: string;
+  shelfMyGithub: string;
+  shelfProfile: string;
+  signInGithub: string;
+  signOut: string;
+  shareLibrary: string;
+  analyzePlaceholder: string;
+  analyzeBtn: string;
+  analyzingBtn: string;
+  openBook: string;
+  inspectCover: string;
+  // Cover
+  backToLibrary: string;
+  shareBook: string;
+  sharePrivateBook: string;
+  revokeShareLink: string;
+  refreshFromGithub: string;
+  refreshingFromGithub: string;
+  exportMarkdown: string;
+  myFootprint: string;
+  provenanceRedacted: string;
+  provenancePrivate: string;
+  provenanceLive: string;
+  provenanceCached: string;
+  provenanceDemo: string;
+  // Reader
+  closeBook: string;
+  libraryShort: string;
+  marginNotesOn: string;
+  marginNotesOff: string;
+  prevPage: string;
+  nextPage: string;
+  tableOfContents: string;
+  pageOf: (cur: number, total: number) => string;
+  spreadOf: (cur: number, total: number, pages: number) => string;
+  // EditorialPageView section headers
+  intendedAudience: string;
+  prerequisites: string;
+  whatYouWillLearn: string;
+  sourcesInvestigated: string;
+  evidenceQuestion: string;
+  alternativesConsidered: string;
+  recordedOutcome: string;
+  sourcesLabel: string;
+  // Footprint
+  backToBook: string;
+  backToCover: string;
+}
+
+const EN_CATALOG: MessageCatalog = {
+  langToggleLabel: 'Reading language',
+  libraryEyebrow: 'Codebooks · The Developer Library',
+  libraryTitle: 'Developer Library',
+  shelfLocal: 'Local Shelf',
+  shelfMyGithub: 'My GitHub',
+  shelfProfile: '@Profile',
+  signInGithub: 'Sign in with GitHub',
+  signOut: 'Sign out',
+  shareLibrary: 'Share Library',
+  analyzePlaceholder: 'Paste a GitHub URL (e.g. https://github.com/facebook/react)',
+  analyzeBtn: 'Generate Book',
+  analyzingBtn: 'Analyzing…',
+  openBook: 'Open Book',
+  inspectCover: 'Inspect Cover',
+  backToLibrary: '← Back to Library',
+  shareBook: 'Share Book',
+  sharePrivateBook: 'Share Private Book',
+  revokeShareLink: 'Revoke Link',
+  refreshFromGithub: 'Refresh from GitHub',
+  refreshingFromGithub: 'Refreshing…',
+  exportMarkdown: 'Export .md',
+  myFootprint: 'My Footprint',
+  provenanceRedacted: '🔒 Private Edition · Links Disabled',
+  provenancePrivate: '🔒 Private Repo · Zero Disk Storage',
+  provenanceLive: 'Verified Live GitHub Analysis',
+  provenanceCached: 'Cached Live GitHub Analysis',
+  provenanceDemo: 'Illustrative Prototype Edition',
+  closeBook: '← Close Book',
+  libraryShort: 'Library',
+  marginNotesOn: 'Margin Notes: On',
+  marginNotesOff: 'Margin Notes: Off',
+  prevPage: '‹ Previous',
+  nextPage: 'Next ›',
+  tableOfContents: 'Table of Contents',
+  pageOf: (cur, total) => `Page ${cur} of ${total}`,
+  spreadOf: (cur, total, pages) => `Spread ${cur} of ${total} (${pages} pages)`,
+  intendedAudience: 'Intended Audience',
+  prerequisites: 'Prerequisites',
+  whatYouWillLearn: 'What You Will Learn',
+  sourcesInvestigated: 'Sources Investigated',
+  evidenceQuestion: 'Question / Proposal',
+  alternativesConsidered: 'Alternatives Considered',
+  recordedOutcome: 'Recorded Outcome',
+  sourcesLabel: 'Sources',
+  backToBook: '← Back to Book',
+  backToCover: 'Cover',
+};
+
+const PT_BR_CATALOG: MessageCatalog = {
+  langToggleLabel: 'Idioma de leitura',
+  libraryEyebrow: 'Codebooks · A Biblioteca do Desenvolvedor',
+  libraryTitle: 'Estante do Desenvolvedor',
+  shelfLocal: 'Estante Local',
+  shelfMyGithub: 'Meu GitHub',
+  shelfProfile: '@Perfil',
+  signInGithub: 'Entrar com GitHub',
+  signOut: 'Sair',
+  shareLibrary: 'Compartilhar Biblioteca',
+  analyzePlaceholder: 'Cole uma URL do GitHub (ex.: https://github.com/facebook/react)',
+  analyzeBtn: 'Gerar Livro',
+  analyzingBtn: 'Analisando…',
+  openBook: 'Abrir Livro',
+  inspectCover: 'Ver Capa',
+  backToLibrary: '← Voltar à Biblioteca',
+  shareBook: 'Compartilhar Livro',
+  sharePrivateBook: 'Compartilhar Livro Privado',
+  revokeShareLink: 'Revogar Link',
+  refreshFromGithub: 'Atualizar do GitHub',
+  refreshingFromGithub: 'Atualizando…',
+  exportMarkdown: 'Exportar .md',
+  myFootprint: 'Minha Pegada',
+  provenanceRedacted: '🔒 Edição Privada · Links Desativados',
+  provenancePrivate: '🔒 Repo Privado · Zero Armazenamento',
+  provenanceLive: 'Análise GitHub Ao Vivo Verificada',
+  provenanceCached: 'Análise GitHub em Cache',
+  provenanceDemo: 'Edição Ilustrativa',
+  closeBook: '← Fechar Livro',
+  libraryShort: 'Biblioteca',
+  marginNotesOn: 'Notas de Margem: Ativas',
+  marginNotesOff: 'Notas de Margem: Ocultas',
+  prevPage: '‹ Anterior',
+  nextPage: 'Próxima ›',
+  tableOfContents: 'Sumário',
+  pageOf: (cur, total) => `Página ${cur} de ${total}`,
+  spreadOf: (cur, total, pages) => `Dupla ${cur} de ${total} (${pages} páginas)`,
+  intendedAudience: 'Público-Alvo',
+  prerequisites: 'Pré-Requisitos',
+  whatYouWillLearn: 'O que você vai aprender',
+  sourcesInvestigated: 'Fontes Investigadas',
+  evidenceQuestion: 'Questão / Proposta',
+  alternativesConsidered: 'Alternativas Consideradas',
+  recordedOutcome: 'Decisão Registrada',
+  sourcesLabel: 'Fontes',
+  backToBook: '← Voltar ao Livro',
+  backToCover: 'Capa',
+};
+
+const CATALOGS: Record<ReadingLanguage, MessageCatalog> = {
+  en: EN_CATALOG,
+  'pt-BR': PT_BR_CATALOG,
+};
+
+const CLASSIFICATION_LABELS: Record<ReadingLanguage, Record<EvidenceClassification, string>> = {
+  en: {
+    verified_fact: 'Verified Fact',
+    evidence_interpretation: 'Interpretation',
+    editorial_summary: 'Editorial Summary',
+    illustrative_demo: 'Illustrative Demo',
+  },
+  'pt-BR': {
+    verified_fact: 'Fato Verificado',
+    evidence_interpretation: 'Interpretação',
+    editorial_summary: 'Síntese Editorial',
+    illustrative_demo: 'Demo Ilustrativa',
+  },
+};
+
+export function normalizeReadingLanguage(lang: string | undefined): ReadingLanguage {
+  return lang === 'pt-BR' ? 'pt-BR' : 'en';
+}
 
 export function bilingual(en: string, ptBr: string): LocalizedText {
   return {
@@ -39,78 +221,9 @@ export function saveReadingLanguage(lang: ReadingLanguage): void {
 }
 
 export function classificationLabel(c: EvidenceClassification, lang: string): string {
-  const isPt = lang === 'pt-BR';
-  switch (c) {
-    case 'verified_fact':
-      return isPt ? 'Fato Verificado' : 'Verified Fact';
-    case 'evidence_interpretation':
-      return isPt ? 'Interpretação' : 'Interpretation';
-    case 'editorial_summary':
-      return isPt ? 'Síntese Editorial' : 'Editorial Summary';
-    case 'illustrative_demo':
-      return isPt ? 'Demo Ilustrativa' : 'Illustrative Demo';
-  }
+  return CLASSIFICATION_LABELS[normalizeReadingLanguage(lang)][c];
 }
 
-export function uiCopy(lang: string) {
-  const isPt = lang === 'pt-BR';
-  return {
-    langToggleLabel: isPt ? 'Idioma de leitura' : 'Reading language',
-    // Library
-    libraryEyebrow: isPt ? 'GitHub Project Storybook · Biblioteca' : 'GitHub Project Storybook · Library',
-    libraryTitle: isPt ? 'Estante do Desenvolvedor' : 'Developer Library',
-    shelfLocal: isPt ? 'Estante Local' : 'Local Shelf',
-    shelfMyGithub: isPt ? 'Meu GitHub' : 'My GitHub',
-    shelfProfile: isPt ? '@Perfil' : '@Profile',
-    signInGithub: isPt ? 'Entrar com GitHub' : 'Sign in with GitHub',
-    signOut: isPt ? 'Sair' : 'Sign out',
-    shareLibrary: isPt ? 'Compartilhar Biblioteca' : 'Share Library',
-    analyzePlaceholder: isPt
-      ? 'Cole uma URL do GitHub (ex.: https://github.com/facebook/react)'
-      : 'Paste a GitHub URL (e.g. https://github.com/facebook/react)',
-    analyzeBtn: isPt ? 'Gerar Livro' : 'Generate Book',
-    analyzingBtn: isPt ? 'Analisando…' : 'Analyzing…',
-    openBook: isPt ? 'Abrir Livro' : 'Open Book',
-    inspectCover: isPt ? 'Ver Capa' : 'Inspect Cover',
-    // Cover
-    backToLibrary: isPt ? '← Voltar à Biblioteca' : '← Back to Library',
-    shareBook: isPt ? 'Compartilhar Livro' : 'Share Book',
-    sharePrivateBook: isPt ? 'Compartilhar Livro Privado' : 'Share Private Book',
-    revokeShareLink: isPt ? 'Revogar Link' : 'Revoke Share Link',
-    refreshFromGithub: isPt ? 'Atualizar do GitHub' : 'Refresh from GitHub',
-    refreshingFromGithub: isPt ? 'Atualizando…' : 'Refreshing…',
-    exportMarkdown: isPt ? 'Exportar .md' : 'Export .md',
-    myFootprint: isPt ? 'Minha Pegada' : 'My Footprint',
-    provenanceRedacted: isPt ? '🔒 Edição Privada · Links Desativados' : '🔒 Private Edition · Links Disabled',
-    provenancePrivate: isPt ? '🔒 Repo Privado · Zero Armazenamento' : '🔒 Private Repo · Zero Disk Storage',
-    provenanceLive: isPt ? 'Análise GitHub Ao Vivo Verificada' : 'Verified Live GitHub Analysis',
-    provenanceCached: isPt ? 'Análise GitHub em Cache' : 'Cached Live GitHub Analysis',
-    provenanceDemo: isPt ? 'Edição Ilustrativa' : 'Illustrative Prototype Edition',
-    // Flipbook Reader
-    closeBook: isPt ? '← Fechar Livro' : '← Close Book',
-    libraryShort: isPt ? 'Biblioteca' : 'Library',
-    marginNotesOn: isPt ? 'Notas de Margem: Ativas' : 'Margin Notes: On',
-    marginNotesOff: isPt ? 'Notas de Margem: Ocultas' : 'Margin Notes: Off',
-    prevPage: isPt ? '‹ Anterior' : '‹ Previous',
-    nextPage: isPt ? 'Próxima ›' : 'Next ›',
-    tableOfContents: isPt ? 'Sumário' : 'Table of Contents',
-    pageOf: (cur: number, total: number) =>
-      isPt ? `Página ${cur} de ${total}` : `Page ${cur} of ${total}`,
-    spreadOf: (cur: number, total: number, pages: number) =>
-      isPt
-        ? `Dupla ${cur} de ${total} (${pages} páginas)`
-        : `Spread ${cur} of ${total} (${pages} pages)`,
-    // EditorialPageView section headers
-    intendedAudience: isPt ? 'Público-Alvo' : 'Intended Audience',
-    prerequisites: isPt ? 'Pré-Requisitos' : 'Prerequisites',
-    whatYouWillLearn: isPt ? 'O que você vai aprender' : 'What You Will Learn',
-    sourcesInvestigated: isPt ? 'Fontes Investigadas' : 'Sources Investigated',
-    evidenceQuestion: isPt ? 'Questão / Proposta' : 'Question / Proposal',
-    alternativesConsidered: isPt ? 'Alternativas Consideradas' : 'Alternatives Considered',
-    recordedOutcome: isPt ? 'Decisão Registrada' : 'Recorded Outcome',
-    sourcesLabel: isPt ? 'Fontes' : 'Sources',
-    // Footprint
-    backToBook: isPt ? '← Voltar ao Livro' : '← Back to Book',
-    backToCover: isPt ? 'Capa' : 'Cover',
-  };
+export function uiCopy(lang: string): MessageCatalog {
+  return CATALOGS[normalizeReadingLanguage(lang)];
 }

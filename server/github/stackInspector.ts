@@ -205,11 +205,11 @@ export function classifySourceLayers(treePaths: string[]): SourceLayersSummary {
     }
     if (!/\.(java|kt|ts|tsx|js|jsx|py|go|rs|rb|cs|php)$/i.test(base)) continue;
 
-    if (/(controller|router|route|handler|endpoint)/i.test(base)) {
+    if (/(controller|router|route|handler|endpoint|cli|command|main)/i.test(base)) {
       layers.controllers.push(p);
-    } else if (/(service|usecase|interactor|manager)/i.test(base)) {
+    } else if (/(service|usecase|interactor|manager|agent|engine|synth|generator|parser|analyzer)/i.test(base)) {
       layers.services.push(p);
-    } else if (/(client|gateway|adapter|proxy|fetcher|filter|http)/i.test(base)) {
+    } else if (/(client|gateway|adapter|proxy|fetcher|filter|http|capture|har|browser|scraper)/i.test(base)) {
       layers.clients.push(p);
     } else if (/(repository|repo|dao|store|db)/i.test(base)) {
       layers.repositories.push(p);
@@ -269,6 +269,15 @@ export function buildStackInspection(params: {
   if (hasDep('nestjs') || combinedDeps.includes('@nestjs')) frameworks.add('NestJS');
   if (hasDep('fastapi')) frameworks.add('FastAPI');
   if (hasDep('django')) frameworks.add('Django');
+  if (hasDep('playwright')) frameworks.add('Playwright');
+  if (hasDep('mitmproxy')) frameworks.add('mitmproxy');
+  if (hasDep('typer')) frameworks.add('Typer CLI');
+  if (hasDep('click')) frameworks.add('Click CLI');
+  if (hasDep('rich')) frameworks.add('Rich Terminal UI');
+  if (hasDep('pydantic')) frameworks.add('Pydantic');
+  if (hasDep('anthropic')) frameworks.add('Anthropic SDK');
+  if (hasDep('openai')) frameworks.add('OpenAI SDK');
+  if (hasDep('mcp') || combinedDeps.includes('fastmcp')) frameworks.add('MCP');
   if (hasDep('rails')) frameworks.add('Ruby on Rails');
   if (hasDep('actix-web')) frameworks.add('Actix Web');
   if (hasDep('axum')) frameworks.add('Axum');
@@ -288,6 +297,10 @@ export function buildStackInspection(params: {
   if (/\bHttpClient\b/.test(combinedCode)) httpClients.add('Java HttpClient');
   if (/\baxios\b/i.test(combinedDeps + ' ' + combinedCode)) httpClients.add('Axios');
   if (/\bfetch\s*\(/.test(combinedCode)) httpClients.add('Fetch API');
+  if (/\bhttpx\b/i.test(combinedDeps + ' ' + combinedCode)) httpClients.add('httpx (Python)');
+  if (/\brequests\b/i.test(combinedDeps + ' ' + combinedCode)) httpClients.add('requests (Python)');
+  if (/\baiohttp\b/i.test(combinedDeps + ' ' + combinedCode)) httpClients.add('aiohttp (Python async)');
+  if (/\bcurl_cffi\b/i.test(combinedDeps + ' ' + combinedCode)) httpClients.add('curl_cffi');
 
   // Detect Swagger / OpenAPI
   const hasOpenApiDocs =
@@ -343,6 +356,29 @@ export function buildStackInspection(params: {
       titlePt: 'Documentação interativa da API (Swagger / OpenAPI)',
       detailEn: 'Includes OpenAPI/Swagger documentation, making endpoints immediately discoverable and testable.',
       detailPt: 'Inclui documentação Swagger/OpenAPI, facilitando a descoberta e teste imediato dos endpoints.',
+    });
+  }
+
+  if (frameworks.has('Pydantic')) {
+    findings.push({
+      kind: 'strength',
+      area: 'validation',
+      titleEn: 'Typed runtime schema validation (Pydantic)',
+      titlePt: 'Validação tipada de schemas em runtime (Pydantic)',
+      detailEn: 'Uses Pydantic models to validate structured inputs, outputs, and configuration boundaries deterministically.',
+      detailPt: 'Utiliza modelos Pydantic para validar entradas, saídas e configurações estruturadas de forma determinística.',
+    });
+  }
+
+  if (frameworks.has('Playwright') || frameworks.has('mitmproxy')) {
+    findings.push({
+      kind: 'strength',
+      area: 'architecture',
+      titleEn: 'Automated browser & network traffic capture pipeline',
+      titlePt: 'Pipeline automatizado de captura de browser e tráfego de rede',
+      detailEn: `Combines ${[frameworks.has('Playwright') ? 'Playwright' : null, frameworks.has('mitmproxy') ? 'mitmproxy' : null].filter(Boolean).join(' + ')} to observe real HTTP traffic and synthesize structured API artifacts.`,
+      detailPt: `Combina ${[frameworks.has('Playwright') ? 'Playwright' : null, frameworks.has('mitmproxy') ? 'mitmproxy' : null].filter(Boolean).join(' + ')} para observar tráfego HTTP real e sintetizar artefatos estruturados de API.`,
+      evidenceFile: layers.clients[0] ?? inspectedFiles[0],
     });
   }
 

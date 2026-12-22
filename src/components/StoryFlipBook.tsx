@@ -137,6 +137,8 @@ export function StoryFlipBook({
   const [notesEnabled, setNotesEnabled] = useState(true);
   const [readingMode, setReadingMode] = useState<'flipbook' | 'pdf'>('flipbook');
   const [showColophon, setShowColophon] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 820
   );
@@ -534,6 +536,25 @@ export function StoryFlipBook({
     };
   }, [signature, isContinuousMode, pageMetrics.width, pageMetrics.height, processQueue, navigateToPage]);
 
+  // Close overflow menu on outside click or Escape
+  useEffect(() => {
+    if (!showMoreMenu) return;
+    const onPointer = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowMoreMenu(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showMoreMenu]);
+
   // Keyboard arrows (active in desktop Flipbook mode only)
   useEffect(() => {
     if (isContinuousMode) return;
@@ -612,7 +633,7 @@ export function StoryFlipBook({
                 aria-pressed={readingMode === 'pdf'}
                 onClick={() => setReadingMode('pdf')}
               >
-                {readingLanguage === 'pt-BR' ? 'Leitura PDF' : 'PDF Reader'}
+                {readingLanguage === 'pt-BR' ? 'Leitura Dual' : 'Dual Reader'}
               </button>
             </div>
           )}
@@ -642,29 +663,55 @@ export function StoryFlipBook({
           >
             {uiCopy(readingLanguage).myFootprint}
           </button>
-          <button
-            type="button"
-            className="editorial-link-btn"
-            onClick={() => setShowColophon(true)}
-            title={
-              readingLanguage === 'pt-BR'
-                ? 'Ver ficha técnica do motor, Quality Gate e SHAs monitorados'
-                : 'Inspect Engine Colophon, Quality Gate & tracked Git SHAs'
-            }
-          >
-            {readingLanguage === 'pt-BR' ? 'Ficha Técnica' : 'Colophon'}
-          </button>
-          <button
-            type="button"
-            className="editorial-link-btn"
-            onClick={() => downloadStoryBookMarkdown(book, perspective, readingLanguage)}
-            title="Experimental evaluation export: download full book text as Markdown"
-          >
-            {uiCopy(readingLanguage).exportMarkdown}
-          </button>
-          <button type="button" className="editorial-link-btn" onClick={onShareBook}>
-            {uiCopy(readingLanguage).shareBook}
-          </button>
+          <div className="reader-more-wrap" ref={moreMenuRef}>
+            <button
+              type="button"
+              className="reader-more-trigger"
+              aria-haspopup="menu"
+              aria-expanded={showMoreMenu}
+              aria-label={readingLanguage === 'pt-BR' ? 'Mais ações do livro' : 'More book actions'}
+              onClick={() => setShowMoreMenu((prev) => !prev)}
+            >
+              •••
+            </button>
+            {showMoreMenu && (
+              <div className="reader-more-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="reader-more-item"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    setShowColophon(true);
+                  }}
+                >
+                  {readingLanguage === 'pt-BR' ? 'Ficha Técnica & Qualidade' : 'Colophon & Engine'}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="reader-more-item"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    downloadStoryBookMarkdown(book, perspective, readingLanguage);
+                  }}
+                >
+                  {uiCopy(readingLanguage).exportMarkdown}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="reader-more-item"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    onShareBook();
+                  }}
+                >
+                  {uiCopy(readingLanguage).shareBook}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 

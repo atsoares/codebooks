@@ -646,6 +646,11 @@ export function App() {
           onOpenBook={(rect) => {
             if (screen !== 'cover') return;
             cancelPendingBookRequest();
+            if (typeof window !== 'undefined' && window.innerWidth < 820) {
+              setOpenOriginRect(null);
+              setScreen('reader');
+              return;
+            }
             setOpenOriginRect(rect ?? null);
             setScreen('opening');
           }}
@@ -682,6 +687,10 @@ export function App() {
           onOpenFootprint={() => setScreen('footprint')}
           onShareBook={() => void handleShareBook()}
           onBackToCover={(left, right) => {
+            if (typeof window !== 'undefined' && window.innerWidth < 820) {
+              setScreen('cover');
+              return;
+            }
             setClosingSpread({ left, right });
             setScreen('closing');
           }}

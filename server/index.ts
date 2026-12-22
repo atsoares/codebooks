@@ -44,6 +44,7 @@ import {
   GitHubApiError,
   type RawGitHubRepo,
 } from './github/githubClient';
+import { fetchTrendingGitHubRepos } from './github/trendingClient';
 import { parseGitHubRepoUrl } from './github/urlParser';
 
 const AnalyzeRepoRequestSchema = z.object({
@@ -555,6 +556,68 @@ export function createApp(options?: CreateAppOptions) {
   // =========================================================================
   // GitHub Project Storybook API (ADR-0002 — Decoupled Core + Pluggable Storage)
   // =========================================================================
+  app.get('/api/trending', async (c) => {
+    const items = await fetchTrendingGitHubRepos({
+      authToken: resolveGitHubToken(),
+      fetchImpl: fetchFn,
+    });
+    c.header('Cache-Control', 'public, max-age=300, s-maxage=1800');
+    return c.json({ items });
+  });
+
+  app.get('/api/books/most-read', async (c) => {
+    const liveStats = (await analyticsRepository.getMostReadPublicBooks?.(6)) ?? [];
+    const cachedBooks = await bookRepository.listAll();
+    const bySlug = new Map<string, StoryBook>();
+    for (const book of [...listCuratedFallbackBooks(), ...cachedBooks]) {
+      bySlug.set(`${book.owner}/${book.repo}`.toLowerCase(), book);
+    }
+
+    const items =
+      liveStats.length > 0
+        ? liveStats.map((stat) => {
+            const matched = bySlug.get(stat.repoSlug.toLowerCase());
+            const [owner = '', repo = ''] = stat.repoSlug.split('/');
+            return {
+              repoSlug: stat.repoSlug,
+              owner,
+              repo,
+              title: matched?.title.default ?? repo,
+              language: matched?.primaryLanguage ?? 'Code',
+              reads: stat.reads,
+            };
+          })
+        : [
+            {
+              repoSlug: 'reactjs/rfcs',
+              owner: 'reactjs',
+              repo: 'rfcs',
+              title: 'The Evolution of React',
+              language: 'JavaScript',
+              reads: 0,
+            },
+            {
+              repoSlug: 'microsoft/vscode',
+              owner: 'microsoft',
+              repo: 'vscode',
+              title: 'Inside the Editor',
+              language: 'TypeScript',
+              reads: 0,
+            },
+            {
+              repoSlug: 'kalil0321/reverse-api-engineer',
+              owner: 'kalil0321',
+              repo: 'reverse-api-engineer',
+              title: 'Reverse API Engineer',
+              language: 'Python',
+              reads: 0,
+            },
+          ];
+
+    c.header('Cache-Control', 'public, max-age=60, s-maxage=300');
+    return c.json({ items, isLiveRanking: liveStats.length > 0 });
+  });
+
   app.get('/api/books', async (c) => {
     const cachedBooks = await bookRepository.listAll();
     const byId = new Map<string, StoryBook>();

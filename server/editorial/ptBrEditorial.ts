@@ -77,6 +77,29 @@ const EXACT_PHRASES: Record<string, string> = {
     'A revisão estática determinística inspeciona a estrutura do repositório e os arquivos-chave de código; testes de carga em execução e SLAs de negócio ficam fora do escopo estático.',
   'Commit messages reflect checkpoints chosen by the author and may omit intermediate local refactors.':
     'As mensagens de commit refletem os marcos escolhidos pelo autor e podem omitir refatorações intermediárias feitas localmente.',
+  // Evidence & Investigation outline steps (previously leaked in English)
+  'Documented purpose and problem space': 'Propósito documentado e espaço do problema',
+  'How the repository structure organizes its core responsibilities':
+    'Como a estrutura do repositório organiza suas responsabilidades centrais',
+  'How the repository structure organizes its core modules':
+    'Como a estrutura do repositório organiza seus módulos centrais',
+  'What remains undocumented about day-one origins':
+    'O que permanece não documentado sobre as origens do primeiro dia',
+  'Core module topology and workspace boundaries':
+    'Topologia central de módulos e fronteiras de workspace',
+  'Key external dependencies and toolchain scripts':
+    'Dependências externas principais e scripts da toolchain',
+  'Documented architectural conventions and unknowns':
+    'Convenções arquiteturais documentadas e lacunas',
+  'README reflects the repository as currently documented; earliest commits would be needed to verify original day-one framing.':
+    'O README reflete o repositório como documentado atualmente; os primeiros commits seriam necessários para verificar o enquadramento original do primeiro dia.',
+  'Curated Catalog & Thematic Organization': 'Catálogo Curado & Organização Temática',
+  'Study Roadmap & How to Navigate This Collection':
+    'Roteiro de Estudos & Como Navegar Nesta Coleção',
+  'Curated study repositories organize high-signal reading material so learners can follow a structured path instead of searching from scratch.':
+    'Repositórios de estudo curados organizam material de leitura de alto valor para que estudantes sigam uma trilha estruturada em vez de pesquisar do zero.',
+  'Catalog metadata reflects file names and directory structure in the repository; contents inside binary PDFs/eBooks are not parsed server-side.':
+    'Os metadados do catálogo refletem nomes de arquivos e estrutura de pastas do repositório; o conteúdo interno de PDFs/eBooks binários não é extraído no servidor.',
 };
 
 const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
@@ -214,6 +237,27 @@ const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
     /^Verbatim discussion excerpts across anchor threads and (\d+)\+ observed contributors illustrate how decisions in (.+?) are negotiated in the open\.$/,
     (_, contribs, name) =>
       `Trechos literais de discussões em threads âncora e ${contribs}+ contribuidores observados ilustram como decisões em ${name} são negociadas abertamente.`,
+  ],
+  [
+    /^How the repository structure organizes its core(.*)$/,
+    (_, rest) => `Como a estrutura do repositório organiza seu núcleo${rest}`,
+  ],
+  [
+    /^Curated Library & Reading Catalog in (.+)$/,
+    (_, name) => `Biblioteca Curada & Catálogo de Leitura em ${name}`,
+  ],
+  [
+    /^Study Guide & Thematic Map of (.+)$/,
+    (_, name) => `Guia de Estudos & Mapa Temático de ${name}`,
+  ],
+  [
+    /^(.+?) curates (\d+) reference item\(s\) \((.+?)\) organized across (.+?)\.$/,
+    (_, name, count, formats, groups) =>
+      `${name} reúne ${count} item(ns) de referência (${formats}) organizados em ${groups}.`,
+  ],
+  [
+    /^How to navigate the (\d+) curated study resource\(s\) inside (.+?)\.$/,
+    (_, count, name) => `Como navegar pelos ${count} recurso(s) de estudo curados em ${name}.`,
   ],
 ];
 

@@ -5,6 +5,7 @@ export type RepositoryArchetypeId =
   | 'active_fork'
   | 'benchmark_hub'
   | 'constrained_system'
+  | 'curated_collection'
   | 'solo_service'
   | 'collaborative_product';
 
@@ -24,6 +25,9 @@ const BENCHMARK_DIR_REGEX =
   /^(participantes|submissions|implementations|solutions|frameworks|entries|benchmarks)\//i;
 const LOAD_TEST_REGEX =
   /(k6|gatling|locust|vegeta|hyperfine|stress[-_]?test|load[-_]?test|wrk)/i;
+const STUDY_ASSET_EXT_REGEX = /\.(pdf|epub|mobi|djvu|azw3)$/i;
+const CODE_FILE_EXT_REGEX = /\.(ts|tsx|js|jsx|py|java|kt|go|rs|rb|cs|php|c|cpp|h|swift|scala)$/i;
+const COLLECTION_NAME_REGEX = /(awesome|books?|collection|reading[-_]?list|resources|library|study|cheatsheets?)/i;
 
 /**
  * Deterministic, universal Repository Archetype Classifier.
@@ -118,6 +122,37 @@ export function classifyRepositoryArchetype(
       labelEn: 'Constrained Performance System',
       labelPt: 'Sistema Sob Restrição & Performance',
       confidence: 0.88,
+      signals,
+      secondaryTraits,
+    };
+  }
+
+  // 3.5. Curated Study Library / PDF Collection / Awesome List (Archetype #7)
+  const allPaths = [
+    ...treePaths,
+    ...(topLevelEntries ?? []).filter((e) => e.type === 'file').map((e) => e.name),
+  ];
+  const uniquePaths = Array.from(new Set(allPaths));
+  const studyAssetFiles = uniquePaths.filter((p) => STUDY_ASSET_EXT_REGEX.test(p));
+  const codeFiles = uniquePaths.filter((p) => CODE_FILE_EXT_REGEX.test(p));
+  const isPdfCollection =
+    studyAssetFiles.length >= 3 &&
+    studyAssetFiles.length >= codeFiles.length;
+  const isAwesomeOrReadingRepo =
+    COLLECTION_NAME_REGEX.test(repo.name) &&
+    codeFiles.length <= 2 &&
+    (stackInspection?.frameworks.length ?? 0) === 0 &&
+    !docker?.hasDockerfile;
+
+  if (isPdfCollection || isAwesomeOrReadingRepo) {
+    if (studyAssetFiles.length > 0) signals.push(`study_assets=${studyAssetFiles.length}`);
+    signals.push(`code_files=${codeFiles.length}`);
+    if (COLLECTION_NAME_REGEX.test(repo.name)) signals.push('collection_naming_signal');
+    return {
+      id: 'curated_collection',
+      labelEn: 'Curated Library & Study Collection',
+      labelPt: 'Biblioteca Curada & Coleção de Estudos',
+      confidence: isPdfCollection ? 0.94 : 0.85,
       signals,
       secondaryTraits,
     };

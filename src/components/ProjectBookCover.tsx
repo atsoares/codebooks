@@ -7,6 +7,7 @@ import {
 } from '../types/storybook';
 import { AuthorEditionStudio } from './AuthorEditionStudio';
 import type { BookOriginRect } from './BookOpenCloseStage';
+import { CodebooksLogo } from './CodebooksLogo';
 import { ColophonDrawer } from './ColophonDrawer';
 import { CoverArtwork } from './CoverArtwork';
 import { LanguageToggle } from './LanguageToggle';
@@ -216,9 +217,16 @@ export function ProjectBookCover({
                 disabled={isRefreshingLive}
                 onClick={() => void onRefreshFromGitHub()}
               >
-                {isRefreshingLive
-                  ? copy.refreshingFromGithub
-                  : copy.refreshFromGithub}
+                {isRefreshingLive ? (
+                  <CodebooksLogo
+                    size="sm"
+                    variant="light"
+                    loading
+                    loadingLabel={copy.refreshingFromGithub}
+                  />
+                ) : (
+                  copy.refreshFromGithub
+                )}
               </button>
             )}
             {!book.isRedactedShare && canCustomizeAuthorEdition && (

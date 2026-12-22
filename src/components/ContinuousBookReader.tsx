@@ -138,13 +138,13 @@ export function ContinuousBookReader({
   };
 
   const tocContent = (
-    <div className="pdf-toc-sections">
-      <div className="pdf-toc-heading">{isPt ? 'SUMÁRIO CONTÍNUO' : 'CONTINUOUS CONTENTS'}</div>
+    <div className="cb-dual-toc-sections">
+      <div className="cb-dual-toc-heading">{isPt ? 'CAPÍTULOS' : 'CHAPTERS'}</div>
       {PART_ORDER.map((partKey) => {
         const items = edition.chapters.filter((c) => inferPart(c.category) === partKey);
         if (items.length === 0) return null;
         return (
-          <div key={partKey} className="pdf-toc-group">
+          <div key={partKey} className="cb-dual-toc-group">
             <div className={`ed-toc-part-label ed-toc-part-${partKey}`}>
               {partTitle(partKey, isPt)}
             </div>
@@ -152,10 +152,13 @@ export function ContinuousBookReader({
               <button
                 key={ch.id}
                 type="button"
-                className={`pdf-toc-btn ${activeChapterId === ch.id ? 'is-active' : ''}`}
+                className={`cb-dual-toc-btn ${activeChapterId === ch.id ? 'is-active' : ''}`}
                 onClick={() => scrollToChapter(ch.id)}
               >
-                {ch.number}. {resolveLocalizedText(ch.title, readingLanguage)}
+                <span className="cb-dual-toc-num">{ch.number}</span>
+                <span className="cb-dual-toc-label">
+                  {resolveLocalizedText(ch.title, readingLanguage)}
+                </span>
               </button>
             ))}
           </div>
@@ -165,11 +168,20 @@ export function ContinuousBookReader({
   );
 
   return (
-    <div className={`pdf-reader-shell ${isMobile ? 'is-mobile' : ''}`}>
+    <div className={`pdf-reader-shell cb-dual-shell ${isMobile ? 'is-mobile' : ''}`}>
       {pdfFeedback && <div className="cover-share-toast">{pdfFeedback}</div>}
 
-      <div className="pdf-reader-layout is-centered">
-        <main className="pdf-continuous-column">
+      <div className={`cb-dual-layout ${notesEnabled ? 'has-marginalia' : ''}`}>
+        {!isMobile && (
+          <aside
+            className="cb-dual-toc-rail"
+            aria-label={isPt ? 'Sumário de capítulos' : 'Chapter table of contents'}
+          >
+            {tocContent}
+          </aside>
+        )}
+
+        <main className="cb-dual-main">
           <div className="pdf-column-toolbar">
             {book.isPrivate ? (
               <span className="pdf-private-shield-pill">
@@ -178,7 +190,10 @@ export function ContinuousBookReader({
                   : '🔒 Private Repository · Ephemeral RAM Reading'}
               </span>
             ) : (
-              <span />
+              <span className="cb-dual-repo-crumb">
+                {book.owner}/{book.repo} · {edition.chapters.length}{' '}
+                {isPt ? 'capítulos' : 'chapters'}
+              </span>
             )}
             <button
               type="button"
@@ -195,32 +210,53 @@ export function ContinuousBookReader({
             </button>
           </div>
 
-          <div className="pdf-document-paper">
-            {edition.pages.map((page, idx) => (
-              <div
-                key={page.id}
-                id={
-                  page.layout === 'chapter-opening' && page.chapterId
-                    ? `pdf-ch-${page.chapterId}`
-                    : `pdf-page-${page.pageNumber}`
-                }
-                data-pdf-page={page.pageNumber}
-                className="pdf-continuous-sheet"
-              >
-                <EditorialPageView
-                  page={page}
-                  visual={book.visual}
-                  side="right"
-                  readingLanguage={readingLanguage}
-                  includeTestId={idx === 0}
-                  marginInsight={notesEnabled ? (marginInsightsByPageIndex.get(idx) ?? null) : null}
-                  onNavigateToPage={(pageNum) => {
-                    const target = edition.pages.find((p) => p.pageNumber === pageNum);
-                    if (target?.chapterId) scrollToChapter(target.chapterId);
-                  }}
-                />
-              </div>
-            ))}
+          <div className="cb-dual-stream">
+            {edition.pages.map((page, idx) => {
+              const insight = notesEnabled
+                ? (marginInsightsByPageIndex.get(idx) ?? null)
+                : null;
+              return (
+                <div
+                  key={page.id}
+                  id={
+                    page.layout === 'chapter-opening' && page.chapterId
+                      ? `pdf-ch-${page.chapterId}`
+                      : `pdf-page-${page.pageNumber}`
+                  }
+                  data-pdf-page={page.pageNumber}
+                  className="cb-dual-row"
+                >
+                  <article className="cb-dual-sheet">
+                    <EditorialPageView
+                      page={page}
+                      visual={book.visual}
+                      side="right"
+                      readingLanguage={readingLanguage}
+                      includeTestId={idx === 0}
+                      marginInsight={null}
+                      onNavigateToPage={(pageNum) => {
+                        const target = edition.pages.find((p) => p.pageNumber === pageNum);
+                        if (target?.chapterId) scrollToChapter(target.chapterId);
+                      }}
+                    />
+                  </article>
+
+                  {notesEnabled && (
+                    <aside
+                      className="cb-dual-marginalia"
+                      aria-label={isPt ? 'Nota de margem' : 'Margin note'}
+                    >
+                      {insight && (
+                        <div className={`cb-margin-card cb-margin-${insight.lens}`}>
+                          <span className="cb-margin-badge">{insight.badge}</span>
+                          <p className="cb-margin-text">{insight.text}</p>
+                        </div>
+                      )}
+                    </aside>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </main>
       </div>

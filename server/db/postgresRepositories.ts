@@ -38,8 +38,14 @@ export interface AnalyticsEventInput {
   metadata?: Record<string, string | number | boolean | null>;
 }
 
+export interface MostReadBookStat {
+  repoSlug: string;
+  reads: number;
+}
+
 export interface AnalyticsRepository {
   record(event: AnalyticsEventInput): Promise<void>;
+  getMostReadPublicBooks?(limit?: number): Promise<MostReadBookStat[]>;
 }
 
 /**
@@ -56,6 +62,10 @@ export function hashUserIdentifier(rawLogin: string, salt = process.env.ANALYTIC
 export class NoopAnalyticsRepository implements AnalyticsRepository {
   async record(_event: AnalyticsEventInput): Promise<void> {
     // Intentionally a no-op in local open-source mode
+  }
+
+  async getMostReadPublicBooks(_limit = 6): Promise<MostReadBookStat[]> {
+    return [];
   }
 }
 
@@ -126,5 +136,23 @@ export class PostgresAnalyticsRepository implements AnalyticsRepository {
         JSON.stringify(event.metadata ?? {}),
       ]
     );
+  }
+
+  async getMostReadPublicBooks(limit = 6): Promise<MostReadBookStat[]> {
+    const safeLimit = Math.max(1, Math.min(20, Math.floor(limit)));
+    const res = await this.db.query<{ repo_slug: string; reads: string | number }>(
+      `SELECT public_repo_slug AS repo_slug, COUNT(*)::int AS reads
+       FROM analytics_events
+       WHERE public_repo_slug IS NOT NULL
+         AND repo_visibility = 'public'
+       GROUP BY public_repo_slug
+       ORDER BY reads DESC
+       LIMIT $1`,
+      [safeLimit]
+    );
+    return res.rows.map((r) => ({
+      repoSlug: r.repo_slug,
+      reads: Number(r.reads) || 0,
+    }));
   }
 }

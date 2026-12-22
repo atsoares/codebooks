@@ -8,6 +8,58 @@ export interface AnalyzeErrorResult {
   hasIllustrativeFallback?: boolean;
 }
 
+export interface TrendingRepoItem {
+  owner: string;
+  repo: string;
+  fullName: string;
+  title: string;
+  description: string;
+  language: string;
+  stars: number;
+  url: string;
+  motif: 'constellation' | 'blueprint-grid' | 'waveform' | 'editorial-lines' | 'monolith';
+}
+
+export interface MostReadBookItem {
+  repoSlug: string;
+  owner: string;
+  repo: string;
+  title: string;
+  language: string;
+  reads: number;
+}
+
+export async function fetchTrendingRepos(): Promise<TrendingRepoItem[]> {
+  try {
+    const res = await fetch('/api/trending');
+    if (!res.ok) return [];
+    const data = (await res.json()) as { items?: TrendingRepoItem[] };
+    return Array.isArray(data.items) ? data.items : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchMostReadBooks(): Promise<{
+  items: MostReadBookItem[];
+  isLiveRanking: boolean;
+}> {
+  try {
+    const res = await fetch('/api/books/most-read');
+    if (!res.ok) return { items: [], isLiveRanking: false };
+    const data = (await res.json()) as {
+      items?: MostReadBookItem[];
+      isLiveRanking?: boolean;
+    };
+    return {
+      items: Array.isArray(data.items) ? data.items : [],
+      isLiveRanking: Boolean(data.isLiveRanking),
+    };
+  } catch {
+    return { items: [], isLiveRanking: false };
+  }
+}
+
 export async function fetchLibraryBooks(): Promise<LibraryBookSummary[]> {
   const res = await fetch('/api/books');
   if (!res.ok) {

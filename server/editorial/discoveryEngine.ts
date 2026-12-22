@@ -1878,6 +1878,95 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
   const archetype = classifyRepositoryArchetype(dataset);
   const stack = dataset.stackInspection;
 
+  // Archetype #7: Curated Study Library / PDF Collection / Awesome List
+  if (archetype.id === 'curated_collection') {
+    const allTreeFiles = Array.from(
+      new Set([
+        ...(stack?.treePaths ?? []),
+        ...topLevelEntries.filter((e) => e.type === 'file').map((e) => e.name),
+      ])
+    );
+    const assetFiles = allTreeFiles.filter((p) => /\.(pdf|epub|mobi|djvu|md)$/i.test(p) && !/^readme\.md$/i.test(p));
+    const formats = Array.from(
+      new Set(
+        assetFiles
+          .map((p) => p.split('.').pop()?.toUpperCase())
+          .filter((ext): ext is string => Boolean(ext))
+      )
+    );
+    const folders = Array.from(
+      new Set(
+        assetFiles
+          .map((p) => (p.includes('/') ? p.split('/')[0]! : 'root'))
+      )
+    );
+    const catalogEv: DiscoveryEvidenceItem[] = assetFiles.slice(0, 8).map((filePath, idx) => ({
+      id: `ev-collection-${idx}`,
+      sourceType: 'doc',
+      identifier: filePath.split('/').pop() ?? filePath,
+      url: `${repo.html_url}/blob/${repo.default_branch}/${encodeURI(filePath)}`,
+      summary: filePath.includes('/')
+        ? `${filePath.split('/')[0]} · ${filePath.split('/').pop()}`
+        : filePath,
+      role: 'direct',
+      proves: `Curated reference item present at ${filePath}.`,
+      doesNotProve: 'Full text contents inside binary documents.',
+    }));
+
+    if (catalogEv.length > 0) {
+      const catScores = buildScorecard({
+        historicalSignificance: 3,
+        technicalOrProductDepth: 4,
+        evidenceStrength: 5,
+        narrativePotential: 4,
+        readerValue: 5,
+        originality: 4,
+        researchPotential: 3,
+      });
+      const catStatus = deriveLifecycleStatus(catScores);
+      discoveries.push({
+        id: nextId(),
+        title: `Curated Library & Reading Catalog in ${repo.name}`,
+        category: 'architectural_evolution',
+        status: catStatus,
+        editorialHypothesis: `${repo.name} curates ${assetFiles.length} reference item(s) (${formats.join(', ') || 'Markdown'}) organized across ${folders.slice(0, 5).join(', ') || 'its root catalog'}.`,
+        discoverySummary: `Indexed ${assetFiles.length} curated reading resource(s) across ${folders.length} shelf group(s).`,
+        whyItMatters:
+          'Curated study repositories organize high-signal reading material so learners can follow a structured path instead of searching from scratch.',
+        evidence: catalogEv,
+        evidenceLimitations: [
+          'Catalog metadata reflects file names and directory structure in the repository; contents inside binary PDFs/eBooks are not parsed server-side.',
+        ],
+        scores: catScores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: `Direct index of ${assetFiles.length} curated technical reference(s) (${formats.join(', ') || 'docs'}).`,
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: `How ${repo.name} structures a personal learning library for rapid discovery.`,
+            score: 4,
+          },
+        },
+        researchGaps: ['Add short personal reading notes or difficulty tags per book in README.md.'],
+        recommendedResearch: ['Group references by foundational vs. advanced study tracks.'],
+        chapterPotential: {
+          format: 'technical-deep-dive',
+          placement: derivePlacement(catScores, catStatus),
+          outline: [
+            'Curated Catalog & Thematic Organization',
+            'Study Roadmap & How to Navigate This Collection',
+            `Formats included: ${formats.join(', ') || 'Markdown'} (${assetFiles.length} items)`,
+          ],
+          readerTakeaway: `How to navigate the ${assetFiles.length} curated study resource(s) inside ${repo.name}.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
+  }
+
   if (
     (archetype.id === 'solo_service' || archetype.id === 'constrained_system') &&
     stack
