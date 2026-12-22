@@ -87,7 +87,23 @@ export function cleanExcerpt(text: string | null | undefined, max = 260): string
     .replace(/(^|\s)[*#>]+(?=\s|$)/g, '$1')
     .replace(/\s+/g, ' ')
     .trim();
-  return cleaned.length > max ? `${cleaned.slice(0, max - 1)}…` : cleaned;
+  if (cleaned.length <= max) return cleaned;
+
+  // Prefer snapping to a complete sentence boundary (. ! ?) within [55%, 100%] of max
+  const slice = cleaned.slice(0, max);
+  const lastSentenceEnd = Math.max(
+    slice.lastIndexOf('. '),
+    slice.lastIndexOf('! '),
+    slice.lastIndexOf('? ')
+  );
+  if (lastSentenceEnd >= Math.floor(max * 0.55)) {
+    return slice.slice(0, lastSentenceEnd + 1).trim();
+  }
+
+  // Otherwise snap cleanly to the last full word boundary (never chop mid-word)
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(max * 0.6) ? slice.slice(0, lastSpace) : slice.slice(0, max - 1);
+  return `${cut.replace(/[,;:\-–—]+$/, '').trim()}…`;
 }
 
 export function extractReadmePurpose(
@@ -1967,8 +1983,95 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     }
   }
 
+  // Archetype #10: Agent Skills & Plugin Registry
+  if (archetype.id === 'skills_or_plugin_registry') {
+    const allPaths = Array.from(
+      new Set([
+        ...(stack?.treePaths ?? []),
+        ...topLevelEntries.map((e) => e.name),
+      ])
+    );
+    const skillFiles = allPaths.filter((p) => /(^|\/)(SKILL\.md|plugin\.json)$/i.test(p));
+    const skillDirs = Array.from(
+      new Set(
+        allPaths
+          .filter((p) => /(^|\/)(skills|plugins|prompts)\/[^/]+/i.test(p))
+          .map((p) => p.split('/').slice(0, 2).join('/'))
+      )
+    );
+    const ev: DiscoveryEvidenceItem[] = (skillFiles.length > 0 ? skillFiles : skillDirs)
+      .slice(0, 8)
+      .map((path, idx) => ({
+        id: `ev-skill-${idx}`,
+        sourceType: 'doc',
+        identifier: path,
+        url: `${repo.html_url}/blob/${repo.default_branch}/${encodeURI(path)}`,
+        summary: `Reusable skill/plugin module at ${path}`,
+        role: 'direct',
+        proves: `Verified registry entry at ${path}.`,
+        doesNotProve: 'Runtime prompt evaluation quality across all agent models.',
+      }));
+
+    if (ev.length > 0) {
+      const scores = buildScorecard({
+        historicalSignificance: 4,
+        technicalOrProductDepth: 4,
+        evidenceStrength: 5,
+        narrativePotential: 4,
+        readerValue: 5,
+        originality: 4,
+        researchPotential: 4,
+      });
+      const status = deriveLifecycleStatus(scores);
+      discoveries.push({
+        id: nextId(),
+        title: `Skills & Plugin Registry Architecture in ${repo.name}`,
+        category: 'architectural_evolution',
+        status,
+        editorialHypothesis: `${repo.name} organizes ${Math.max(skillFiles.length, skillDirs.length)} reusable skill/plugin module(s) with structured discovery conventions for AI coding agents.`,
+        discoverySummary: `Indexed ${skillFiles.length} manifest(s) and ${skillDirs.length} modular skill/plugin directories.`,
+        whyItMatters:
+          'Well-structured skill registries turn ad-hoc prompts into versioned, composable engineering capabilities shared across teams and agents.',
+        evidence: ev,
+        evidenceLimitations: [
+          'Static registry inspection verifies directory topology and manifest files without executing agent sessions.',
+        ],
+        scores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: `Anatomy of ${Math.max(skillFiles.length, skillDirs.length)} reusable skill/plugin entries and how agents load them.`,
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: `How ${repo.name} packages domain expertise into portable workflows.`,
+            score: 4,
+          },
+        },
+        researchGaps: ['Benchmark skill trigger accuracy across multiple agent runtimes.'],
+        recommendedResearch: ['Inspect individual SKILL.md contracts and tool permissions.'],
+        chapterPotential: {
+          format: 'technical-deep-dive',
+          placement: derivePlacement(scores, status),
+          outline: [
+            'Registry Taxonomy & Directory Conventions',
+            'Anatomy of a Reusable Skill / Plugin Manifest',
+            'Agent Compatibility & Composition Patterns',
+          ],
+          readerTakeaway: `How ${repo.name} structures reusable agent skills and plugin workflows.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
+  }
+
+  // Archetype #8 (AI Agent Harness) & #9 (Systems Engine) also get deep stack & build chapters!
   if (
-    (archetype.id === 'solo_service' || archetype.id === 'constrained_system') &&
+    (archetype.id === 'solo_service' ||
+      archetype.id === 'constrained_system' ||
+      archetype.id === 'ai_agent_harness' ||
+      archetype.id === 'systems_engine') &&
     stack
   ) {
     // 1) Layered Architecture, Stack & Integration Technique (Part I)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildStackInspection, parsePomXml } from '../github/stackInspector';
 import { classifyRepositoryArchetype } from './repositoryArchetype';
-import { runEditorialDiscovery } from './discoveryEngine';
+import { cleanExcerpt, runEditorialDiscovery } from './discoveryEngine';
 import { translateEditorialStringToPtBr } from './ptBrEditorial';
 import type { RawGitHubDataset } from '../github/githubClient';
 
@@ -270,6 +270,79 @@ describe('Universal Repository Archetype Classifier & Solo Service Deep-Dive', (
     expect(inspection.findings.some((f) => f.titleEn.includes('traffic capture pipeline'))).toBe(true);
     expect(translateEditorialStringToPtBr('Documented purpose and problem space')).toBe(
       'Propósito documentado e espaço do problema'
+    );
+  });
+
+  it('classifies AI Agent Harness (#8), Systems Engine (#9), and Skills Registry (#10) cleanly', () => {
+    const base = buildHolidayApiDataset();
+
+    const skillsRepo: RawGitHubDataset = {
+      ...base,
+      repo: { ...base.repo, name: 'agentic-awesome-skills', language: 'Python' },
+      stackInspection: buildStackInspection({
+        treePaths: [
+          'skills/code-review/SKILL.md',
+          'skills/db-migrations/SKILL.md',
+          'skills/security-audit/SKILL.md',
+          'skills/testing/SKILL.md',
+        ],
+        readme: 'Reusable AI agent skills catalog',
+        manifestDependencies: [],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+    expect(classifyRepositoryArchetype(skillsRepo).id).toBe('skills_or_plugin_registry');
+    const skillsCatalog = runEditorialDiscovery(skillsRepo);
+    expect(
+      skillsCatalog.discoveries.some((d) => d.title.includes('Skills & Plugin Registry Architecture'))
+    ).toBe(true);
+
+    const agentRepo: RawGitHubDataset = {
+      ...base,
+      repo: {
+        ...base.repo,
+        name: 'NOCA',
+        language: 'Python',
+        description: 'Open computer-use coding agent harness and MCP runtime',
+      },
+      stackInspection: buildStackInspection({
+        treePaths: ['src/agent/loop.py', 'src/tools/browser.py', 'src/mcp/server.py'],
+        readme: 'Computer-use coding agent harness with MCP tool calling.',
+        manifestDependencies: ['playwright', 'anthropic', 'pydantic'],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+    expect(classifyRepositoryArchetype(agentRepo).id).toBe('ai_agent_harness');
+
+    const systemsRepo: RawGitHubDataset = {
+      ...base,
+      repo: {
+        ...base.repo,
+        name: '3FS',
+        language: 'C++',
+        description: 'High-performance distributed file system for AI workloads',
+      },
+      stackInspection: buildStackInspection({
+        treePaths: ['CMakeLists.txt', 'src/storage/chunk_engine.cpp', 'benchmarks/fio_bench.cpp'],
+        readme: 'High-performance distributed filesystem in C++',
+        manifestDependencies: [],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+    expect(classifyRepositoryArchetype(systemsRepo).id).toBe('systems_engine');
+  });
+
+  it('cleanExcerpt snaps to complete sentences instead of chopping mid-word', () => {
+    const text =
+      'First complete sentence explaining the architecture clearly. Second sentence adds extra detail that would exceed the maximum length budget.';
+    expect(cleanExcerpt(text, 90)).toBe(
+      'First complete sentence explaining the architecture clearly.'
     );
   });
 });

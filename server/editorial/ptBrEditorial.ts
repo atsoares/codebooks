@@ -100,6 +100,13 @@ const EXACT_PHRASES: Record<string, string> = {
     'Repositórios de estudo curados organizam material de leitura de alto valor para que estudantes sigam uma trilha estruturada em vez de pesquisar do zero.',
   'Catalog metadata reflects file names and directory structure in the repository; contents inside binary PDFs/eBooks are not parsed server-side.':
     'Os metadados do catálogo refletem nomes de arquivos e estrutura de pastas do repositório; o conteúdo interno de PDFs/eBooks binários não é extraído no servidor.',
+  'Well-structured skill registries turn ad-hoc prompts into versioned, composable engineering capabilities shared across teams and agents.':
+    'Catálogos bem estruturados de skills transformam prompts avulsos em capacidades versionadas e reutilizáveis entre times e agentes.',
+  'Static registry inspection verifies directory topology and manifest files without executing agent sessions.':
+    'A inspeção estática verifica a topologia de diretórios e manifestos sem executar sessões de agentes.',
+  'Registry Taxonomy & Directory Conventions': 'Taxonomia do Catálogo & Convenções de Diretórios',
+  'Anatomy of a Reusable Skill / Plugin Manifest': 'Anatomia de um Manifesto de Skill / Plugin',
+  'Agent Compatibility & Composition Patterns': 'Compatibilidade entre Agentes & Padrões de Composição',
 };
 
 const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
@@ -258,6 +265,19 @@ const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
   [
     /^How to navigate the (\d+) curated study resource\(s\) inside (.+?)\.$/,
     (_, count, name) => `Como navegar pelos ${count} recurso(s) de estudo curados em ${name}.`,
+  ],
+  [
+    /^Skills & Plugin Registry Architecture in (.+)$/,
+    (_, name) => `Arquitetura do Catálogo de Skills & Plugins em ${name}`,
+  ],
+  [
+    /^(.+?) organizes (\d+) reusable skill\/plugin module\(s\) with structured discovery conventions for AI coding agents\.$/,
+    (_, name, count) =>
+      `${name} organiza ${count} módulo(s) reutilizável(is) de skills/plugins com convenções estruturadas de descoberta para agentes de código.`,
+  ],
+  [
+    /^How (.+?) structures reusable agent skills and plugin workflows\.$/,
+    (_, name) => `Como ${name} estrutura skills reutilizáveis e fluxos de plugins para agentes.`,
   ],
 ];
 

@@ -130,11 +130,54 @@ export function EditorialPageView({
               </p>
             )}
             <hr className="ed-editorial-rule" />
+            {page.architectureFlow && page.architectureFlow.length >= 2 && (
+              <div
+                className="ed-arch-flow"
+                aria-label={readingLanguage === 'pt-BR' ? 'Diagrama de camadas' : 'Architecture layer flow'}
+              >
+                {page.architectureFlow.map((node, idx) => (
+                  <div key={`${node}-${idx}`} className="ed-arch-flow-step">
+                    <span className="ed-arch-node">{node}</span>
+                    {idx < page.architectureFlow!.length - 1 && (
+                      <span className="ed-arch-arrow" aria-hidden="true">
+                        →
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             {page.body?.map((para, i) => (
               <p key={i} className="ed-body-para">
                 {resolveLocalizedText(para, readingLanguage)}
               </p>
             ))}
+            {page.editorialCallouts && page.editorialCallouts.length > 0 && (
+              <div className="ed-callout-stack">
+                {page.editorialCallouts.map((callout, idx) => (
+                  <aside
+                    key={idx}
+                    className={`ed-oreilly-callout ed-oreilly-${callout.kind}`}
+                  >
+                    <div className="ed-oreilly-callout-head">
+                      <span className="ed-oreilly-tag">
+                        {callout.kind === 'tip'
+                          ? 'TIP'
+                          : callout.kind === 'warning'
+                            ? 'WARNING'
+                            : 'NOTE'}
+                      </span>
+                      <span className="ed-oreilly-title">
+                        {resolveLocalizedText(callout.title, readingLanguage)}
+                      </span>
+                    </div>
+                    <p className="ed-oreilly-body">
+                      {resolveLocalizedText(callout.body, readingLanguage)}
+                    </p>
+                  </aside>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
@@ -518,11 +561,54 @@ export function EditorialPageView({
                 )}
               </p>
             )}
+            {page.architectureFlow && page.architectureFlow.length >= 2 && (
+              <div
+                className="ed-arch-flow"
+                aria-label={readingLanguage === 'pt-BR' ? 'Diagrama de camadas' : 'Architecture layer flow'}
+              >
+                {page.architectureFlow.map((node, idx) => (
+                  <div key={`${node}-${idx}`} className="ed-arch-flow-step">
+                    <span className="ed-arch-node">{node}</span>
+                    {idx < page.architectureFlow!.length - 1 && (
+                      <span className="ed-arch-arrow" aria-hidden="true">
+                        →
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
             {page.body?.map((para, i) => (
               <p key={i} className="ed-body-para">
                 {resolveLocalizedText(para, readingLanguage)}
               </p>
             ))}
+            {page.editorialCallouts && page.editorialCallouts.length > 0 && (
+              <div className="ed-callout-stack">
+                {page.editorialCallouts.map((callout, idx) => (
+                  <aside
+                    key={idx}
+                    className={`ed-oreilly-callout ed-oreilly-${callout.kind}`}
+                  >
+                    <div className="ed-oreilly-callout-head">
+                      <span className="ed-oreilly-tag">
+                        {callout.kind === 'tip'
+                          ? 'TIP'
+                          : callout.kind === 'warning'
+                            ? 'WARNING'
+                            : 'NOTE'}
+                      </span>
+                      <span className="ed-oreilly-title">
+                        {resolveLocalizedText(callout.title, readingLanguage)}
+                      </span>
+                    </div>
+                    <p className="ed-oreilly-body">
+                      {resolveLocalizedText(callout.body, readingLanguage)}
+                    </p>
+                  </aside>
+                ))}
+              </div>
+            )}
             {page.codeSnippet && (
               <figure className="ed-code-figure">
                 <figcaption className="ed-code-caption">

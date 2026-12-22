@@ -10,6 +10,7 @@
     "dev:web": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "audit:trending": "tsx scripts/auditTrending.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -6,6 +6,9 @@ export type RepositoryArchetypeId =
   | 'benchmark_hub'
   | 'constrained_system'
   | 'curated_collection'
+  | 'skills_or_plugin_registry'
+  | 'ai_agent_harness'
+  | 'systems_engine'
   | 'solo_service'
   | 'collaborative_product';
 
@@ -28,6 +31,10 @@ const LOAD_TEST_REGEX =
 const STUDY_ASSET_EXT_REGEX = /\.(pdf|epub|mobi|djvu|azw3)$/i;
 const CODE_FILE_EXT_REGEX = /\.(ts|tsx|js|jsx|py|java|kt|go|rs|rb|cs|php|c|cpp|h|swift|scala)$/i;
 const COLLECTION_NAME_REGEX = /(awesome|books?|collection|reading[-_]?list|resources|library|study|cheatsheets?)/i;
+const SKILLS_REGISTRY_PATH_REGEX = /(^|\/)(skills|plugins|prompts|templates)\/[^/]+\//i;
+const AI_AGENT_SIGNAL_REGEX = /\b(mcp|model context protocol|coding agent|agent loop|computer-use|llm|claude code|codex|cursor|tool[-_ ]calling|playwright|mitmproxy|langchain|anthropic|openai)\b/i;
+const SYSTEMS_LANG_REGEX = /^(rust|c\+\+|c|zig|go)$/i;
+const SYSTEMS_PATH_REGEX = /(^|\/)(crates|src\/runtime|src\/storage|src\/engine|src\/compiler|benchmarks?|benches|kernel|fs|proto)\//i;
 
 /**
  * Deterministic, universal Repository Archetype Classifier.
@@ -127,12 +134,34 @@ export function classifyRepositoryArchetype(
     };
   }
 
-  // 3.5. Curated Study Library / PDF Collection / Awesome List (Archetype #7)
+  // 3.5. Skills / Plugin / Prompt Registry (Archetype #10 — checked before generic curated_collection)
   const allPaths = [
     ...treePaths,
     ...(topLevelEntries ?? []).filter((e) => e.type === 'file').map((e) => e.name),
   ];
   const uniquePaths = Array.from(new Set(allPaths));
+  const skillMdFiles = uniquePaths.filter((p) => /(^|\/)SKILL\.md$/i.test(p));
+  const skillBuckets = new Set(
+    uniquePaths
+      .filter((p) => SKILLS_REGISTRY_PATH_REGEX.test(p))
+      .map((p) => p.split('/').slice(0, 2).join('/'))
+  );
+  if (
+    skillMdFiles.length >= 3 ||
+    (skillBuckets.size >= 4 && /(skills?|plugins?|prompts?)/i.test(repo.name))
+  ) {
+    signals.push(`skill_manifests=${skillMdFiles.length}`, `registry_entries=${skillBuckets.size}`);
+    return {
+      id: 'skills_or_plugin_registry',
+      labelEn: 'Agent Skills & Plugin Registry',
+      labelPt: 'Catálogo de Skills & Plugins',
+      confidence: 0.93,
+      signals,
+      secondaryTraits,
+    };
+  }
+
+  // 3.6. Curated Study Library / PDF Collection / Awesome List (Archetype #7)
   const studyAssetFiles = uniquePaths.filter((p) => STUDY_ASSET_EXT_REGEX.test(p));
   const codeFiles = uniquePaths.filter((p) => CODE_FILE_EXT_REGEX.test(p));
   const isPdfCollection =
@@ -153,6 +182,51 @@ export function classifyRepositoryArchetype(
       labelEn: 'Curated Library & Study Collection',
       labelPt: 'Biblioteca Curada & Coleção de Estudos',
       confidence: isPdfCollection ? 0.94 : 0.85,
+      signals,
+      secondaryTraits,
+    };
+  }
+
+  // 3.7. AI Agent Harness / MCP / Coding Agent Runtime (Archetype #8)
+  const agentText = `${repo.name} ${repo.description ?? ''} ${readmeLower.slice(0, 1500)}`;
+  const hasAgentFrameworks = (stackInspection?.frameworks ?? []).some((f) =>
+    /Anthropic|OpenAI|MCP|Playwright|mitmproxy/i.test(f)
+  );
+  const hasAgentPaths = uniquePaths.some((p) =>
+    /(^|\/)(agent|agents|mcp|tools|prompts|harness|workflows?)\b/i.test(p)
+  );
+  if (
+    (hasAgentFrameworks && (hasAgentPaths || AI_AGENT_SIGNAL_REGEX.test(agentText))) ||
+    (hasAgentPaths && AI_AGENT_SIGNAL_REGEX.test(agentText))
+  ) {
+    if (hasAgentFrameworks) signals.push('agent_or_mcp_frameworks');
+    if (hasAgentPaths) signals.push('agent_module_topology');
+    signals.push('ai_agent_harness_signals');
+    return {
+      id: 'ai_agent_harness',
+      labelEn: 'AI Agent Harness & MCP Runtime',
+      labelPt: 'Harness de Agentes IA & Runtime MCP',
+      confidence: 0.9,
+      signals,
+      secondaryTraits,
+    };
+  }
+
+  // 3.8. High-Performance Systems Engine (Rust / C++ / C / Go / Zig — Archetype #9)
+  const isSystemsLang = Boolean(repo.language && SYSTEMS_LANG_REGEX.test(repo.language));
+  const hasSystemsPaths = uniquePaths.some((p) => SYSTEMS_PATH_REGEX.test(p));
+  const hasNativeBuildManifest = uniquePaths.some((p) =>
+    /(^|\/)(Cargo\.toml|CMakeLists\.txt|meson\.build|build\.zig)$/i.test(p)
+  );
+  if (isSystemsLang && (hasSystemsPaths || hasNativeBuildManifest) && pulls.length < 5) {
+    signals.push(`systems_language=${repo.language}`);
+    if (hasNativeBuildManifest) signals.push('native_build_manifest');
+    if (hasSystemsPaths) signals.push('systems_subsystem_paths');
+    return {
+      id: 'systems_engine',
+      labelEn: 'Systems & High-Performance Engine',
+      labelPt: 'Motor de Sistemas & Alta Performance',
+      confidence: 0.89,
       signals,
       secondaryTraits,
     };

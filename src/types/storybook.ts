@@ -189,6 +189,12 @@ export interface EvolutionComparison {
   whyItChanged: LocalizedText;
 }
 
+export interface EditorialCallout {
+  kind: 'tip' | 'note' | 'warning';
+  title: LocalizedText;
+  body: LocalizedText;
+}
+
 export interface StoryPage {
   id: string; // Stable language-independent ID
   pageNumber: number;
@@ -199,6 +205,8 @@ export interface StoryPage {
   headline: LocalizedText;
   lead?: LocalizedText;
   body?: LocalizedText[];
+  architectureFlow?: string[];
+  editorialCallouts?: EditorialCallout[];
   pullQuote?: {
     text: string;
     attribution: string;

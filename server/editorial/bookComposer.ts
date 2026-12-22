@@ -375,20 +375,30 @@ function composeChapterPages(
             320
           )}`
         ),
-        bilingual(
-          `What Remains Unknown: ${trimFit(
-            discovery.evidenceLimitations[0] ??
-              'Deeper commit forensics would clarify exact causal sequence.',
-            220
-          )}`,
-          `O que permanece em aberto: ${trimFit(
-            translateEditorialStringToPtBr(
-              discovery.evidenceLimitations[0] ??
-                'Uma análise forense mais profunda de commits esclareceria a sequência causal exata.'
-            ),
-            240
-          )}`
-        ),
+      ],
+      architectureFlow: (() => {
+        const flowSource = discovery.evidence.find((e) => e.summary.includes('→'))?.summary;
+        if (!flowSource) return undefined;
+        const nodes = flowSource
+          .split('→')
+          .map((s) => s.trim())
+          .filter(Boolean)
+          .slice(0, 5);
+        return nodes.length >= 2 ? nodes : undefined;
+      })(),
+      editorialCallouts: [
+        ...(discovery.evidenceLimitations[0]
+          ? [
+              {
+                kind: 'note' as const,
+                title: bilingual('Scope & Verification Note', 'Nota de Escopo & Evidência'),
+                body: bilingual(
+                  trimFit(discovery.evidenceLimitations[0], 220),
+                  trimFit(translateEditorialStringToPtBr(discovery.evidenceLimitations[0]), 240)
+                ),
+              },
+            ]
+          : []),
       ],
       codeSnippet: isDev
         ? {

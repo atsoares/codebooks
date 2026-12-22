@@ -2213,3 +2213,111 @@
 :root[data-theme='light'] .reader-screen.cb-reader-dark .cb-margin-developer .cb-margin-badge {
   color: #1d4ed8;
 }
+
+/* ==========================================================================
+   Block B — O'Reilly-Grade Architecture Flow & TIP / NOTE / WARNING Callouts
+   ========================================================================== */
+.ed-arch-flow {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0.75rem 0 1rem;
+  padding: 0.65rem 0.8rem;
+  border-radius: 7px;
+  background: rgba(28, 25, 23, 0.04);
+  border: 1px solid rgba(28, 25, 23, 0.1);
+}
+
+.ed-arch-flow-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.ed-arch-node {
+  display: inline-block;
+  padding: 0.24rem 0.52rem;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid rgba(28, 25, 23, 0.14);
+  font-family: var(--cb-font-mono);
+  font-size: 0.68rem;
+  color: #1c1917;
+  line-height: 1.3;
+}
+
+.ed-arch-arrow {
+  font-family: var(--cb-font-mono);
+  font-size: 0.75rem;
+  color: #2563eb;
+  font-weight: 600;
+}
+
+.ed-callout-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin: 0.85rem 0 0.75rem;
+}
+
+.ed-oreilly-callout {
+  padding: 0.72rem 0.9rem;
+  border-radius: 6px;
+  border-left: 3px solid #2563eb;
+  background: rgba(37, 99, 235, 0.055);
+  border-top: 1px solid rgba(28, 25, 23, 0.07);
+  border-right: 1px solid rgba(28, 25, 23, 0.07);
+  border-bottom: 1px solid rgba(28, 25, 23, 0.07);
+}
+
+.ed-oreilly-tip {
+  border-left-color: #059669;
+  background: rgba(5, 150, 105, 0.06);
+}
+
+.ed-oreilly-warning {
+  border-left-color: #d97706;
+  background: rgba(217, 119, 6, 0.07);
+}
+
+.ed-oreilly-callout-head {
+  display: flex;
+  align-items: center;
+  gap: 0.48rem;
+  margin-bottom: 0.26rem;
+}
+
+.ed-oreilly-tag {
+  font-family: var(--cb-font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  padding: 0.12rem 0.38rem;
+  border-radius: 4px;
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.ed-oreilly-tip .ed-oreilly-tag {
+  background: #059669;
+}
+
+.ed-oreilly-warning .ed-oreilly-tag {
+  background: #d97706;
+}
+
+.ed-oreilly-title {
+  font-family: var(--cb-font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: #1c1917;
+}
+
+.ed-oreilly-body {
+  margin: 0;
+  font-family: var(--cb-font-sans);
+  font-size: 0.77rem;
+  line-height: 1.48;
+  color: #44403c;
+}
