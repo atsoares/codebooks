@@ -6,10 +6,14 @@ import {
 } from '../types/storybook';
 import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import {
+  fetchCollectionDetail,
+  fetchCollections,
   fetchMostReadBooks,
   fetchTrendingRepos,
   type AnalyzeErrorResult,
   type AuthUserProfile,
+  type GitHubCollectionDetail,
+  type GitHubCollectionSummary,
   type MostReadBookItem,
   type TrendingRepoItem,
 } from '../lib/storybookApi';
@@ -170,6 +174,10 @@ export function DeveloperLibrary({
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [trendingRepos, setTrendingRepos] = useState<TrendingRepoItem[]>([]);
+  const [showAllTrending, setShowAllTrending] = useState(false);
+  const [collections, setCollections] = useState<GitHubCollectionSummary[]>([]);
+  const [activeCollection, setActiveCollection] = useState<GitHubCollectionDetail | null>(null);
+  const [loadingCollectionSlug, setLoadingCollectionSlug] = useState<string | null>(null);
   const [mostReadBooks, setMostReadBooks] = useState<MostReadBookItem[]>([]);
   const [isLiveMostRead, setIsLiveMostRead] = useState(false);
   const commandInputRef = useRef<HTMLInputElement | null>(null);
@@ -179,6 +187,9 @@ export function DeveloperLibrary({
     let cancelled = false;
     void fetchTrendingRepos().then((items) => {
       if (!cancelled) setTrendingRepos(items);
+    });
+    void fetchCollections().then((list) => {
+      if (!cancelled) setCollections(list);
     });
     void fetchMostReadBooks().then((result) => {
       if (!cancelled) {
@@ -190,6 +201,20 @@ export function DeveloperLibrary({
       cancelled = true;
     };
   }, []);
+
+  const handleOpenCollection = async (slug: string) => {
+    if (activeCollection?.slug === slug) {
+      setActiveCollection(null);
+      return;
+    }
+    setLoadingCollectionSlug(slug);
+    try {
+      const detail = await fetchCollectionDetail(slug);
+      if (detail) setActiveCollection(detail);
+    } finally {
+      setLoadingCollectionSlug(null);
+    }
+  };
 
   const hasAnyForks = useMemo(() => books.some((b) => Boolean(b.isFork)), [books]);
 
@@ -354,23 +379,29 @@ export function DeveloperLibrary({
       </header>
 
       <div className="cb-container">
-        {/* Hero & Onboarding URL Command Bar */}
-        <section className="cb-hero" aria-label="Transform any repository into a book">
+        {/* Hero & Onboarding URL Command Bar — Centered Minimalist Studio (Prancha 07) */}
+        <section className="cb-hero cb-hero-centered" aria-label="Transform any repository into a book">
           <p className="cb-hero-eyebrow">
             <span className="cb-hero-dot" aria-hidden="true" />
             {isPt ? 'Uma trajetória em repositórios.' : 'A lifetime in repositories.'}
           </p>
 
           <h1 className="cb-hero-title">
-            {isPt
-              ? 'Transforme repositórios GitHub em livros técnicos com evidências reais.'
-              : 'Turn GitHub repositories into evidence-backed engineering books.'}
+            {isPt ? (
+              <>
+                Repositórios GitHub transformados em <em>livros técnicos</em>.
+              </>
+            ) : (
+              <>
+                GitHub repositories, published as <em>engineering books</em>.
+              </>
+            )}
           </h1>
 
           <p className="cb-hero-sub">
             {isPt
-              ? 'Cole qualquer repositório ou explore um @perfil para gerar capítulos sobre arquitetura, decisões, evolução e pontos de melhoria — 100% determinístico e com zero armazenamento em disco para repositórios privados.'
-              : 'Paste any repository URL or explore a @profile to read architecture, trade-offs, evolution, and engineering takeaways — 100% deterministic with zero disk storage for private repos.'}
+              ? 'Arquitetura, decisões e evolução extraídos direto do git — 100% determinístico e zero armazenamento para repos privados.'
+              : 'Architecture, trade-offs, and evolution distilled straight from git — 100% deterministic with zero storage for private repos.'}
           </p>
 
           {(viewingProfile || authUser) && (
@@ -454,6 +485,21 @@ export function DeveloperLibrary({
             </button>
           </form>
 
+          <div className="cb-hero-quick-picks" aria-label={isPt ? 'Exemplos rápidos' : 'Quick examples'}>
+            <span className="cb-quick-label">{isPt ? 'Experimente:' : 'Try:'}</span>
+            {['kalil0321/reverse-api-engineer', 'microsoft/vscode', 'basecamp/fizzy'].map((slug) => (
+              <button
+                key={slug}
+                type="button"
+                className="cb-quick-pill"
+                disabled={isAnalyzing}
+                onClick={() => void onAnalyzeRepo(`https://github.com/${slug}`)}
+              >
+                {slug}
+              </button>
+            ))}
+          </div>
+
           {isAnalyzing && (
             <div className="cb-loading-banner" role="status" aria-live="polite">
               <CodebooksLogo
@@ -499,7 +545,7 @@ export function DeveloperLibrary({
           )}
         </section>
 
-        {/* Section 01 · GitHub Trending Today (Collectible O'Reilly Dark Mode Covers) */}
+        {/* Section 01 · GitHub Trending Today (Top 4 Covers + Full Ranked Top 25 + Collections) */}
         {trendingRepos.length > 0 && (
           <section className="cb-section" aria-label="GitHub Trending Today">
             <div className="cb-section-header">
@@ -508,60 +554,235 @@ export function DeveloperLibrary({
                   {isPt ? '01 · GITHUB TRENDING HOJE' : '01 · GITHUB TRENDING TODAY'}
                 </p>
                 <h2 className="cb-section-title">
-                  {isPt ? 'Em alta no GitHub, prontos para ler' : 'Trending on GitHub, ready to read'}
+                  {showAllTrending
+                    ? isPt
+                      ? `Em alta hoje — Todos os ${trendingRepos.length} repositórios`
+                      : `Trending today — All ${trendingRepos.length} repositories`
+                    : isPt
+                      ? 'Em alta no GitHub, prontos para ler'
+                      : 'Trending on GitHub, ready to read'}
                 </h2>
                 <p className="cb-section-sub">
                   {isPt
-                    ? 'Clique em qualquer capa colecionável para abrir ou gerar o livro completo.'
-                    : 'Select any collectible edition to open or generate its full engineering book.'}
+                    ? 'Sincronizado na ordem exata do github.com/trending. Clique em qualquer projeto para abrir o livro.'
+                    : 'Synced in exact github.com/trending order. Click any repository to open its book.'}
                 </p>
               </div>
+              {trendingRepos.length > 4 && (
+                <button
+                  type="button"
+                  className={`cb-nav-btn ${showAllTrending ? 'is-active' : ''}`}
+                  onClick={() => setShowAllTrending((v) => !v)}
+                >
+                  {showAllTrending
+                    ? isPt
+                      ? 'Ver Top 4 em Capas'
+                      : 'Show Top 4 Covers'
+                    : isPt
+                      ? `Ver todos os ${trendingRepos.length} em alta →`
+                      : `View all ${trendingRepos.length} trending →`}
+                </button>
+              )}
             </div>
 
-            <div className="cb-book-grid">
-              {trendingRepos.map((item) => {
-                const langColor = getLanguageColor(item.language);
-                return (
-                  <button
-                    key={item.fullName}
-                    type="button"
-                    className="cb-book-card"
-                    style={{ '--lang-color': langColor } as CSSProperties}
-                    disabled={isAnalyzing}
-                    onClick={() => void onAnalyzeRepo(item.url)}
-                    aria-label={`Read trending book ${item.title} (${item.fullName})`}
-                  >
-                    <span className="cb-book-topbar" aria-hidden="true" />
-                    <span className="cb-book-spine-groove" aria-hidden="true" />
-                    <div className="cb-book-inner">
-                      <div className="cb-book-meta-row">
-                        <span className="cb-book-lang">{item.language}</span>
-                        <span className="cb-book-badge">★ {formatStarCount(item.stars)}</span>
+            {!showAllTrending ? (
+              <div className="cb-book-grid">
+                {trendingRepos.slice(0, 4).map((item) => {
+                  const langColor = getLanguageColor(item.language);
+                  return (
+                    <button
+                      key={item.fullName}
+                      type="button"
+                      className="cb-book-card"
+                      style={{ '--lang-color': langColor } as CSSProperties}
+                      disabled={isAnalyzing}
+                      onClick={() => void onAnalyzeRepo(item.url)}
+                      aria-label={`Read trending book ${item.title} (${item.fullName})`}
+                    >
+                      <span className="cb-book-topbar" aria-hidden="true" />
+                      <span className="cb-book-spine-groove" aria-hidden="true" />
+                      <div className="cb-book-inner">
+                        <div className="cb-book-meta-row">
+                          <span className="cb-book-lang">{item.language}</span>
+                          <span className="cb-book-badge">★ {formatStarCount(item.stars)}</span>
+                        </div>
+
+                        <div className="cb-book-artwork-wrap" aria-hidden="true">
+                          <CoverArtwork
+                            motif={item.motif}
+                            accent={langColor}
+                            className="cb-book-artwork"
+                          />
+                        </div>
+
+                        <h3 className="cb-book-title">{item.title}</h3>
+                        <p className="cb-book-repo">{item.fullName}</p>
+
+                        <div className="cb-book-footer">
+                          <span>
+                            {item.starsToday
+                              ? `+${formatStarCount(item.starsToday)} ${isPt ? 'hoje' : 'today'}`
+                              : `#${String(item.rank).padStart(2, '0')} Trending`}
+                          </span>
+                          <span className="cb-book-cta-hint">
+                            {isPt ? 'Ler →' : 'Read →'}
+                          </span>
+                        </div>
                       </div>
-
-                      <div className="cb-book-artwork-wrap" aria-hidden="true">
-                        <CoverArtwork
-                          motif={item.motif}
-                          accent={langColor}
-                          className="cb-book-artwork"
-                        />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="cb-trending-table" role="list">
+                {trendingRepos.map((item) => {
+                  const langColor = getLanguageColor(item.language);
+                  return (
+                    <button
+                      key={item.fullName}
+                      type="button"
+                      role="listitem"
+                      className="cb-trending-row"
+                      disabled={isAnalyzing}
+                      onClick={() => void onAnalyzeRepo(item.url)}
+                    >
+                      <span className="cb-trending-rank">
+                        {String(item.rank).padStart(2, '0')}
+                      </span>
+                      <span
+                        className="cb-trending-bar"
+                        style={{ backgroundColor: langColor }}
+                        aria-hidden="true"
+                      />
+                      <div className="cb-trending-info">
+                        <div className="cb-trending-head">
+                          <span className="cb-trending-name">{item.fullName}</span>
+                          <span className="cb-trending-lang" style={{ color: langColor }}>
+                            {item.language}
+                          </span>
+                        </div>
+                        <p className="cb-trending-desc">{item.description}</p>
                       </div>
-
-                      <h3 className="cb-book-title">{item.title}</h3>
-                      <p className="cb-book-repo">{item.fullName}</p>
-                      <p className="cb-book-desc">{item.description}</p>
-
-                      <div className="cb-book-footer">
-                        <span>{isPt ? 'Edição Trending' : 'Trending Edition'}</span>
-                        <span className="cb-book-cta-hint">
-                          {isPt ? 'Ler →' : 'Read →'}
+                      <div className="cb-trending-metrics">
+                        <span>★ {item.stars.toLocaleString()}</span>
+                        {item.starsToday ? (
+                          <span className="cb-trending-today">
+                            +{item.starsToday.toLocaleString()} {isPt ? 'hoje' : 'today'}
+                          </span>
+                        ) : null}
+                        <span className="cb-trending-cta">
+                          {isPt ? 'Ler Livro →' : 'Read Book →'}
                         </span>
                       </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Curated GitHub Collections (Made in Brazil, Agentic & MCP, Systems) */}
+            {collections.length > 0 && (
+              <div className="cb-collections-block">
+                <p className="cb-section-kicker" style={{ marginBottom: '0.75rem' }}>
+                  {isPt ? 'COLEÇÕES CURADAS DO GITHUB' : 'CURATED GITHUB COLLECTIONS'}
+                </p>
+                <div className="cb-collections-grid">
+                  {collections.map((col) => {
+                    const isOpen = activeCollection?.slug === col.slug;
+                    return (
+                      <button
+                        key={col.slug}
+                        type="button"
+                        className={`cb-collection-card ${isOpen ? 'is-active' : ''}`}
+                        style={{ '--col-accent': col.accentColor } as CSSProperties}
+                        onClick={() => void handleOpenCollection(col.slug)}
+                      >
+                        <span className="cb-collection-kicker">{col.kicker}</span>
+                        <h3 className="cb-collection-title">
+                          {isPt ? col.titlePt : col.title}
+                        </h3>
+                        <p className="cb-collection-desc">
+                          {isPt ? col.descriptionPt : col.description}
+                        </p>
+                        <span className="cb-collection-action">
+                          {loadingCollectionSlug === col.slug
+                            ? isPt
+                              ? 'Carregando…'
+                              : 'Loading…'
+                            : isOpen
+                              ? isPt
+                                ? 'Fechar coleção ↑'
+                                : 'Hide collection ↑'
+                              : isPt
+                                ? 'Explorar coleção →'
+                                : 'Explore collection →'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeCollection && (
+                  <div className="cb-collection-drawer">
+                    <div className="cb-collection-drawer-head">
+                      <div>
+                        <span className="cb-section-kicker">{activeCollection.kicker}</span>
+                        <h3 className="cb-section-title" style={{ fontSize: '1.25rem' }}>
+                          {isPt ? activeCollection.titlePt : activeCollection.title} ·{' '}
+                          {activeCollection.items.length}{' '}
+                          {isPt ? 'repositórios' : 'repositories'}
+                        </h3>
+                      </div>
+                      <button
+                        type="button"
+                        className="cb-nav-btn"
+                        onClick={() => setActiveCollection(null)}
+                      >
+                        {isPt ? 'Fechar' : 'Close'}
+                      </button>
                     </div>
-                  </button>
-                );
-              })}
-            </div>
+                    <div className="cb-trending-table">
+                      {activeCollection.items.map((item) => {
+                        const langColor = getLanguageColor(item.language);
+                        return (
+                          <button
+                            key={`col-${item.fullName}`}
+                            type="button"
+                            className="cb-trending-row"
+                            disabled={isAnalyzing}
+                            onClick={() => void onAnalyzeRepo(item.url)}
+                          >
+                            <span className="cb-trending-rank">
+                              {String(item.rank).padStart(2, '0')}
+                            </span>
+                            <span
+                              className="cb-trending-bar"
+                              style={{ backgroundColor: langColor }}
+                              aria-hidden="true"
+                            />
+                            <div className="cb-trending-info">
+                              <div className="cb-trending-head">
+                                <span className="cb-trending-name">{item.fullName}</span>
+                                <span className="cb-trending-lang" style={{ color: langColor }}>
+                                  {item.language}
+                                </span>
+                              </div>
+                              <p className="cb-trending-desc">{item.description}</p>
+                            </div>
+                            <div className="cb-trending-metrics">
+                              {item.stars > 0 && <span>★ {item.stars.toLocaleString()}</span>}
+                              <span className="cb-trending-cta">
+                                {isPt ? 'Ler Livro →' : 'Read Book →'}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </section>
         )}
 
@@ -673,9 +894,6 @@ export function DeveloperLibrary({
                     <h3 className="cb-book-title">{titleText}</h3>
                     <p className="cb-book-repo">
                       {book.owner}/{book.repo}
-                    </p>
-                    <p className="cb-book-desc">
-                      {resolveLocalizedText(book.description, readingLanguage)}
                     </p>
 
                     <div className="cb-book-footer">

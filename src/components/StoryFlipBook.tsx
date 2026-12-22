@@ -582,7 +582,7 @@ export function StoryFlipBook({
 
   return (
     <div
-      className="reader-screen"
+      className={`reader-screen ${isContinuousMode ? 'cb-reader-dark' : ''}`}
       data-notes-visible={notesEnabled ? 'true' : 'false'}
     >
       {/* Minimal editorial top bar */}

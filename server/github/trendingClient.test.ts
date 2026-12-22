@@ -3,52 +3,47 @@ import { createApp } from '../index';
 import {
   fetchTrendingGitHubRepos,
   getFallbackTrendingRepos,
+  parseGitHubTrendingHtml,
   resetTrendingCacheForTests,
 } from './trendingClient';
+
+const SAMPLE_TRENDING_HTML = `
+<article class="Box-row">
+  <h2><a href="/NVIDIA/NOCA">NVIDIA / NOCA</a></h2>
+  <p>NVIDIA Open Computer Agent (NOCA)</p>
+  <span itemprop="programmingLanguage">Python</span>
+  <a href="/NVIDIA/NOCA/stargazers">7,867</a>
+  <span>2,494 stars today</span>
+</article>
+<article class="Box-row">
+  <h2><a href="/google/GNM">google / GNM</a></h2>
+  <p>Parametric human models and perception stacks</p>
+  <span itemprop="programmingLanguage">Python</span>
+  <a href="/google/GNM/stargazers">7,959</a>
+  <span>2,300 stars today</span>
+</article>
+<article class="Box-row">
+  <h2><a href="/deepseek-ai/3FS">deepseek-ai / 3FS</a></h2>
+  <p>High-performance distributed file system</p>
+  <span itemprop="programmingLanguage">C++</span>
+  <a href="/deepseek-ai/3FS/stargazers">12,001</a>
+  <span>568 stars today</span>
+</article>
+`;
 
 describe('trendingClient & Home showcase endpoints', () => {
   beforeEach(() => {
     resetTrendingCacheForTests();
   });
 
-  it('parses live GitHub trending search results and caches them', async () => {
+  it('parses official github.com/trending HTML in exact ranking order with starsToday', async () => {
     let calls = 0;
     const mockFetch = (async () => {
       calls += 1;
-      return new Response(
-        JSON.stringify({
-          items: [
-            {
-              name: 'alpha-engine',
-              full_name: 'acme/alpha-engine',
-              owner: { login: 'acme' },
-              description: 'Fast deterministic engine',
-              language: 'Rust',
-              stargazers_count: 1200,
-              html_url: 'https://github.com/acme/alpha-engine',
-            },
-            {
-              name: 'beta-ui',
-              full_name: 'acme/beta-ui',
-              owner: { login: 'acme' },
-              description: 'Clean design system',
-              language: 'TypeScript',
-              stargazers_count: 900,
-              html_url: 'https://github.com/acme/beta-ui',
-            },
-            {
-              name: 'gamma-api',
-              full_name: 'acme/gamma-api',
-              owner: { login: 'acme' },
-              description: null,
-              language: 'Python',
-              stargazers_count: 650,
-              html_url: 'https://github.com/acme/gamma-api',
-            },
-          ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } }
-      );
+      return new Response(SAMPLE_TRENDING_HTML, {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+      });
     }) as typeof fetch;
 
     const first = await fetchTrendingGitHubRepos({ fetchImpl: mockFetch });
@@ -56,12 +51,25 @@ describe('trendingClient & Home showcase endpoints', () => {
 
     expect(calls).toBe(1);
     expect(first).toHaveLength(3);
-    expect(first[0]?.title).toBe('Alpha Engine');
-    expect(first[0]?.language).toBe('Rust');
+    expect(first[0]?.rank).toBe(1);
+    expect(first[0]?.fullName).toBe('NVIDIA/NOCA');
+    expect(first[0]?.stars).toBe(7867);
+    expect(first[0]?.starsToday).toBe(2494);
+    expect(first[2]?.fullName).toBe('deepseek-ai/3FS');
+    expect(first[2]?.language).toBe('C++');
     expect(second).toEqual(first);
   });
 
-  it('falls back cleanly to curated trending repos when GitHub API fails', async () => {
+  it('parseGitHubTrendingHtml preserves exact ordering directly', () => {
+    const parsed = parseGitHubTrendingHtml(SAMPLE_TRENDING_HTML);
+    expect(parsed.map((r) => r.fullName)).toEqual([
+      'NVIDIA/NOCA',
+      'google/GNM',
+      'deepseek-ai/3FS',
+    ]);
+  });
+
+  it('falls back cleanly to curated trending repos when GitHub fails', async () => {
     const failingFetch = (async () => new Response('rate limited', { status: 403 })) as typeof fetch;
 
     const items = await fetchTrendingGitHubRepos({ fetchImpl: failingFetch });
@@ -69,7 +77,7 @@ describe('trendingClient & Home showcase endpoints', () => {
     expect(items.some((i) => i.fullName === 'kalil0321/reverse-api-engineer')).toBe(true);
   });
 
-  it('exposes GET /api/trending and GET /api/books/most-read with cache headers', async () => {
+  it('exposes GET /api/trending, /api/collections, /api/collections/:slug, and /api/books/most-read', async () => {
     const failingFetch = (async () => new Response('offline', { status: 503 })) as typeof fetch;
     const app = createApp({ fetchImpl: failingFetch });
 
@@ -78,6 +86,17 @@ describe('trendingClient & Home showcase endpoints', () => {
     expect(trendingRes.headers.get('Cache-Control')).toContain('s-maxage=1800');
     const trendingJson = (await trendingRes.json()) as { items: unknown[] };
     expect(trendingJson.items.length).toBeGreaterThanOrEqual(4);
+
+    const colsRes = await app.request('/api/collections');
+    expect(colsRes.status).toBe(200);
+    const colsJson = (await colsRes.json()) as { collections: Array<{ slug: string }> };
+    expect(colsJson.collections.some((c) => c.slug === 'made-in-brazil')).toBe(true);
+
+    const brRes = await app.request('/api/collections/made-in-brazil');
+    expect(brRes.status).toBe(200);
+    const brJson = (await brRes.json()) as { collection: { slug: string; items: unknown[] } };
+    expect(brJson.collection.slug).toBe('made-in-brazil');
+    expect(brJson.collection.items.length).toBeGreaterThanOrEqual(3);
 
     const mostReadRes = await app.request('/api/books/most-read');
     expect(mostReadRes.status).toBe(200);

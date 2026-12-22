@@ -91,6 +91,53 @@ export function ContinuousBookReader({
 
   const pdfPolicy = useMemo(() => canExportBookAsPdf(book), [book]);
 
+  // Canonical Part mapping sourced directly from bookComposer's TOC entries (single source of truth!)
+  const canonicalPartByChapterNumber = useMemo(() => {
+    const map = new Map<string, EditorialBookPart>();
+    for (const p of edition.pages) {
+      if (p.layout === 'table-of-contents' && p.tocEntries) {
+        for (const entry of p.tocEntries) {
+          if (entry.part) {
+            map.set(entry.chapterNumber, entry.part);
+          }
+        }
+      }
+    }
+    return map;
+  }, [edition.pages]);
+
+  // Exclude redundant internal table-of-contents pages from Dual Reader stream
+  // (they remain intact in Flipbook 3D and PDF print export)
+  const streamPages = useMemo(
+    () =>
+      edition.pages
+        .map((page, idx) => ({ page, idx }))
+        .filter(({ page }) => page.layout !== 'table-of-contents'),
+    [edition.pages]
+  );
+
+  // Track active chapter smoothly while scrolling on desktop
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return;
+    const chapterEls = edition.chapters
+      .map((ch) => document.getElementById(`pdf-ch-${ch.id}`))
+      .filter((el): el is HTMLElement => Boolean(el));
+    if (chapterEls.length === 0) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((e) => e.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        const topId = visible[0]?.target.id.replace(/^pdf-ch-/, '');
+        if (topId) setActiveChapterId(topId);
+      },
+      { rootMargin: '-18% 0px -65% 0px', threshold: 0 }
+    );
+    chapterEls.forEach((el) => observer.observe(el));
+    return () => observer.disconnect();
+  }, [edition.chapters]);
+
   const scrollToChapter = (chapterId: string) => {
     setActiveChapterId(chapterId);
     setShowMobileToc(false);
@@ -141,7 +188,12 @@ export function ContinuousBookReader({
     <div className="cb-dual-toc-sections">
       <div className="cb-dual-toc-heading">{isPt ? 'CAPÍTULOS' : 'CHAPTERS'}</div>
       {PART_ORDER.map((partKey) => {
-        const items = edition.chapters.filter((c) => inferPart(c.category) === partKey);
+        const items = edition.chapters
+          .filter(
+            (c) =>
+              (canonicalPartByChapterNumber.get(c.number) ?? inferPart(c.category)) === partKey
+          )
+          .sort((a, b) => Number(a.number) - Number(b.number));
         if (items.length === 0) return null;
         return (
           <div key={partKey} className="cb-dual-toc-group">
@@ -211,7 +263,7 @@ export function ContinuousBookReader({
           </div>
 
           <div className="cb-dual-stream">
-            {edition.pages.map((page, idx) => {
+            {streamPages.map(({ page, idx }, streamIdx) => {
               const insight = notesEnabled
                 ? (marginInsightsByPageIndex.get(idx) ?? null)
                 : null;
@@ -232,7 +284,7 @@ export function ContinuousBookReader({
                       visual={book.visual}
                       side="right"
                       readingLanguage={readingLanguage}
-                      includeTestId={idx === 0}
+                      includeTestId={streamIdx === 0}
                       marginInsight={null}
                       onNavigateToPage={(pageNum) => {
                         const target = edition.pages.find((p) => p.pageNumber === pageNum);

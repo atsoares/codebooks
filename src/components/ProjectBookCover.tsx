@@ -29,6 +29,24 @@ interface ProjectBookCoverProps {
   onBackToLibrary: () => void;
 }
 
+const COVER_LANG_COLORS: Record<string, string> = {
+  typescript: '#3B82F6',
+  javascript: '#F59E0B',
+  python: '#60A5FA',
+  rust: '#F97316',
+  ruby: '#E11D48',
+  go: '#06B6D4',
+  java: '#EF4444',
+  'c++': '#8B5CF6',
+  c: '#94A3B8',
+  elixir: '#A855F7',
+};
+
+function coverLanguageColor(lang?: string | null, fallback?: string): string {
+  const key = (lang ?? '').trim().toLowerCase();
+  return (key && COVER_LANG_COLORS[key]) || fallback || '#60A5FA';
+}
+
 export function ProjectBookCover({
   book,
   readingLanguage = 'en',
@@ -57,11 +75,13 @@ export function ProjectBookCover({
         : null
     );
   };
+  const langAccent = coverLanguageColor(book.primaryLanguage, book.visual.coverAccent);
   const coverVars = {
     '--book-cover': book.visual.coverColor,
     '--book-spine': book.visual.spineColor,
     '--book-text': book.visual.textColor,
-    '--book-accent': book.visual.coverAccent,
+    '--book-accent': langAccent,
+    '--lang-color': langAccent,
   } as CSSProperties;
 
   const copy = uiCopy(readingLanguage);
@@ -77,73 +97,87 @@ export function ProjectBookCover({
           : copy.provenanceDemo;
 
   return (
-    <div className="cover-screen">
-      <div className="cover-screen-top">
-        <button type="button" className="editorial-link-btn" onClick={onBackToLibrary}>
-          {copy.backToLibrary}
-        </button>
-
-        <div className="cover-screen-top-actions">
-          {onChangeReadingLanguage && (
-            <LanguageToggle
-              value={readingLanguage}
-              onChange={onChangeReadingLanguage}
-              variant="editorial"
-            />
-          )}
-          <button
-            type="button"
-            className="editorial-link-btn colophon-trigger-btn"
-            onClick={() => setShowColophon(true)}
-          >
-            {isPt ? 'Colophon & Motor' : 'Colophon & Engine'}
-            {book.qualityReport ? ` · ${book.qualityReport.score}/100` : ''}
-          </button>
-          {activeShareToken && onRevokeShare && (
+    <div className="cover-screen cb-cover-dark">
+      <header className="cb-topbar">
+        <div className="cb-topbar-inner">
+          <div className="cb-cover-nav-left">
             <button
               type="button"
-              className="editorial-link-btn"
-              onClick={onRevokeShare}
+              className="cb-topbar-brand"
+              onClick={onBackToLibrary}
+              aria-label="Codebooks — Back to Library"
             >
-              {copy.revokeShareLink}
+              <CodebooksLogo size="sm" variant="dark" showDotDev />
             </button>
-          )}
-          {!book.isRedactedShare && (
-            <button type="button" className="editorial-link-btn" onClick={onShareBook}>
-              {book.isPrivate ? copy.sharePrivateBook : copy.shareBook}
+            <span className="cb-topbar-divider" aria-hidden="true" />
+            <button type="button" className="cb-nav-btn" onClick={onBackToLibrary}>
+              {copy.backToLibrary}
             </button>
-          )}
+          </div>
+
+          <div className="cb-topbar-nav">
+            {onChangeReadingLanguage && (
+              <LanguageToggle
+                value={readingLanguage}
+                onChange={onChangeReadingLanguage}
+                variant="study"
+              />
+            )}
+            <button
+              type="button"
+              className="cb-nav-btn"
+              onClick={() => setShowColophon(true)}
+            >
+              {isPt ? 'Colophon & Motor' : 'Colophon & Engine'}
+              {book.qualityReport ? ` · ${book.qualityReport.score}/100` : ''}
+            </button>
+            {activeShareToken && onRevokeShare && (
+              <button
+                type="button"
+                className="cb-nav-btn"
+                onClick={onRevokeShare}
+              >
+                {copy.revokeShareLink}
+              </button>
+            )}
+            {!book.isRedactedShare && (
+              <button type="button" className="cb-nav-btn" onClick={onShareBook}>
+                {book.isPrivate ? copy.sharePrivateBook : copy.shareBook}
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      </header>
 
       {shareFeedback && <div className="cover-share-toast">{shareFeedback}</div>}
 
-      <div className="cover-presentation-grid">
-        {/* Clean Physical Coffee-Table Hardcover (NO elastic band per Founder decision) */}
+      <div className="cover-presentation-grid cb-cover-grid">
+        {/* Collectible O'Reilly Dark Mode 3D Hardcover (Artboard 09) */}
         <div className="cover-object-column">
           <button
             ref={bookButtonRef}
             type="button"
-            className="coffee-table-book"
+            className="coffee-table-book cb-cover-hardcover"
             style={coverVars}
             onClick={handleTriggerOpen}
             aria-label={`Open ${resolveLocalizedText(book.title, readingLanguage)}`}
           >
+            <span className="cb-cover-hardcover-bar" aria-hidden="true" />
             <div className="coffee-table-pages" aria-hidden="true" />
-            <div className="coffee-table-cover">
+            <div className="coffee-table-cover cb-cover-hardcover-face">
               <div className="coffee-table-spine-groove" aria-hidden="true" />
 
               <div className="coffee-table-top">
-                <span className="coffee-table-repo">
-                  {book.owner}/{book.repo}
+                <span className="cb-cover-hardcover-lang">
+                  {book.primaryLanguage.toUpperCase()}
                 </span>
                 <span className="coffee-table-period">{book.period}</span>
               </div>
 
-              <div className="coffee-table-artwork-wrap">
+              <div className="coffee-table-artwork-wrap cb-cover-hardcover-art">
                 <CoverArtwork
                   motif={book.visual.motif}
-                  accent={book.visual.coverAccent}
+                  accent={langAccent}
                   className="coffee-table-artwork"
                 />
               </div>
@@ -152,29 +186,37 @@ export function ProjectBookCover({
                 <h1 className="coffee-table-title">
                   {resolveLocalizedText(book.title, readingLanguage)}
                 </h1>
-                <p className="coffee-table-subtitle">
-                  {resolveLocalizedText(book.subtitle, readingLanguage)}
+                <p className="cb-cover-hardcover-slug">
+                  {book.owner} / {book.repo}
                 </p>
               </div>
             </div>
           </button>
         </div>
 
-        {/* Clean Museum-Grade Editorial Cover (Proposal 01 — Engine telemetry moved to Colophon Drawer) */}
-        <section className="cover-colophon" aria-label="Publication introduction">
-          <p className="colophon-eyebrow">
-            {isPt ? 'PUBLICAÇÃO EDITORIAL' : 'PROJECT PUBLICATION'} · {book.owner.toUpperCase()} /{' '}
-            {book.repo.toUpperCase()}
+        {/* Clean Dark Studio Editorial Colophon */}
+        <section className="cover-colophon cb-cover-colophon" aria-label="Publication introduction">
+          <p className="cb-cover-eyebrow">
+            <span className="cb-cover-eyebrow-pill">
+              {isPt ? 'PUBLICAÇÃO EDITORIAL' : 'PROJECT PUBLICATION'}
+            </span>
+            <span>
+              {book.owner.toUpperCase()} / {book.repo.toUpperCase()}
+            </span>
           </p>
-          <h2 className="colophon-title">{resolveLocalizedText(book.title, readingLanguage)}</h2>
-          <p className="colophon-subtitle">{resolveLocalizedText(book.subtitle, readingLanguage)}</p>
+          <h2 className="colophon-title cb-cover-title">
+            {resolveLocalizedText(book.title, readingLanguage)}
+          </h2>
+          <p className="colophon-subtitle cb-cover-subtitle">
+            {resolveLocalizedText(book.subtitle, readingLanguage)}
+          </p>
 
-          <p className="colophon-description">
+          <p className="colophon-description cb-cover-desc">
             {resolveLocalizedText(book.description, readingLanguage)}
           </p>
 
           {book.authorEdition && (
-            <div className="author-verified-banner">
+            <div className="author-verified-banner cb-cover-author-banner">
               <span className="author-verified-pill">
                 {isPt ? 'EDIÇÃO VALIDADA PELO AUTOR' : 'VERIFIED AUTHOR EDITION'}
               </span>
@@ -187,7 +229,7 @@ export function ProjectBookCover({
             </div>
           )}
 
-          <dl className="ds-stat-strip">
+          <dl className="ds-stat-strip cb-cover-stats">
             <div>
               <dt>{isPt ? 'Capítulos' : 'Chapters'}</dt>
               <dd>
@@ -207,20 +249,20 @@ export function ProjectBookCover({
           </dl>
 
           <div className="colophon-actions">
-            <button type="button" className="ds-btn ds-btn-primary" onClick={handleTriggerOpen}>
+            <button type="button" className="cb-nav-cta cb-cover-open-btn" onClick={handleTriggerOpen}>
               {copy.openBook} →
             </button>
             {!book.isRedactedShare && (
               <button
                 type="button"
-                className="ds-btn ds-btn-secondary"
+                className="cb-nav-btn cb-cover-sec-btn"
                 disabled={isRefreshingLive}
                 onClick={() => void onRefreshFromGitHub()}
               >
                 {isRefreshingLive ? (
                   <CodebooksLogo
                     size="sm"
-                    variant="light"
+                    variant="dark"
                     loading
                     loadingLabel={copy.refreshingFromGithub}
                   />
@@ -232,7 +274,7 @@ export function ProjectBookCover({
             {!book.isRedactedShare && canCustomizeAuthorEdition && (
               <button
                 type="button"
-                className="ds-btn ds-btn-secondary"
+                className="cb-nav-btn cb-cover-sec-btn"
                 onClick={() => setShowAuthorStudio(true)}
               >
                 {isPt ? 'Personalizar Capa (.storybook.json)' : 'Customize Cover (.storybook.json)'}
@@ -240,11 +282,11 @@ export function ProjectBookCover({
             )}
           </div>
 
-          <p className="colophon-quiet-hint">
+          <p className="colophon-quiet-hint cb-cover-quiet-hint">
             {provenanceText} ·{' '}
             <button
               type="button"
-              className="ds-btn-link"
+              className="cb-cover-dossier-link"
               onClick={() => setShowColophon(true)}
             >
               {isPt ? 'Ver Dossiê do Motor & Qualidade' : 'Inspect Engine Dossier & Quality Gate'}

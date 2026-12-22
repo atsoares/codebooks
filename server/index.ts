@@ -44,7 +44,11 @@ import {
   GitHubApiError,
   type RawGitHubRepo,
 } from './github/githubClient';
-import { fetchTrendingGitHubRepos } from './github/trendingClient';
+import {
+  CURATED_COLLECTIONS,
+  fetchGitHubCollection,
+  fetchTrendingGitHubRepos,
+} from './github/trendingClient';
 import { parseGitHubRepoUrl } from './github/urlParser';
 
 const AnalyzeRepoRequestSchema = z.object({
@@ -563,6 +567,21 @@ export function createApp(options?: CreateAppOptions) {
     });
     c.header('Cache-Control', 'public, max-age=300, s-maxage=1800');
     return c.json({ items });
+  });
+
+  app.get('/api/collections', (c) => {
+    c.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
+    return c.json({ collections: CURATED_COLLECTIONS });
+  });
+
+  app.get('/api/collections/:slug', async (c) => {
+    const slug = c.req.param('slug').trim().toLowerCase();
+    const detail = await fetchGitHubCollection(slug, { fetchImpl: fetchFn });
+    if (!detail) {
+      return c.json({ error: 'Collection not found.' }, 404);
+    }
+    c.header('Cache-Control', 'public, max-age=300, s-maxage=3600');
+    return c.json({ collection: detail });
   });
 
   app.get('/api/books/most-read', async (c) => {

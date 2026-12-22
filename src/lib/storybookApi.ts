@@ -9,6 +9,7 @@ export interface AnalyzeErrorResult {
 }
 
 export interface TrendingRepoItem {
+  rank: number;
   owner: string;
   repo: string;
   fullName: string;
@@ -16,8 +17,46 @@ export interface TrendingRepoItem {
   description: string;
   language: string;
   stars: number;
+  starsToday?: number;
   url: string;
   motif: 'constellation' | 'blueprint-grid' | 'waveform' | 'editorial-lines' | 'monolith';
+}
+
+export interface GitHubCollectionSummary {
+  slug: string;
+  title: string;
+  titlePt: string;
+  kicker: string;
+  description: string;
+  descriptionPt: string;
+  accentColor: string;
+  sourceUrl: string;
+}
+
+export interface GitHubCollectionDetail extends GitHubCollectionSummary {
+  items: TrendingRepoItem[];
+}
+
+export async function fetchCollections(): Promise<GitHubCollectionSummary[]> {
+  try {
+    const res = await fetch('/api/collections');
+    if (!res.ok) return [];
+    const data = (await res.json()) as { collections?: GitHubCollectionSummary[] };
+    return Array.isArray(data.collections) ? data.collections : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchCollectionDetail(slug: string): Promise<GitHubCollectionDetail | null> {
+  try {
+    const res = await fetch(`/api/collections/${encodeURIComponent(slug)}`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as { collection?: GitHubCollectionDetail };
+    return data.collection ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export interface MostReadBookItem {
