@@ -5,7 +5,9 @@ export interface ParsedGitHubRepo {
   slug: string;
 }
 
-const SEGMENT_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9])?$/;
+const OWNER_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/;
+// GitHub allows repository names starting/ending with '.', '_', or '-' (e.g. '.github', 'oreilly-books-collection-')
+const REPO_REGEX = /^[A-Za-z0-9._-]{1,100}$/;
 
 export function parseGitHubRepoUrl(input: string): ParsedGitHubRepo {
   const trimmed = input.trim();
@@ -46,8 +48,10 @@ export function parseGitHubRepoUrl(input: string): ParsedGitHubRepo {
   }
 
   if (
-    !SEGMENT_REGEX.test(owner) ||
-    !SEGMENT_REGEX.test(repo) ||
+    !OWNER_REGEX.test(owner) ||
+    !REPO_REGEX.test(repo) ||
+    repo === '.' ||
+    repo === '..' ||
     owner.includes('..') ||
     repo.includes('..')
   ) {
