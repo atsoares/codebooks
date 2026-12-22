@@ -11,6 +11,7 @@ import { CodebooksLogo } from './CodebooksLogo';
 import { ColophonDrawer } from './ColophonDrawer';
 import { CoverArtwork } from './CoverArtwork';
 import { LanguageToggle } from './LanguageToggle';
+import { ThemeToggle } from './ThemeToggle';
 
 interface ProjectBookCoverProps {
   book: StoryBook;
@@ -123,6 +124,7 @@ export function ProjectBookCover({
                 variant="study"
               />
             )}
+            <ThemeToggle compact />
             <button
               type="button"
               className="cb-nav-btn"

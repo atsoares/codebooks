@@ -1,6 +1,8 @@
 import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import { resolveLocalizedText, type StoryBook } from '../types/storybook';
+import { CodebooksLogo } from './CodebooksLogo';
 import { LanguageToggle } from './LanguageToggle';
+import { ThemeToggle } from './ThemeToggle';
 
 interface MyFootprintViewProps {
   book: StoryBook;
@@ -52,31 +54,43 @@ export function MyFootprintView({
   const sortedItems = [...footprint.items].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
-    <div className="footprint-screen">
-      <header className="cover-screen-top">
-        <div className="reader-nav-group">
-          <button type="button" className="editorial-link-btn" onClick={onBackToBook}>
-            {isPt ? '← Voltar ao Livro' : '← Return to Book'}
-          </button>
-          <button type="button" className="editorial-link-btn" onClick={onBackToLibrary}>
-            {isPt ? 'Biblioteca' : 'Developer Library'}
-          </button>
-        </div>
+    <div className="footprint-screen cb-footprint-screen">
+      <header className="cb-topbar">
+        <div className="cb-topbar-inner">
+          <div className="cb-cover-nav-left">
+            <button
+              type="button"
+              className="cb-topbar-brand"
+              onClick={onBackToLibrary}
+              aria-label="Codebooks — Back to Library"
+            >
+              <CodebooksLogo size="sm" variant="dark" showDotDev />
+            </button>
+            <span className="cb-topbar-divider" aria-hidden="true" />
+            <button type="button" className="cb-nav-btn" onClick={onBackToBook}>
+              {isPt ? '← Voltar ao Livro' : '← Return to Book'}
+            </button>
+            <button type="button" className="cb-nav-btn" onClick={onBackToLibrary}>
+              {isPt ? 'Biblioteca' : 'Developer Library'}
+            </button>
+          </div>
 
-        <div className="reader-nav-group">
-          {onChangeReadingLanguage && (
-            <LanguageToggle
-              value={readingLanguage}
-              onChange={onChangeReadingLanguage}
-              variant="editorial"
-            />
-          )}
-          <button type="button" className="editorial-link-btn" onClick={onShareBook}>
-            {uiCopy(readingLanguage).shareBook}
-          </button>
-          <button type="button" className="editorial-link-btn" onClick={onShareFootprint}>
-            {isPt ? 'Compartilhar Minha Pegada' : 'Share My Footprint'}
-          </button>
+          <div className="cb-topbar-nav">
+            {onChangeReadingLanguage && (
+              <LanguageToggle
+                value={readingLanguage}
+                onChange={onChangeReadingLanguage}
+                variant="study"
+              />
+            )}
+            <ThemeToggle compact />
+            <button type="button" className="cb-nav-btn" onClick={onShareBook}>
+              {uiCopy(readingLanguage).shareBook}
+            </button>
+            <button type="button" className="cb-nav-cta" onClick={onShareFootprint}>
+              {isPt ? 'Compartilhar Minha Pegada' : 'Share My Footprint'}
+            </button>
+          </div>
         </div>
       </header>
 

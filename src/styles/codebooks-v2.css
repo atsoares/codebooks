@@ -1940,3 +1940,276 @@
   gap: 0.65rem;
   flex-wrap: wrap;
 }
+
+/* ==========================================================================
+   Permanent Sticky TOC Fix (.pdf-reader-shell overflow-x: clip),
+   Unified Footprint / Colophon / Author Studio, & Global Dark/Light Theme
+   ========================================================================== */
+
+/* CRITICAL: Override storybook.css overflow-x: hidden so sticky CHAPTERS never breaks */
+.pdf-reader-shell,
+.cb-dual-shell {
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+}
+
+.cb-dual-toc-rail {
+  position: sticky !important;
+  top: 78px !important;
+  align-self: start !important;
+  max-height: calc(100vh - 100px);
+  overflow-y: auto;
+}
+
+/* Global Theme Toggle Button */
+.cb-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 32px;
+  padding: 0 0.72rem;
+  border-radius: 8px;
+  border: 1px solid var(--cb-hairline-strong);
+  background: var(--cb-surface);
+  color: var(--cb-text);
+  font-family: var(--cb-font-mono);
+  font-size: 0.74rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.cb-theme-toggle:hover {
+  border-color: var(--cb-blue);
+  background: var(--cb-surface-hover);
+}
+
+/* Unified My Footprint Page */
+.footprint-screen.cb-footprint-screen {
+  background: var(--cb-bg) !important;
+  color: var(--cb-text) !important;
+  padding: 0 0 4rem !important;
+  min-height: 100vh;
+}
+
+.cb-footprint-screen .footprint-sheet {
+  margin: 2rem auto 0;
+  background: var(--cb-surface) !important;
+  color: var(--cb-text) !important;
+  border: 1px solid var(--cb-hairline-strong) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35) !important;
+}
+
+.cb-footprint-screen .colophon-eyebrow {
+  color: var(--cb-amber) !important;
+}
+
+.cb-footprint-screen .footprint-title,
+.cb-footprint-screen .footprint-section-heading,
+.cb-footprint-screen .footprint-item-title,
+.cb-footprint-screen .footprint-meta-row strong {
+  color: var(--cb-text) !important;
+}
+
+.cb-footprint-screen .footprint-intro,
+.cb-footprint-screen .footprint-meta-row,
+.cb-footprint-screen .footprint-item-desc,
+.cb-footprint-screen .footprint-collab,
+.cb-footprint-screen .footprint-collective-note {
+  color: var(--cb-text-muted) !important;
+}
+
+.cb-footprint-screen .footprint-item-date,
+.cb-footprint-screen .footprint-item-type {
+  color: var(--cb-text-subtle) !important;
+}
+
+.cb-footprint-screen .footprint-item {
+  border-top-color: var(--cb-hairline) !important;
+}
+
+.cb-footprint-screen .footprint-milestone {
+  background: rgba(59, 130, 246, 0.08) !important;
+  border-left: 2px solid var(--cb-blue) !important;
+  color: var(--cb-text) !important;
+}
+
+.cb-footprint-screen .ed-evidence-link {
+  color: var(--cb-blue) !important;
+  border-bottom-color: rgba(96, 165, 250, 0.45) !important;
+}
+
+.cb-footprint-screen .ds-btn-primary {
+  background: var(--cb-blue-solid) !important;
+  color: #ffffff !important;
+  border-radius: 9px !important;
+}
+
+/* Unified Colophon Drawer & Author Edition Studio */
+.colophon-drawer-panel,
+.ds-modal {
+  background: var(--cb-surface) !important;
+  color: var(--cb-text) !important;
+  border-color: var(--cb-hairline-strong) !important;
+}
+
+.colophon-drawer-title,
+.ds-modal-title,
+.colophon-stats-grid strong {
+  color: var(--cb-text) !important;
+}
+
+.colophon-drawer-eyebrow,
+.ds-modal-eyebrow {
+  color: var(--cb-amber) !important;
+}
+
+.colophon-text,
+.colophon-section-title,
+.ds-field label {
+  color: var(--cb-text-muted) !important;
+}
+
+.colophon-section,
+.colophon-drawer-header,
+.ds-modal-header {
+  border-color: var(--cb-hairline) !important;
+}
+
+.colophon-drawer-panel .ds-icon-btn,
+.ds-modal .ds-icon-btn {
+  background: var(--cb-surface-elevated) !important;
+  color: var(--cb-text) !important;
+  border-color: var(--cb-hairline-strong) !important;
+}
+
+/* ==========================================================================
+   Global Light Mode ([data-theme="light"]) — Editorial Stripe Press Light
+   Uses the exact same Codebooks 2.0 Design System tokens!
+   ========================================================================== */
+:root[data-theme='light'] {
+  --cb-bg: #f6f5f1;
+  --cb-surface: #ffffff;
+  --cb-surface-elevated: #fbfaf7;
+  --cb-surface-hover: #f1efe9;
+  --cb-hairline: rgba(24, 24, 27, 0.09);
+  --cb-hairline-strong: rgba(24, 24, 27, 0.16);
+  --cb-text: #18181b;
+  --cb-text-muted: #52525b;
+  --cb-text-subtle: #71717a;
+  --cb-blue: #2563eb;
+  --cb-blue-solid: #2563eb;
+  --cb-amber: #d97706;
+  --cb-emerald: #059669;
+}
+
+:root[data-theme='light'] .cb-home-screen,
+:root[data-theme='light'] .cover-screen.cb-cover-dark,
+:root[data-theme='light'] .reader-screen.cb-reader-dark,
+:root[data-theme='light'] .footprint-screen.cb-footprint-screen {
+  background: var(--cb-bg) !important;
+  color: var(--cb-text) !important;
+}
+
+:root[data-theme='light'] .cb-topbar,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-top-bar {
+  background: rgba(246, 245, 241, 0.9) !important;
+  border-bottom-color: var(--cb-hairline) !important;
+  color: var(--cb-text) !important;
+}
+
+:root[data-theme='light'] .cb-hero-title em {
+  color: #1d4ed8;
+}
+
+:root[data-theme='light'] .cb-command-form {
+  background: #ffffff;
+  box-shadow: 0 12px 30px rgba(24, 24, 27, 0.08);
+}
+
+:root[data-theme='light'] .cb-mode-btn.is-active {
+  background: #18181b;
+  color: #ffffff;
+}
+
+:root[data-theme='light'] .cb-trending-name,
+:root[data-theme='light'] .cb-collection-title,
+:root[data-theme='light'] .cb-profile-name,
+:root[data-theme='light'] .cb-cover-title,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-book-crumb {
+  color: #18181b !important;
+}
+
+:root[data-theme='light'] .cb-cover-subtitle {
+  color: #3f3f46 !important;
+}
+
+:root[data-theme='light'] .cb-cover-sec-btn,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .desk-whisper-btn,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .editorial-footprint-btn,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-more-trigger {
+  color: #18181b;
+  background: #ffffff;
+}
+
+:root[data-theme='light'] .cb-trending-metrics {
+  color: #52525b;
+}
+
+:root[data-theme='light'] .cb-trending-cta {
+  background: rgba(37, 99, 235, 0.08);
+  color: #1d4ed8;
+}
+
+:root[data-theme='light'] .editorial-modal-card {
+  background: #ffffff !important;
+  color: #18181b !important;
+  box-shadow: 0 24px 60px rgba(24, 24, 27, 0.16) !important;
+}
+
+:root[data-theme='light'] .editorial-modal-title,
+:root[data-theme='light'] .editorial-modal-list strong {
+  color: #18181b !important;
+}
+
+:root[data-theme='light'] .editorial-modal-body,
+:root[data-theme='light'] .editorial-modal-list,
+:root[data-theme='light'] .editorial-modal-list li {
+  color: #52525b !important;
+}
+
+:root[data-theme='light'] .editorial-modal-card .ds-btn-secondary,
+:root[data-theme='light'] .editorial-modal-card .library-ghost-btn {
+  background: #f4f4f5 !important;
+  color: #18181b !important;
+}
+
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-more-menu {
+  background: #ffffff;
+}
+
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-more-item {
+  color: #18181b;
+}
+
+:root[data-theme='light'] .reader-screen.cb-reader-dark .cb-dual-toc-btn.is-active {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+
+:root[data-theme='light'] .reader-screen.cb-reader-dark .cb-margin-card {
+  background: #ffffff;
+}
+
+:root[data-theme='light'] .reader-screen.cb-reader-dark .cb-margin-text {
+  color: #27272a;
+}
+
+:root[data-theme='light'] .reader-screen.cb-reader-dark .cb-margin-badge {
+  color: #b45309;
+}
+
+:root[data-theme='light'] .reader-screen.cb-reader-dark .cb-margin-developer .cb-margin-badge {
+  color: #1d4ed8;
+}

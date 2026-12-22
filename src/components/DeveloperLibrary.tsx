@@ -20,6 +20,7 @@ import {
 import { CodebooksLogo } from './CodebooksLogo';
 import { CoverArtwork } from './CoverArtwork';
 import { LanguageToggle } from './LanguageToggle';
+import { ThemeToggle } from './ThemeToggle';
 
 type SortMode = 'recent' | 'chronological' | 'category' | 'custom';
 type CommandMode = 'repo' | 'profile';
@@ -353,6 +354,8 @@ export function DeveloperLibrary({
                 variant="study"
               />
             )}
+
+            <ThemeToggle />
 
             {authUser ? (
               <>

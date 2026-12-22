@@ -209,13 +209,19 @@ export function BookOpenCloseStage({
     openProgress <= 0.5 ? 50 : 50 * (1 - Math.abs(Math.cos(openProgress * Math.PI)));
   const shadowWidthPct = 100 - shadowLeftPct;
 
+  const unifiedCoverColor = book.authorEdition?.coverColor ?? '#131823';
+  const unifiedAccentColor = book.authorEdition?.coverAccent ?? '#60A5FA';
   const bookVars = {
-    '--book-cover': book.visual.coverColor,
-    '--book-spine': book.visual.spineColor,
-    '--book-text': book.visual.textColor,
-    '--book-accent': book.visual.coverAccent,
-    '--cover-base': book.visual.coverColor,
+    '--book-cover': unifiedCoverColor,
+    '--book-spine': unifiedCoverColor,
+    '--book-text': '#F9FAFB',
+    '--book-accent': unifiedAccentColor,
+    '--cover-base': unifiedCoverColor,
   } as CSSProperties;
+
+  const isLightTheme =
+    typeof document !== 'undefined' &&
+    document.documentElement.getAttribute('data-theme') === 'light';
 
   return (
     <div
@@ -223,7 +229,9 @@ export function BookOpenCloseStage({
       data-testid={`book-transition-${mode}`}
       style={{
         ...bookVars,
-        background: `radial-gradient(ellipse at 50% 42%, rgba(20, 26, 38, ${0.72 + 0.28 * backdropOpacity}) 0%, rgba(10, 12, 16, ${0.88 + 0.12 * backdropOpacity}) 100%)`,
+        background: isLightTheme
+          ? `radial-gradient(ellipse at 50% 42%, rgba(247, 246, 242, ${0.78 + 0.22 * backdropOpacity}) 0%, rgba(235, 232, 224, ${0.9 + 0.1 * backdropOpacity}) 100%)`
+          : `radial-gradient(ellipse at 50% 42%, rgba(20, 26, 38, ${0.72 + 0.28 * backdropOpacity}) 0%, rgba(10, 12, 16, ${0.88 + 0.12 * backdropOpacity}) 100%)`,
       }}
       aria-busy="true"
       aria-label={mode === 'opening' ? 'Opening book' : 'Closing book'}

@@ -28,6 +28,7 @@ import {
 import { LanguageToggle } from './LanguageToggle';
 import { ColophonDrawer } from './ColophonDrawer';
 import { ContinuousBookReader } from './ContinuousBookReader';
+import { ThemeToggle } from './ThemeToggle';
 
 function normalizeCompare(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -587,8 +588,9 @@ export function StoryFlipBook({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [scheduleFlip, isContinuousMode]);
 
+  const unifiedCoverBase = book.authorEdition?.coverColor ?? '#131823';
   const shellVars = {
-    '--cover-base': book.visual.coverColor,
+    '--cover-base': unifiedCoverBase,
     width: `${pageMetrics.width * 2 + 24}px`,
     height: `${pageMetrics.height + 24}px`,
     maxWidth: 'calc(100vw - 32px)',
@@ -664,6 +666,7 @@ export function StoryFlipBook({
               variant="editorial"
             />
           )}
+          <ThemeToggle compact />
           <button
             type="button"
             className={`editorial-notes-toggle ${notesEnabled ? 'is-active' : ''}`}

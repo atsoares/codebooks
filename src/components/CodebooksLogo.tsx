@@ -23,9 +23,9 @@ export function CodebooksLogo({
 }: CodebooksLogoProps) {
   const dims =
     size === 'lg' ? { w: 48, h: 40 } : size === 'sm' ? { w: 28, h: 23 } : { w: 34, h: 28 };
-  const strokeMain = variant === 'dark' ? '#F3F4F6' : '#18181B';
-  const strokeBracket = variant === 'dark' ? '#60A5FA' : '#2563EB';
-  const strokeSlash = variant === 'dark' ? '#F59E0B' : '#D97706';
+  const strokeMain = variant === 'light' ? '#18181B' : 'var(--cb-text, #F3F4F6)';
+  const strokeBracket = variant === 'light' ? '#2563EB' : 'var(--cb-blue, #60A5FA)';
+  const strokeSlash = variant === 'light' ? '#D97706' : 'var(--cb-amber, #F59E0B)';
 
   return (
     <span
