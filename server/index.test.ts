@@ -197,14 +197,24 @@ describe('GitHub Project Storybook API — Decoupled Core & Storage Injection', 
       <meta name="description" content="default" />
       <meta property="og:title" content="Codebooks" />
       <meta property="og:description" content="default" />
+      <meta property="og:image" content="https://codebooks.dev/api/og/default.svg" />
       <meta name="twitter:title" content="Codebooks" />
       <meta name="twitter:description" content="default" />
-    </head></html>`;
+      <meta name="twitter:image" content="https://codebooks.dev/api/og/default.svg" />
+      <link rel="canonical" href="https://codebooks.dev/" />
+    </head><body><div id="root"></div></body></html>`;
 
     const rendered = injectOpenGraphMeta(template, {
       title: 'Reverse API <script> & "Friends" — Codebooks',
       description: 'Deterministic 10-chapter engineering book.',
       url: 'https://codebooks.dev/book/kalil0321/reverse-api-engineer',
+      imageUrl: 'https://codebooks.dev/api/og/kalil0321/reverse-api-engineer.svg',
+      jsonLd: {
+        '@context': 'https://schema.org',
+        '@type': 'TechArticle',
+        headline: 'Safe </script> escape',
+      },
+      noscriptHtml: '<main><h1>Reverse API</h1></main>',
     });
 
     expect(rendered).toContain(
@@ -214,8 +224,64 @@ describe('GitHub Project Storybook API — Decoupled Core & Storage Injection', 
       '<meta property="og:url" content="https://codebooks.dev/book/kalil0321/reverse-api-engineer" />'
     );
     expect(rendered).toContain(
-      '<meta name="twitter:description" content="Deterministic 10-chapter engineering book." />'
+      '<link rel="canonical" href="https://codebooks.dev/book/kalil0321/reverse-api-engineer" />'
     );
+    expect(rendered).toContain(
+      '<meta property="og:image" content="https://codebooks.dev/api/og/kalil0321/reverse-api-engineer.svg" />'
+    );
+    expect(rendered).toContain('application/ld+json');
+    expect(rendered).toContain('\\u003c/script>');
+    expect(rendered).toContain('<noscript><main><h1>Reverse API</h1></main></noscript>');
     expect(rendered).not.toContain('<script>');
+  });
+
+  it('serves robots.txt, llms.txt, dynamic sitemap.xml (excluding private repos), and OG SVG cards', async () => {
+    const bookRepo = new InMemoryAsyncBookRepo();
+    const sample = listCuratedFallbackBooks()[0];
+    await bookRepo.save('acme', 'public-book', {
+      ...sample,
+      id: 'acme-public',
+      owner: 'acme',
+      repo: 'public-book',
+      isPrivate: false,
+    });
+    await bookRepo.save('acme', 'secret-private-book', {
+      ...sample,
+      id: 'acme-private',
+      owner: 'acme',
+      repo: 'secret-private-book',
+      isPrivate: true,
+    });
+
+    const app = createApp({
+      bookRepository: bookRepo,
+      discoveryRepository: new InMemoryAsyncDiscoveryRepo(),
+    });
+
+    const robotsRes = await app.request('/robots.txt');
+    expect(robotsRes.status).toBe(200);
+    const robotsText = await robotsRes.text();
+    expect(robotsText).toContain('Disallow: /share/');
+    expect(robotsText).toContain('Sitemap:');
+
+    const llmsRes = await app.request('/llms.txt');
+    expect(llmsRes.status).toBe(200);
+    const llmsText = await llmsRes.text();
+    expect(llmsText).toContain('Codebooks');
+    expect(llmsText).toContain('/book/{owner}/{repo}');
+
+    const sitemapRes = await app.request('/sitemap.xml');
+    expect(sitemapRes.status).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    expect(sitemapXml).toContain('<urlset');
+    expect(sitemapXml).toContain('/book/acme/public-book');
+    expect(sitemapXml).not.toContain('secret-private-book');
+
+    const ogRes = await app.request('/api/og/acme/public-book.svg');
+    expect(ogRes.status).toBe(200);
+    expect(ogRes.headers.get('content-type')).toContain('image/svg+xml');
+    const ogSvg = await ogRes.text();
+    expect(ogSvg).toContain('<svg');
+    expect(ogSvg).toContain('codebooks.dev');
   });
 });
