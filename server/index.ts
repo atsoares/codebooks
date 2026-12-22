@@ -17,6 +17,12 @@ import {
 } from './auth/sessionStore';
 import type { BookRepository, DiscoveryRepository } from './core/repositories';
 import {
+  ConcurrencySemaphore,
+  QueueFullError,
+  SingleFlightCoordinator,
+} from './core/trafficGuard';
+import { bootstrapProductionDatabase } from './db/bootstrapDb';
+import {
   hashUserIdentifier,
   NoopAnalyticsRepository,
   type AnalyticsRepository,
@@ -173,6 +179,8 @@ export interface CreateAppOptions {
   fetchImpl?: typeof fetch;
   /** Max analyze requests per IP per 5-minute window (default 20). */
   analyzeRateLimitMax?: number;
+  /** Max concurrent fresh repository analyses across the server (default 3). */
+  maxConcurrentAnalyses?: number;
   /** Optional privacy-first analytics repository (defaults to NoopAnalyticsRepository in local mode). */
   analyticsRepository?: AnalyticsRepository;
 }
@@ -204,10 +212,15 @@ export function createApp(options?: CreateAppOptions) {
   const isSecureCookieEnv = () =>
     apiOrigin().toLowerCase().startsWith('https://') || process.env.NODE_ENV === 'production';
 
-  // In-memory sliding-window rate limiter for heavy /api/books/analyze endpoint
+  // In-memory sliding-window rate limiter + concurrency semaphore + public single-flight deduplication
   const analyzeRateLimitMax = options?.analyzeRateLimitMax ?? 20;
   const analyzeRateWindowMs = 5 * 60 * 1000;
   const analyzeRequestsByIp = new Map<string, number[]>();
+  const analysisSemaphore = new ConcurrencySemaphore(options?.maxConcurrentAnalyses ?? 3, 12);
+  const publicAnalysisSingleFlight = new SingleFlightCoordinator<{
+    book: StoryBook;
+    discoveriesCount: number;
+  }>();
 
   // Global HTTP Security Headers middleware
   app.use('*', async (c, next) => {
@@ -237,6 +250,10 @@ export function createApp(options?: CreateAppOptions) {
       if (!contentType.toLowerCase().includes('application/json')) {
         return c.json({ error: 'Content-Type application/json is required.' }, 415);
       }
+    }
+    // Strict no-store on all auth and private-share endpoints (never cached by Cloudflare/proxies)
+    if (c.req.path.startsWith('/api/auth/') || c.req.path.startsWith('/api/shares/')) {
+      c.header('Cache-Control', 'private, no-store');
     }
     await next();
   });
@@ -534,6 +551,7 @@ export function createApp(options?: CreateAppOptions) {
     }
 
     const books = Array.from(byId.values()).map(toLibrarySummary);
+    c.header('Cache-Control', 'public, max-age=60, s-maxage=300, stale-while-revalidate=600');
     return c.json({ books });
   });
 
@@ -691,52 +709,106 @@ export function createApp(options?: CreateAppOptions) {
         const effectiveToken =
           session && allowPrivateConsent ? session.accessToken : resolveGitHubToken();
 
-        const dataset = await fetchLiveGitHubDataset(target.owner, target.repo, {
-          authToken: effectiveToken,
-          fetchImpl: fetchFn,
-          previousHeadSha: existingCachedBook?.livingBook?.lastIndexedSha,
-        });
+        // Private repositories ALWAYS execute in an isolated per-request path (never deduplicated).
+        if (allowPrivateConsent) {
+          const dataset = await analysisSemaphore.run(() =>
+            fetchLiveGitHubDataset(target.owner, target.repo, {
+              authToken: effectiveToken,
+              fetchImpl: fetchFn,
+              previousHeadSha: undefined,
+            })
+          );
 
-        // Strict Private Repository Zero-Storage Security Boundary:
-        // 1) Require explicit user consent before transforming a private repo into a book.
-        // 2) NEVER persist private repository data or discoveries to disk.
-        if (dataset.repo.private) {
-          if (!allowPrivateConsent) {
-            return c.json(
-              {
-                error:
-                  'Explicit consent is required before generating a book from a private repository.',
-                code: 'PRIVATE_CONSENT_REQUIRED',
-                owner: target.owner,
-                repo: target.repo,
-              },
-              403
+          if (dataset.repo.private) {
+            const catalog = runEditorialDiscovery(dataset);
+            const book = applyLivingBookState(
+              generateStoryBookFromLiveGitHub(dataset),
+              null,
+              dataset
             );
+            book.isPrivate = true;
+            book.provenanceNote = {
+              default:
+                'Generated ephemerally in memory from your private GitHub repository — zero repository data is saved to disk.',
+            };
+            c.header('Cache-Control', 'private, no-store');
+            void analyticsRepository
+              .record({
+                eventName: 'book_generated',
+                repoVisibility: 'private',
+                publicRepoSlug: null,
+                userHash: session ? hashUserIdentifier(session.user.login) : null,
+              })
+              .catch(() => {});
+            return c.json({ book, discoveriesCount: catalog.discoveries.length, ephemeral: true });
           }
+
           const catalog = runEditorialDiscovery(dataset);
+          await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
           const book = applyLivingBookState(
             generateStoryBookFromLiveGitHub(dataset),
-            null,
+            existingCachedBook,
             dataset
           );
-          book.isPrivate = true;
-          book.provenanceNote = {
-            default:
-              'Generated ephemerally in memory from your private GitHub repository — zero repository data is saved to disk.',
-          };
-          return c.json({ book, discoveriesCount: catalog.discoveries.length, ephemeral: true });
+          await bookRepository.save(target.owner, target.repo, book);
+          return c.json({ book, discoveriesCount: catalog.discoveries.length });
         }
 
-        const catalog = runEditorialDiscovery(dataset);
-        await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
-        const book = applyLivingBookState(
-          generateStoryBookFromLiveGitHub(dataset),
-          existingCachedBook,
-          dataset
+        // Public repository path: Single-Flight deduplication + Concurrency Semaphore
+        const singleFlightKey = `${target.owner.toLowerCase()}/${target.repo.toLowerCase()}`;
+        const result = await publicAnalysisSingleFlight.run(singleFlightKey, () =>
+          analysisSemaphore.run(async () => {
+            const dataset = await fetchLiveGitHubDataset(target.owner, target.repo, {
+              authToken: effectiveToken,
+              fetchImpl: fetchFn,
+              previousHeadSha: existingCachedBook?.livingBook?.lastIndexedSha,
+            });
+
+            if (dataset.repo.private) {
+              throw new GitHubApiError(
+                'Explicit consent is required before generating a book from a private repository.',
+                'API_ERROR',
+                403
+              );
+            }
+
+            const catalog = runEditorialDiscovery(dataset);
+            await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
+            const book = applyLivingBookState(
+              generateStoryBookFromLiveGitHub(dataset),
+              existingCachedBook,
+              dataset
+            );
+            await bookRepository.save(target.owner, target.repo, book);
+            void analyticsRepository
+              .record({
+                eventName: 'book_generated',
+                repoVisibility: 'public',
+                publicRepoSlug: singleFlightKey,
+                userHash: session ? hashUserIdentifier(session.user.login) : null,
+              })
+              .catch(() => {});
+            return { book, discoveriesCount: catalog.discoveries.length };
+          })
         );
-        await bookRepository.save(target.owner, target.repo, book);
-        return c.json({ book, discoveriesCount: catalog.discoveries.length });
+
+        return c.json(result);
       } catch (err) {
+        if (err instanceof QueueFullError) {
+          c.header('Retry-After', '10');
+          return c.json({ error: err.message, code: 'SERVER_BUSY' }, 503);
+        }
+        if (err instanceof GitHubApiError && err.status === 403) {
+          return c.json(
+            {
+              error: err.message,
+              code: 'PRIVATE_CONSENT_REQUIRED',
+              owner: target.owner,
+              repo: target.repo,
+            },
+            403
+          );
+        }
         const hasFallback = Boolean(getCuratedFallbackBook(target.owner, target.repo));
         if (err instanceof GitHubApiError) {
           const status = err.code === 'NOT_FOUND' ? 404 : err.code === 'RATE_LIMITED' ? 429 : 503;
@@ -815,15 +887,33 @@ const isDirectExecution =
 if (isDirectExecution) {
   const port = Number(process.env.PORT ?? 3001);
   const host = process.env.NODE_ENV === 'production' ? '0.0.0.0' : '127.0.0.1';
-  const app = createApp();
-  serve(
-    {
-      fetch: app.fetch,
-      hostname: host,
-      port,
-    },
-    (info) => {
-      console.log(`[codebooks] API listening on http://${host}:${info.port}`);
-    }
-  );
+
+  bootstrapProductionDatabase()
+    .then((dbBundle) => {
+      if (dbBundle) {
+        console.log('[codebooks] PostgreSQL connected and schema verified.');
+      }
+      const app = createApp(
+        dbBundle
+          ? {
+              bookRepository: dbBundle.bookRepository,
+              analyticsRepository: dbBundle.analyticsRepository,
+            }
+          : undefined
+      );
+      serve(
+        {
+          fetch: app.fetch,
+          hostname: host,
+          port,
+        },
+        (info) => {
+          console.log(`[codebooks] API listening on http://${host}:${info.port}`);
+        }
+      );
+    })
+    .catch((err) => {
+      console.error('[codebooks] Failed to bootstrap database:', err);
+      process.exit(1);
+    });
 }
