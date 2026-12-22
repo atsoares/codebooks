@@ -11,6 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "audit:trending": "tsx scripts/auditTrending.ts",
+    "compare:llm": "tsx scripts/compareLlmBook.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -65,7 +65,7 @@ export function AuthorEditionStudio({
   };
 
   const jsonOutput = JSON.stringify(config, null, 2);
-  const badgeMarkdown = `[![Read the Official Book](https://img.shields.io/badge/Storybook-Official%20Author%20Edition-1F342D?style=flat&logo=github)](${typeof window !== 'undefined' ? window.location.origin : ''}/?book=${book.owner}/${book.repo})`;
+  const badgeMarkdown = `[![Read on Codebooks — Official Author Edition](https://img.shields.io/badge/Codebooks-Official%20Author%20Edition-2563EB?style=flat&logo=github)](${typeof window !== 'undefined' ? window.location.origin : 'https://codebooks.dev'}/book/${book.owner}/${book.repo})`;
 
   const copyText = async (text: string, label: string) => {
     try {

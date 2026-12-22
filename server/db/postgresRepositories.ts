@@ -25,6 +25,8 @@ export interface AnalyticsEventInput {
     | 'author_studio_opened'
     | 'book_pinned_recommended'
     | 'share_clicked'
+    | 'llm_enhanced'
+    | 'llm_budget_fallback'
     | 'error_occurred';
   archetypeId?: string | null;
   repoVisibility?: 'public' | 'private' | null;

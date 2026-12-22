@@ -61,6 +61,8 @@ export interface RepositoryStackInspection {
   findings: EngineeringReviewFinding[];
   /** List of source files actually inspected for static code signals. */
   inspectedFiles: string[];
+  /** Ephemeral in-memory sampled source snippets (used only for local/public deep analysis, never persisted). */
+  sampledSources?: Record<string, string>;
 }
 
 export interface ParsedPomXml {
@@ -510,5 +512,10 @@ export function buildStackInspection(params: {
     hasOpenApiDocs,
     findings,
     inspectedFiles,
+    sampledSources: Object.fromEntries(
+      Object.entries(sourceSnippets)
+        .slice(0, 4)
+        .map(([k, v]) => [k, v.slice(0, 2200)])
+    ),
   };
 }

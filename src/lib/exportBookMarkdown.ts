@@ -25,6 +25,19 @@ function renderPageMarkdown(page: StoryPage, lang?: string): string {
     lines.push('');
   }
 
+  if (page.architectureFlow && page.architectureFlow.length >= 2) {
+    lines.push(`\`${page.architectureFlow.join(' → ')}\``);
+    lines.push('');
+  }
+
+  if (page.editorialCallouts && page.editorialCallouts.length > 0) {
+    for (const c of page.editorialCallouts) {
+      const tag = c.kind === 'tip' ? 'TIP' : c.kind === 'warning' ? 'WARNING' : 'NOTE';
+      lines.push(`> **[${tag}] ${resolveLocalizedText(c.title, lang)}:** ${resolveLocalizedText(c.body, lang)}`);
+      lines.push('');
+    }
+  }
+
   if (page.tocEntries && page.tocEntries.length > 0) {
     for (const entry of page.tocEntries) {
       lines.push(

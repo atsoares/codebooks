@@ -44,6 +44,30 @@ function easeOutCubic(t: number): number {
  * Uses live CoverArtwork and EditorialPageView on the swinging 3D leaves so
  * typography, colors, and content hand off 1:1 with zero flicker.
  */
+const LANG_ACCENT_COLORS: Record<string, string> = {
+  typescript: '#3B82F6',
+  javascript: '#F59E0B',
+  python: '#60A5FA',
+  rust: '#F97316',
+  ruby: '#E11D48',
+  go: '#06B6D4',
+  java: '#EF4444',
+  'c++': '#8B5CF6',
+  c: '#94A3B8',
+  elixir: '#A855F7',
+};
+
+function computeExactSpreadBox(): { width: number; height: number } {
+  const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+  const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+  const availW = Math.max(540, Math.min(vw - 64, 1000));
+  const availH = Math.max(360, Math.min(vh - 178, 640));
+  const spreadAspect = 1.54;
+  const spreadW = Math.min(availW, Math.floor(availH * spreadAspect));
+  const spreadH = Math.floor(spreadW / spreadAspect);
+  return { width: spreadW + 24, height: spreadH + 24 };
+}
+
 export function BookOpenCloseStage({
   mode,
   book,
@@ -210,12 +234,19 @@ export function BookOpenCloseStage({
   const shadowWidthPct = 100 - shadowLeftPct;
 
   const unifiedCoverColor = book.authorEdition?.coverColor ?? '#131823';
-  const unifiedAccentColor = book.authorEdition?.coverAccent ?? '#60A5FA';
+  const langKey = (book.primaryLanguage ?? '').trim().toLowerCase();
+  const unifiedAccentColor =
+    book.authorEdition?.coverAccent ??
+    (langKey && LANG_ACCENT_COLORS[langKey]) ??
+    book.visual.coverAccent ??
+    '#60A5FA';
+  const spreadBox = computeExactSpreadBox();
   const bookVars = {
     '--book-cover': unifiedCoverColor,
     '--book-spine': unifiedCoverColor,
     '--book-text': '#F9FAFB',
     '--book-accent': unifiedAccentColor,
+    '--lang-color': unifiedAccentColor,
     '--cover-base': unifiedCoverColor,
   } as CSSProperties;
 
@@ -241,6 +272,8 @@ export function BookOpenCloseStage({
           ref={assemblyRef}
           className="book-anim-assembly"
           style={{
+            width: `${spreadBox.width}px`,
+            height: `${spreadBox.height}px`,
             transform: `translate3d(${offsetX.toFixed(1)}px, ${offsetY.toFixed(1)}px, 0) translateX(${shiftPercent.toFixed(2)}%) scale(${scale.toFixed(4)}) rotateX(${tiltX.toFixed(2)}deg)`,
           }}
         >
@@ -281,8 +314,9 @@ export function BookOpenCloseStage({
               transform: `rotateY(${coverAngleDeg.toFixed(2)}deg)`,
             }}
           >
-            {/* Outer Front Hardcover (clean coffee-table book, NO elastic band) */}
-            <div className="book-anim-cover-front">
+            {/* Outer Front Hardcover — 1:1 identical to ProjectBookCover O'Reilly Dark Mode cover */}
+            <div className="book-anim-cover-front cb-cover-hardcover-face">
+              <span className="cb-cover-hardcover-bar" aria-hidden="true" />
               <div className="coffee-table-spine-groove" aria-hidden="true" />
               <div
                 className="book-anim-cover-sheen"
@@ -290,16 +324,16 @@ export function BookOpenCloseStage({
                 aria-hidden="true"
               />
               <div className="coffee-table-top">
-                <span className="coffee-table-repo">
-                  {book.owner}/{book.repo}
+                <span className="cb-cover-hardcover-lang">
+                  {book.primaryLanguage.toUpperCase()}
                 </span>
                 <span className="coffee-table-period">{book.period}</span>
               </div>
 
-              <div className="coffee-table-artwork-wrap">
+              <div className="coffee-table-artwork-wrap cb-cover-hardcover-art">
                 <CoverArtwork
                   motif={book.visual.motif}
-                  accent={book.visual.coverAccent}
+                  accent={unifiedAccentColor}
                   className="coffee-table-artwork"
                 />
               </div>
@@ -308,8 +342,8 @@ export function BookOpenCloseStage({
                 <h1 className="coffee-table-title">
                   {resolveLocalizedText(book.title, readingLanguage)}
                 </h1>
-                <p className="coffee-table-subtitle">
-                  {resolveLocalizedText(book.subtitle, readingLanguage)}
+                <p className="cb-cover-hardcover-slug">
+                  {book.owner} / {book.repo}
                 </p>
               </div>
             </div>

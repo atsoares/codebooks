@@ -2352,3 +2352,38 @@
 .cb-footer-link:hover {
   color: var(--cb-blue);
 }
+
+/* Author Verification & Cover Customization Callout on Closed Book Cover */
+.cb-author-callout {
+  margin: 1.5rem 0 1.25rem;
+  padding: 1rem 1.2rem;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: rgba(245, 158, 11, 0.07);
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.cb-author-callout-kicker {
+  margin: 0 0 0.28rem;
+  font-family: var(--cb-font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--cb-amber);
+}
+
+.cb-author-callout-text {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: var(--cb-text-muted);
+}
+
+.cb-author-callout-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}

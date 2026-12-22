@@ -284,6 +284,37 @@ export function ProjectBookCover({
             )}
           </div>
 
+          {!book.isRedactedShare && canCustomizeAuthorEdition && !book.authorEdition && (
+            <div className="cb-author-callout">
+              <div>
+                <p className="cb-author-callout-kicker">
+                  ★ {isPt ? 'VOCÊ É AUTOR DESTE REPOSITÓRIO' : 'YOU ARE AN AUTHOR OF THIS REPOSITORY'}
+                </p>
+                <p className="cb-author-callout-text">
+                  {isPt
+                    ? 'Personalize a capa, assine com o selo Validado pelo Autor (.storybook.json) e adicione o badge oficial ao seu README.'
+                    : 'Customize the cover, sign with the Verified Author seal (.storybook.json), and embed the official badge in your README.'}
+                </p>
+              </div>
+              <div className="cb-author-callout-actions">
+                <button
+                  type="button"
+                  className="cb-nav-cta"
+                  onClick={() => setShowAuthorStudio(true)}
+                >
+                  {isPt ? 'Personalizar & Assinar Capa →' : 'Customize & Sign Cover →'}
+                </button>
+                <button
+                  type="button"
+                  className="cb-nav-btn"
+                  onClick={onShareBook}
+                >
+                  {isPt ? 'Compartilhar Livro' : 'Share Book'}
+                </button>
+              </div>
+            </div>
+          )}
+
           <p className="colophon-quiet-hint cb-cover-quiet-hint">
             {provenanceText} ·{' '}
             <button

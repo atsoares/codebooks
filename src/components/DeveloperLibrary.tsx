@@ -472,8 +472,8 @@ export function DeveloperLibrary({
 
           <p className="cb-hero-sub">
             {isPt
-              ? 'Arquitetura, decisões e evolução extraídos direto do git — 100% determinístico e zero armazenamento para repos privados.'
-              : 'Architecture, trade-offs, and evolution distilled straight from git — 100% deterministic with zero storage for private repos.'}
+              ? 'Arquitetura, decisões e a história real de qualquer repositório GitHub — prontos para ler.'
+              : 'Architecture, decisions, and the real story behind any GitHub repository — ready to read.'}
           </p>
 
           {(viewingProfile || authUser) && (

@@ -30,6 +30,10 @@ import {
 } from './db/postgresRepositories';
 import { runEditorialDiscovery } from './editorial/discoveryEngine';
 import { applyLivingBookState } from './editorial/livingBookEngine';
+import {
+  enhanceBookWithOneShotLlm,
+  getDefaultLlmBudgetStatus,
+} from './editorial/llmEditorialWriter';
 import { DiscoveryEntityStore } from './editorial/discoveryStore';
 import {
   deriveVisualIdentity,
@@ -326,6 +330,7 @@ export function createApp(options?: CreateAppOptions) {
       host: '127.0.0.1',
       mode: 'github-storybook-hybrid',
       githubTokenConfigured: Boolean(resolveGitHubToken()),
+      llm: getDefaultLlmBudgetStatus(),
       oauthConfigured: Boolean(oauthClientId() && oauthClientSecret()),
     });
   });
@@ -921,12 +926,46 @@ export function createApp(options?: CreateAppOptions) {
             } catch (discErr) {
               console.warn('[codebooks] discovery store write skipped:', discErr);
             }
-            const book = applyLivingBookState(
+            const baseBook = applyLivingBookState(
               generateStoryBookFromLiveGitHub(dataset),
               existingCachedBook,
               dataset
             );
+            // Optional guarded One-Shot O'Reilly LLM prose layer (public repos only; 0 loops; daily cap + instant deterministic fallback)
+            const llmResult = await enhanceBookWithOneShotLlm(baseBook, {
+              dataset,
+              fetchImpl: fetchFn,
+            });
+            const book = llmResult.book;
             await bookRepository.save(target.owner, target.repo, book);
+            if (llmResult.enhanced && llmResult.usage) {
+              const status = getDefaultLlmBudgetStatus();
+              console.info(
+                `[codebooks] LLM enhanced ${singleFlightKey} (${status.dailyUsed}/${status.dailyLimit} today, ~\$${llmResult.usage.estimatedCostUsd})`
+              );
+              void analyticsRepository
+                .record({
+                  eventName: 'llm_enhanced',
+                  repoVisibility: 'public',
+                  publicRepoSlug: singleFlightKey,
+                  durationMs: llmResult.usage.latencyMs,
+                  metadata: {
+                    model: llmResult.usage.model,
+                    totalTokens: llmResult.usage.totalTokens,
+                    estimatedCostUsd: llmResult.usage.estimatedCostUsd,
+                  },
+                })
+                .catch(() => {});
+            } else if (llmResult.reason === 'daily_budget_reached') {
+              console.warn(`[codebooks] LLM daily budget reached — deterministic fallback for ${singleFlightKey}`);
+              void analyticsRepository
+                .record({
+                  eventName: 'llm_budget_fallback',
+                  repoVisibility: 'public',
+                  publicRepoSlug: singleFlightKey,
+                })
+                .catch(() => {});
+            }
             void analyticsRepository
               .record({
                 eventName: 'book_generated',
