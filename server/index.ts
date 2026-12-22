@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { readFileSync } from 'node:fs';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { Hono } from 'hono';
@@ -73,6 +74,45 @@ const CreatePrivateShareSchema = z.object({
     footprint: z.any(),
   }).passthrough(),
 });
+
+function escapeHtmlAttr(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+export function injectOpenGraphMeta(
+  html: string,
+  meta: { title: string; description: string; url: string }
+): string {
+  const safeTitle = escapeHtmlAttr(meta.title);
+  const safeDesc = escapeHtmlAttr(meta.description);
+  const safeUrl = escapeHtmlAttr(meta.url);
+  return html
+    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(
+      /<meta\s+name="description"[\s\S]*?\/>/i,
+      `<meta name="description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+property="og:title"[\s\S]*?\/>/i,
+      `<meta property="og:title" content="${safeTitle}" />\n    <meta property="og:url" content="${safeUrl}" />`
+    )
+    .replace(
+      /<meta\s+property="og:description"[\s\S]*?\/>/i,
+      `<meta property="og:description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"[\s\S]*?\/>/i,
+      `<meta name="twitter:title" content="${safeTitle}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:description"[\s\S]*?\/>/i,
+      `<meta name="twitter:description" content="${safeDesc}" />`
+    );
+}
 
 const GITHUB_USERNAME_REGEX = /^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,38})$/;
 
@@ -957,11 +997,13 @@ export function createApp(options?: CreateAppOptions) {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Privacy Policy — Codebooks</title>
   <style>
-    body { font-family: Georgia, serif; background: #faf6ee; color: #221c15; max-width: 720px; margin: 48px auto; padding: 0 20px; line-height: 1.65; }
-    h1 { font-size: 28px; margin-bottom: 6px; }
-    h2 { font-size: 18px; margin-top: 28px; }
-    code { background: #eee6d8; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
-    a { color: #1d4e89; }
+    body { font-family: Inter, system-ui, sans-serif; background: #0a0c10; color: #f3f4f6; max-width: 720px; margin: 56px auto; padding: 0 24px; line-height: 1.7; }
+    h1 { font-family: Georgia, serif; font-size: 30px; margin-bottom: 6px; color: #f9fafb; }
+    h2 { font-size: 17px; margin-top: 28px; color: #f9fafb; }
+    p { color: #9ca3af; }
+    strong { color: #f3f4f6; }
+    code { background: rgba(255,255,255,0.08); color: #93c5fd; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+    a { color: #60a5fa; }
   </style>
 </head>
 <body>
@@ -980,10 +1022,64 @@ export function createApp(options?: CreateAppOptions) {
 </html>`);
   });
 
-  // In production single-container mode, serve the compiled Vite frontend from dist/
+  // In production single-container mode, serve compiled Vite assets + dynamic Open Graph HTML
   if (process.env.NODE_ENV === 'production') {
     app.use('/assets/*', serveStatic({ root: './dist' }));
-    app.get('*', serveStatic({ path: './dist/index.html' }));
+    app.get('/favicon.svg', serveStatic({ path: './dist/favicon.svg' }));
+
+    let cachedIndexHtml: string | null = null;
+    const readIndexHtml = (): string | null => {
+      if (cachedIndexHtml) return cachedIndexHtml;
+      try {
+        cachedIndexHtml = readFileSync('./dist/index.html', 'utf8');
+        return cachedIndexHtml;
+      } catch {
+        return null;
+      }
+    };
+
+    app.get('*', async (c) => {
+      const baseHtml = readIndexHtml();
+      if (!baseHtml) {
+        return c.text('Frontend build not found.', 500);
+      }
+      const pathname = c.req.path;
+      const origin = frontendOrigin().replace(/\/+$/, '');
+      const bookMatch = pathname.match(/^\/book\/([^/]+)\/([^/]+)(?:\/(read|footprint))?\/?$/);
+      if (bookMatch?.[1] && bookMatch[2]) {
+        const owner = decodeURIComponent(bookMatch[1]);
+        const repo = decodeURIComponent(bookMatch[2]);
+        const cached =
+          (await bookRepository.get(owner, repo)) ?? getCuratedFallbackBook(owner, repo);
+        const title = cached
+          ? `${cached.title.default} (${owner}/${repo}) — Codebooks`
+          : `${owner}/${repo} — Codebooks`;
+        const description = cached
+          ? `${cached.subtitle.default} · ${cached.editions.developer.chapters.length} chapters (${cached.primaryLanguage}) on Codebooks.`
+          : `Read the evidence-backed engineering book of ${owner}/${repo} on Codebooks.`;
+        return c.html(
+          injectOpenGraphMeta(baseHtml, {
+            title,
+            description,
+            url: `${origin}${pathname}`,
+          })
+        );
+      }
+
+      const profileMatch = pathname.match(/^\/u\/([^/]+)\/?$/);
+      if (profileMatch?.[1]) {
+        const username = decodeURIComponent(profileMatch[1]);
+        return c.html(
+          injectOpenGraphMeta(baseHtml, {
+            title: `@${username}'s Developer Library — Codebooks`,
+            description: `Explore @${username}'s public GitHub repositories as interactive engineering books on Codebooks.`,
+            url: `${origin}${pathname}`,
+          })
+        );
+      }
+
+      return c.html(baseHtml);
+    });
   }
 
   return app;

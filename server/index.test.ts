@@ -9,7 +9,7 @@ import type {
 import { toDiscoveryEntity } from './editorial/discoveryStore';
 import { listCuratedFallbackBooks } from './github/curatedFallbacks';
 import { fetchLiveGitHubDataset } from './github/githubClient';
-import { createApp } from './index';
+import { createApp, injectOpenGraphMeta } from './index';
 
 /**
  * In-memory async repository implementations proving Cloud/Enterprise storage
@@ -189,5 +189,33 @@ describe('GitHub Project Storybook API — Decoupled Core & Storage Injection', 
       fetchImpl: mockFetch,
     });
     expect(capturedAuthHeaders[0]).toBeUndefined();
+  });
+
+  it('injects strictly escaped dynamic Open Graph and Twitter meta tags per book route', () => {
+    const template = `<!doctype html><html><head>
+      <title>Codebooks — The Developer Library</title>
+      <meta name="description" content="default" />
+      <meta property="og:title" content="Codebooks" />
+      <meta property="og:description" content="default" />
+      <meta name="twitter:title" content="Codebooks" />
+      <meta name="twitter:description" content="default" />
+    </head></html>`;
+
+    const rendered = injectOpenGraphMeta(template, {
+      title: 'Reverse API <script> & "Friends" — Codebooks',
+      description: 'Deterministic 10-chapter engineering book.',
+      url: 'https://codebooks.dev/book/kalil0321/reverse-api-engineer',
+    });
+
+    expect(rendered).toContain(
+      '<title>Reverse API &lt;script&gt; &amp; &quot;Friends&quot; — Codebooks</title>'
+    );
+    expect(rendered).toContain(
+      '<meta property="og:url" content="https://codebooks.dev/book/kalil0321/reverse-api-engineer" />'
+    );
+    expect(rendered).toContain(
+      '<meta name="twitter:description" content="Deterministic 10-chapter engineering book." />'
+    );
+    expect(rendered).not.toContain('<script>');
   });
 });

@@ -1198,6 +1198,26 @@ export function DeveloperLibrary({
             </div>
           </section>
         )}
+
+        {/* Minimalist Open-Source Footer (GitHub & Privacy only) */}
+        <footer className="cb-footer" aria-label="Site footer">
+          <span className="cb-footer-copy">
+            codebooks.dev · {isPt ? 'Open-Source (MIT)' : 'Open-Source (MIT)'}
+          </span>
+          <div className="cb-footer-links">
+            <a
+              href="https://github.com/atsoares/codebooks"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="cb-footer-link"
+            >
+              GitHub ↗
+            </a>
+            <a href="/privacy" className="cb-footer-link">
+              {isPt ? 'Privacidade' : 'Privacy'}
+            </a>
+          </div>
+        </footer>
       </div>
 
       {/* GitHub Login & Privacy Architecture Modal */}

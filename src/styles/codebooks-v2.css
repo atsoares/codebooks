@@ -2321,3 +2321,34 @@
   line-height: 1.48;
   color: #44403c;
 }
+
+/* Minimalist Open-Source Footer */
+.cb-footer {
+  margin-top: 3rem;
+  padding: 1.5rem 0 0.5rem;
+  border-top: 1px solid var(--cb-hairline);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  font-family: var(--cb-font-mono);
+  font-size: 0.75rem;
+  color: var(--cb-text-subtle);
+}
+
+.cb-footer-links {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+}
+
+.cb-footer-link {
+  color: var(--cb-text-muted);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.cb-footer-link:hover {
+  color: var(--cb-blue);
+}
