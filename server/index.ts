@@ -761,7 +761,11 @@ export function createApp(options?: CreateAppOptions) {
           }
 
           const catalog = runEditorialDiscovery(dataset);
-          await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
+          try {
+            await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
+          } catch (discErr) {
+            console.warn('[codebooks] discovery store write skipped:', discErr);
+          }
           const book = applyLivingBookState(
             generateStoryBookFromLiveGitHub(dataset),
             existingCachedBook,
@@ -790,7 +794,11 @@ export function createApp(options?: CreateAppOptions) {
             }
 
             const catalog = runEditorialDiscovery(dataset);
-            await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
+            try {
+              await discoveryRepository.saveAll(target.owner, target.repo, catalog.discoveries);
+            } catch (discErr) {
+              console.warn('[codebooks] discovery store write skipped:', discErr);
+            }
             const book = applyLivingBookState(
               generateStoryBookFromLiveGitHub(dataset),
               existingCachedBook,
@@ -840,6 +848,7 @@ export function createApp(options?: CreateAppOptions) {
             status
           );
         }
+        console.error('[codebooks] /api/books/analyze unexpected error:', err);
         return c.json(
           {
             error: 'Unable to analyze repository from GitHub right now.',

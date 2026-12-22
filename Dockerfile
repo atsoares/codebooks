@@ -27,6 +27,9 @@ COPY --from=builder /app/src/types ./src/types
 COPY --from=builder /app/src/lib/i18n.ts ./src/lib/i18n.ts
 COPY --from=builder /app/tsconfig.json ./tsconfig.json
 
+# Ensure writable ephemeral cache directory for non-root user
+RUN mkdir -p /app/.cache && chown -R node:node /app/.cache
+
 # Run as non-root user for container security hardening
 USER node
 
