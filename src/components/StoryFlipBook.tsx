@@ -55,7 +55,7 @@ function pickDistinctInsight(
     ) {
       continue;
     }
-    return clean.length > 220 ? `${clean.slice(0, 217).trimEnd()}…` : clean;
+    return clean;
   }
   return null;
 }

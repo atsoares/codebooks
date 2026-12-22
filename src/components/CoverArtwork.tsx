@@ -7,7 +7,7 @@ interface CoverArtworkProps {
 }
 
 /**
- * Procedural technical-engraving cover plates inspired by classic O'Reilly
+ * Procedural technical-engraving cover plates inspired by classic technical publishing
  * and Stripe Press technical monographs (100% deterministic SVG).
  */
 export function CoverArtwork({ motif, accent, className }: CoverArtworkProps) {

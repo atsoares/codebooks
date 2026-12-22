@@ -314,7 +314,7 @@ export function BookOpenCloseStage({
               transform: `rotateY(${coverAngleDeg.toFixed(2)}deg)`,
             }}
           >
-            {/* Outer Front Hardcover — 1:1 identical to ProjectBookCover O'Reilly Dark Mode cover */}
+            {/* Outer Front Hardcover — 1:1 identical to ProjectBookCover Dark Mode cover */}
             <div className="book-anim-cover-front cb-cover-hardcover-face">
               <span className="cb-cover-hardcover-bar" aria-hidden="true" />
               <div className="coffee-table-spine-groove" aria-hidden="true" />

@@ -157,21 +157,21 @@ export function EditorialPageView({
                 {page.editorialCallouts.map((callout, idx) => (
                   <aside
                     key={idx}
-                    className={`ed-oreilly-callout ed-oreilly-${callout.kind}`}
+                    className={`ed-callout-box ed-callout-${callout.kind}`}
                   >
-                    <div className="ed-oreilly-callout-head">
-                      <span className="ed-oreilly-tag">
+                    <div className="ed-callout-head">
+                      <span className="ed-callout-tag">
                         {callout.kind === 'tip'
                           ? 'TIP'
                           : callout.kind === 'warning'
                             ? 'WARNING'
                             : 'NOTE'}
                       </span>
-                      <span className="ed-oreilly-title">
+                      <span className="ed-callout-title">
                         {resolveLocalizedText(callout.title, readingLanguage)}
                       </span>
                     </div>
-                    <p className="ed-oreilly-body">
+                    <p className="ed-callout-body">
                       {resolveLocalizedText(callout.body, readingLanguage)}
                     </p>
                   </aside>
@@ -588,21 +588,21 @@ export function EditorialPageView({
                 {page.editorialCallouts.map((callout, idx) => (
                   <aside
                     key={idx}
-                    className={`ed-oreilly-callout ed-oreilly-${callout.kind}`}
+                    className={`ed-callout-box ed-callout-${callout.kind}`}
                   >
-                    <div className="ed-oreilly-callout-head">
-                      <span className="ed-oreilly-tag">
+                    <div className="ed-callout-head">
+                      <span className="ed-callout-tag">
                         {callout.kind === 'tip'
                           ? 'TIP'
                           : callout.kind === 'warning'
                             ? 'WARNING'
                             : 'NOTE'}
                       </span>
-                      <span className="ed-oreilly-title">
+                      <span className="ed-callout-title">
                         {resolveLocalizedText(callout.title, readingLanguage)}
                       </span>
                     </div>
-                    <p className="ed-oreilly-body">
+                    <p className="ed-callout-body">
                       {resolveLocalizedText(callout.body, readingLanguage)}
                     </p>
                   </aside>

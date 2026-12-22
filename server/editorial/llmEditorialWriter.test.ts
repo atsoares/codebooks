@@ -36,8 +36,8 @@ describe('One-Shot LLM Editorial Writer — Privacy, Budget & Fallback Guards', 
             {
               message: {
                 content: JSON.stringify({
-                  bookSubtitleEn: 'Fluent O’Reilly subtitle for React RFCs.',
-                  bookSubtitlePt: 'Subtítulo fluido estilo O’Reilly para os RFCs do React.',
+                  bookSubtitleEn: 'Fluent narrative subtitle for React RFCs.',
+                  bookSubtitlePt: 'Subtítulo narrativo fluido para os RFCs do React.',
                   chapters: [
                     {
                       chapterNumber: '01',
@@ -73,7 +73,7 @@ describe('One-Shot LLM Editorial Writer — Privacy, Budget & Fallback Guards', 
     });
     expect(first.enhanced).toBe(true);
     expect(first.usage?.totalTokens).toBe(1650);
-    expect(first.book.subtitle.default).toContain('O’Reilly');
+    expect(first.book.subtitle.default).toContain('narrative');
 
     // Second call hits daily limit (1) and falls back cleanly without throwing
     const second = await enhanceBookWithOneShotLlm(sampleBook, {

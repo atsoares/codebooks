@@ -64,8 +64,8 @@ export function ColophonDrawer({
             <div className="colophon-qg-badge" style={{ marginBottom: 8 }}>
               {book.editorialEngine?.mode === 'llm_editorial'
                 ? isPt
-                  ? `EDIÇÃO NARRATIVA · ${book.editorialEngine.model ?? 'AI'}`
-                  : `NARRATIVE EDITION · ${book.editorialEngine.model ?? 'AI'}`
+                  ? `EDIÇÃO NARRATIVA · ${book.editorialEngine?.model ?? 'AI'}`
+                  : `NARRATIVE EDITION · ${book.editorialEngine?.model ?? 'AI'}`
                 : isPt
                   ? 'MOTOR DETERMINÍSTICO (4 NÍVEIS)'
                   : 'DETERMINISTIC ENGINE (4-LEVEL)'}

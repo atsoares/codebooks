@@ -62,7 +62,7 @@ export interface LlmWriterConfig {
   dailyBookLimit?: number;
   fetchImpl?: typeof fetch;
   budgetGuard?: DailyLlmBudgetGuard;
-  /** Optional raw public dataset (README, sampled source files, commits, PRs) for deep O'Reilly technical analysis. */
+  /** Optional raw public dataset (README, sampled source files, commits, PRs) for deep technical analysis. */
   dataset?: RawGitHubDataset;
   /** Target reading language for the generated prose (halves output tokens & prevents truncation). */
   targetLanguage?: 'en' | 'pt-BR';
@@ -192,7 +192,7 @@ function extractJsonObject(raw: string): unknown {
 }
 
 /**
- * Overlays validated O'Reilly-grade prose onto the deterministic StoryBook
+ * Overlays validated publication-grade prose onto the deterministic StoryBook
  * WITHOUT mutating evidence URLs, SHAs, page numbers, or book structure.
  */
 function applyEditorialOverlay(

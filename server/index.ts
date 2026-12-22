@@ -840,13 +840,49 @@ export function createApp(options?: CreateAppOptions) {
     }
   });
 
+  const maybeUpgradeCachedPublicBook = async (
+    owner: string,
+    repo: string,
+    book: StoryBook
+  ): Promise<StoryBook> => {
+    if (book.isPrivate || book.isRedactedShare) return book;
+    if (book.editorialEngine?.mode === 'llm_editorial') return book;
+
+    const llmBudget = getDefaultLlmBudgetStatus();
+    if (!llmBudget.configured || llmBudget.dailyUsed >= llmBudget.dailyLimit) {
+      return book;
+    }
+
+    const llmResult = await enhanceBookWithOneShotLlm(book, { fetchImpl: fetchFn });
+    if (llmResult.enhanced) {
+      await Promise.resolve(bookRepository.save(owner, repo, llmResult.book)).catch(() => {});
+      void analyticsRepository
+        .record({
+          eventName: 'llm_enhanced',
+          repoVisibility: 'public',
+          publicRepoSlug: `${owner.toLowerCase()}/${repo.toLowerCase()}`,
+          durationMs: llmResult.usage?.latencyMs ?? null,
+          metadata: {
+            model: llmResult.usage?.model ?? 'unknown',
+            totalTokens: llmResult.usage?.totalTokens ?? 0,
+            estimatedCostUsd: llmResult.usage?.estimatedCostUsd ?? 0,
+            upgradedFromCache: true,
+          },
+        })
+        .catch(() => {});
+      return llmResult.book;
+    }
+    return book;
+  };
+
   app.get('/api/books/:owner/:repo', async (c) => {
     const owner = c.req.param('owner');
     const repo = c.req.param('repo');
 
     const cached = await bookRepository.get(owner, repo);
     if (cached) {
-      return c.json({ book: cached });
+      const upgraded = await maybeUpgradeCachedPublicBook(owner, repo, cached);
+      return c.json({ book: upgraded });
     }
 
     const curated = getCuratedFallbackBook(owner, repo);
@@ -916,7 +952,12 @@ export function createApp(options?: CreateAppOptions) {
         : null;
 
       if (!parsedBody.data.forceRefresh && existingCachedBook) {
-        return c.json({ book: existingCachedBook });
+        const upgraded = await maybeUpgradeCachedPublicBook(
+          target.owner,
+          target.repo,
+          existingCachedBook
+        );
+        return c.json({ book: upgraded });
       }
 
       try {
@@ -1003,7 +1044,7 @@ export function createApp(options?: CreateAppOptions) {
               existingCachedBook,
               dataset
             );
-            // Optional guarded One-Shot O'Reilly LLM prose layer (public repos only; 0 loops; daily cap + instant deterministic fallback)
+            // Optional guarded One-Shot Narrative Edition LLM prose layer (public repos only; 0 loops; daily cap + instant deterministic fallback)
             const llmResult = await enhanceBookWithOneShotLlm(baseBook, {
               dataset,
               fetchImpl: fetchFn,

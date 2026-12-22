@@ -1,6 +1,6 @@
 /* ==========================================================================
    Codebooks 2.0 — Modern Dark Editorial Design System
-   Stripe Press Dark × Practical UI × Collectible O'Reilly Dark Mode Covers
+   Stripe Press Dark × Practical UI × Collectible Dark Mode Covers
    ========================================================================== */
 
 :root {
@@ -590,7 +590,7 @@
 }
 
 /* --------------------------------------------------------------------------
-   Collectible O'Reilly Dark Mode Book Covers Grid
+   Collectible Dark Mode Book Covers Grid
    -------------------------------------------------------------------------- */
 .cb-book-grid {
   display: grid;
@@ -641,7 +641,7 @@
     0 18px 36px rgba(0, 0, 0, 0.45);
 }
 
-/* Colored O'Reilly Top Language Bar */
+/* Colored Top Language Bar */
 .cb-book-topbar {
   height: 7px;
   width: 100%;
@@ -2215,7 +2215,7 @@
 }
 
 /* ==========================================================================
-   Block B — O'Reilly-Grade Architecture Flow & TIP / NOTE / WARNING Callouts
+   Block B — Architecture Flow & TIP / NOTE / WARNING Callouts
    ========================================================================== */
 .ed-arch-flow {
   display: flex;
@@ -2261,7 +2261,7 @@
   margin: 0.85rem 0 0.75rem;
 }
 
-.ed-oreilly-callout {
+.ed-callout-box {
   padding: 0.72rem 0.9rem;
   border-radius: 6px;
   border-left: 3px solid #2563eb;
@@ -2271,24 +2271,24 @@
   border-bottom: 1px solid rgba(28, 25, 23, 0.07);
 }
 
-.ed-oreilly-tip {
+.ed-callout-tip {
   border-left-color: #059669;
   background: rgba(5, 150, 105, 0.06);
 }
 
-.ed-oreilly-warning {
+.ed-callout-warning {
   border-left-color: #d97706;
   background: rgba(217, 119, 6, 0.07);
 }
 
-.ed-oreilly-callout-head {
+.ed-callout-head {
   display: flex;
   align-items: center;
   gap: 0.48rem;
   margin-bottom: 0.26rem;
 }
 
-.ed-oreilly-tag {
+.ed-callout-tag {
   font-family: var(--cb-font-mono);
   font-size: 0.62rem;
   font-weight: 700;
@@ -2299,22 +2299,22 @@
   color: #ffffff;
 }
 
-.ed-oreilly-tip .ed-oreilly-tag {
+.ed-callout-tip .ed-callout-tag {
   background: #059669;
 }
 
-.ed-oreilly-warning .ed-oreilly-tag {
+.ed-callout-warning .ed-callout-tag {
   background: #d97706;
 }
 
-.ed-oreilly-title {
+.ed-callout-title {
   font-family: var(--cb-font-sans);
   font-size: 0.76rem;
   font-weight: 600;
   color: #1c1917;
 }
 
-.ed-oreilly-body {
+.ed-callout-body {
   margin: 0;
   font-family: var(--cb-font-sans);
   font-size: 0.77rem;
@@ -2393,11 +2393,17 @@
    Light Mode TOC Hover, Flipbook Unclipped Content, & AI Editorial Badge
    ========================================================================== */
 
-/* Override storybook.css line 10 (overflow-x: hidden on html/body kills position: sticky!) */
+/* Override storybook.css line 10-11 (overflow-x: hidden AND overflow-y: auto on html/body/#root kill position: sticky!) */
 html,
 body,
 #root {
   overflow-x: clip !important;
+  overflow-y: visible !important;
+}
+
+/* Smooth anchor offset when clicking chapters in Dual Reader */
+[id^="pdf-ch-"] {
+  scroll-margin-top: 88px;
 }
 
 /* Fix Light Mode hover on Dual Reader left CHAPTERS rail */
@@ -2406,11 +2412,29 @@ body,
   color: #18181b !important;
 }
 
-/* Never clip text at the bottom of Flipbook 3D pages + tighter TOC/Orientation rhythm */
-.story-book-shell .editorial-page-content {
+/* Fix Dark Mode Colophon drawer cards & footer contrast */
+.colophon-section {
+  background: var(--cb-surface-elevated) !important;
+  color: var(--cb-text) !important;
+}
+
+.colophon-drawer-footer {
+  background: var(--cb-surface) !important;
+  border-top: 1px solid var(--cb-hairline) !important;
+}
+
+/* Never clip text at the bottom of Flipbook 3D pages (.ed-sheet-body is the real page body!) */
+.story-book-shell .ed-sheet-body {
   overflow-y: auto !important;
+  overflow-x: hidden !important;
   scrollbar-width: thin;
   padding-right: 4px;
+}
+
+.story-book-shell .ed-margin-tooltip {
+  max-height: 240px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .story-book-shell .ed-toc-item {

@@ -4,12 +4,12 @@ import { parseGitHubRepoUrl } from './urlParser';
 describe('parseGitHubRepoUrl', () => {
   it('accepts GitHub repository names ending with hyphen or starting with dot', () => {
     const trailingHyphen = parseGitHubRepoUrl(
-      'https://github.com/DanielRizvi/oreilly-books-collection-'
+      'https://github.com/example/tech-books-collection-'
     );
-    expect(trailingHyphen.owner).toBe('DanielRizvi');
-    expect(trailingHyphen.repo).toBe('oreilly-books-collection-');
+    expect(trailingHyphen.owner).toBe('example');
+    expect(trailingHyphen.repo).toBe('tech-books-collection-');
     expect(trailingHyphen.canonicalUrl).toBe(
-      'https://github.com/DanielRizvi/oreilly-books-collection-'
+      'https://github.com/example/tech-books-collection-'
     );
 
     const dotRepo = parseGitHubRepoUrl('https://github.com/atsoares/.github');

@@ -201,10 +201,10 @@ describe('Universal Repository Archetype Classifier & Solo Service Deep-Dive', (
       ...base,
       repo: {
         ...base.repo,
-        name: 'oreilly-books-collection-',
-        full_name: 'DanielRizvi/oreilly-books-collection-',
+        name: 'tech-books-collection-',
+        full_name: 'example/tech-books-collection-',
         language: null,
-        description: 'Curated OReilly study books for backend and systems engineering',
+        description: 'Curated study books for backend and systems engineering',
       },
       topLevelEntries: [
         { name: 'README.md', path: 'README.md', type: 'file' },

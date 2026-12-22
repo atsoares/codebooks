@@ -6,7 +6,7 @@ export interface ParsedGitHubRepo {
 }
 
 const OWNER_REGEX = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38}[A-Za-z0-9])?$/;
-// GitHub allows repository names starting/ending with '.', '_', or '-' (e.g. '.github', 'oreilly-books-collection-')
+// GitHub allows repository names starting/ending with '.', '_', or '-' (e.g. '.github', 'tech-books-collection-')
 const REPO_REGEX = /^[A-Za-z0-9._-]{1,100}$/;
 
 export function parseGitHubRepoUrl(input: string): ParsedGitHubRepo {

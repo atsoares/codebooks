@@ -154,7 +154,7 @@ export function ProjectBookCover({
       {shareFeedback && <div className="cover-share-toast">{shareFeedback}</div>}
 
       <div className="cover-presentation-grid cb-cover-grid">
-        {/* Collectible O'Reilly Dark Mode 3D Hardcover (Artboard 09) */}
+        {/* Collectible Dark Mode 3D Hardcover (Artboard 09) */}
         <div className="cover-object-column">
           <button
             ref={bookButtonRef}
