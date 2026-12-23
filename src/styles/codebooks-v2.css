@@ -6100,6 +6100,14 @@ button:hover > .cb-logo .cb-logo-slash {
     gap: 0 !important;
   }
 
+  .cb-topbar-brand .cb-logo-wordmark-wrap {
+    display: none !important;
+  }
+
+  .cb-topbar-brand .cb-logo-brackets {
+    font-size: 1.15rem !important;
+  }
+
   .cb-topbar-switch {
     display: none !important;
   }
