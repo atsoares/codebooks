@@ -1593,7 +1593,7 @@
 
 .cb-collections-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 1rem;
 }
 
@@ -2283,22 +2283,46 @@
   color: var(--cb-text) !important;
 }
 
-:root[data-theme='light'] .lang-toggle-study {
+:root[data-theme='light'] .lang-toggle-study,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-top-bar .lang-toggle-editorial {
   background: rgba(24, 24, 27, 0.06);
   border-color: rgba(24, 24, 27, 0.16);
 }
 
-:root[data-theme='light'] .lang-toggle-study .lang-toggle-btn {
+:root[data-theme='light'] .lang-toggle-study .lang-toggle-btn,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-top-bar .lang-toggle-editorial .lang-toggle-btn {
   color: #3f3f46;
 }
 
-:root[data-theme='light'] .lang-toggle-study .lang-toggle-btn:hover {
+:root[data-theme='light'] .lang-toggle-study .lang-toggle-btn:hover,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-top-bar .lang-toggle-editorial .lang-toggle-btn:hover {
   color: #18181b;
 }
 
-:root[data-theme='light'] .lang-toggle-study .lang-toggle-btn.is-active {
+:root[data-theme='light'] .lang-toggle-study .lang-toggle-btn.is-active,
+:root[data-theme='light'] .reader-screen.cb-reader-dark .reader-top-bar .lang-toggle-editorial .lang-toggle-btn.is-active {
   background: #18181b;
   color: #ffffff;
+}
+
+.reader-screen.cb-reader-dark .reader-top-bar .lang-toggle-editorial {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.reader-screen.cb-reader-dark .reader-top-bar .lang-toggle-editorial .lang-toggle-btn {
+  color: rgba(244, 239, 229, 0.84);
+}
+
+.reader-screen.cb-reader-dark .reader-top-bar .lang-toggle-editorial .lang-toggle-btn.is-active {
+  background: rgba(244, 239, 229, 0.94);
+  color: #18181b;
+}
+
+:root[data-theme='light'] .cb-cover-eyebrow-pill {
+  background: rgba(37, 99, 235, 0.1);
+  border-color: rgba(37, 99, 235, 0.28);
+  color: #1d4ed8;
 }
 
 :root[data-theme='light'] .cb-hero-title em {

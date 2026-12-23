@@ -90,13 +90,32 @@ describe('trendingClient & Home showcase endpoints', () => {
     const colsRes = await app.request('/api/collections');
     expect(colsRes.status).toBe(200);
     const colsJson = (await colsRes.json()) as { collections: Array<{ slug: string }> };
-    expect(colsJson.collections.some((c) => c.slug === 'made-in-brazil')).toBe(true);
+    expect(colsJson.collections.map((c) => c.slug)).toEqual([
+      'backend-apis',
+      'system-design-infra',
+      'ai-agentic-engineering',
+      'frontend-ui-architecture',
+      'made-in-brazil',
+    ]);
 
     const brRes = await app.request('/api/collections/made-in-brazil');
     expect(brRes.status).toBe(200);
     const brJson = (await brRes.json()) as { collection: { slug: string; items: unknown[] } };
     expect(brJson.collection.slug).toBe('made-in-brazil');
     expect(brJson.collection.items.length).toBeGreaterThanOrEqual(3);
+
+    const sitemapRes = await app.request('/sitemap.xml');
+    expect(sitemapRes.status).toBe(200);
+    const sitemapXml = await sitemapRes.text();
+    for (const slug of [
+      'backend-apis',
+      'system-design-infra',
+      'ai-agentic-engineering',
+      'frontend-ui-architecture',
+      'made-in-brazil',
+    ]) {
+      expect(sitemapXml).toContain(`/collections/${slug}</loc>`);
+    }
 
     const mostReadRes = await app.request('/api/books/most-read');
     expect(mostReadRes.status).toBe(200);

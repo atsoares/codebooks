@@ -106,6 +106,8 @@ interface DeveloperLibraryProps {
   onRecheckAuth?: () => Promise<void>;
   viewingProfile: AuthUserProfile | null;
   shelfSource: 'local' | 'my-github' | 'public-profile';
+  activeCollectionSlug?: string | null;
+  onSelectCollectionSlug?: (slug: string | null) => void;
   onChangeTheme: (theme: LibraryThemeId) => void;
   onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onSelectBook: (book: LibraryBookSummary) => void;
@@ -143,6 +145,8 @@ export function DeveloperLibrary({
   onRecheckAuth,
   viewingProfile,
   shelfSource,
+  activeCollectionSlug = null,
+  onSelectCollectionSlug,
   onChangeReadingLanguage,
   onSelectBook,
   onAnalyzeRepo,
@@ -206,9 +210,11 @@ export function DeveloperLibrary({
   const handleOpenCollection = async (slug: string) => {
     if (activeCollection?.slug === slug) {
       setActiveCollection(null);
+      onSelectCollectionSlug?.(null);
       return;
     }
     setLoadingCollectionSlug(slug);
+    onSelectCollectionSlug?.(slug);
     try {
       const detail = await fetchCollectionDetail(slug);
       if (detail) setActiveCollection(detail);
@@ -216,6 +222,25 @@ export function DeveloperLibrary({
       setLoadingCollectionSlug(null);
     }
   };
+
+  useEffect(() => {
+    if (!activeCollectionSlug) return;
+    if (activeCollection?.slug === activeCollectionSlug) return;
+    let cancelled = false;
+    setLoadingCollectionSlug(activeCollectionSlug);
+    void fetchCollectionDetail(activeCollectionSlug)
+      .then((detail) => {
+        if (!cancelled && detail) {
+          setActiveCollection(detail);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCollectionSlug(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCollectionSlug, activeCollection?.slug]);
 
   const isDedicatedShelf =
     (shelfSource === 'public-profile' && Boolean(viewingProfile)) ||
@@ -791,7 +816,10 @@ export function DeveloperLibrary({
                       <button
                         type="button"
                         className="cb-nav-btn"
-                        onClick={() => setActiveCollection(null)}
+                        onClick={() => {
+                          setActiveCollection(null);
+                          onSelectCollectionSlug?.(null);
+                        }}
                       >
                         {isPt ? 'Fechar' : 'Close'}
                       </button>

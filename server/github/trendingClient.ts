@@ -251,6 +251,46 @@ const FALLBACK_TRENDING_REPOS: TrendingRepoItem[] = [
 
 export const CURATED_COLLECTIONS: GitHubCollectionSummary[] = [
   {
+    slug: 'backend-apis',
+    title: 'Backend & APIs',
+    titlePt: 'Backend & APIs',
+    kicker: 'CAREER TRACK · BACKEND & APIS',
+    description: 'Web frameworks, HTTP engines, API gateways, ORMs, and service architecture.',
+    descriptionPt: 'Frameworks web, motores HTTP, gateways de API, ORMs e arquitetura de serviços.',
+    accentColor: '#3B82F6',
+    sourceUrl: 'https://github.com/topics/backend',
+  },
+  {
+    slug: 'system-design-infra',
+    title: 'System Design & Infra',
+    titlePt: 'System Design & Infra',
+    kicker: 'CAREER TRACK · SYSTEMS & INFRA',
+    description: 'Distributed storage, databases, compilers, containers, and high-throughput runtimes.',
+    descriptionPt: 'Armazenamento distribuído, bancos de dados, compiladores, containers e runtimes de alta performance.',
+    accentColor: '#F97316',
+    sourceUrl: 'https://github.com/collections/programming-languages',
+  },
+  {
+    slug: 'ai-agentic-engineering',
+    title: 'AI & Agentic Engineering',
+    titlePt: 'Engenharia de IA & Agentes',
+    kicker: 'CAREER TRACK · AI & AGENTS',
+    description: 'Coding agents, Model Context Protocol servers, evaluation harnesses, and deterministic AI tooling.',
+    descriptionPt: 'Agentes de código, servidores MCP, harnesses de avaliação e ferramentas determinísticas de IA.',
+    accentColor: '#A855F7',
+    sourceUrl: 'https://github.com/trending',
+  },
+  {
+    slug: 'frontend-ui-architecture',
+    title: 'Frontend & UI Architecture',
+    titlePt: 'Arquitetura Frontend & UI',
+    kicker: 'CAREER TRACK · FRONTEND & UI',
+    description: 'UI libraries, build tools, design systems, editors, and browser rendering internals.',
+    descriptionPt: 'Bibliotecas de UI, build tools, design systems, editores e arquitetura de renderização no navegador.',
+    accentColor: '#06B6D4',
+    sourceUrl: 'https://github.com/collections/front-end-javascript-frameworks',
+  },
+  {
     slug: 'made-in-brazil',
     title: 'Made in Brazil',
     titlePt: 'Made in Brazil',
@@ -260,29 +300,181 @@ export const CURATED_COLLECTIONS: GitHubCollectionSummary[] = [
     accentColor: '#10B981',
     sourceUrl: 'https://github.com/collections/made-in-brazil',
   },
-  {
-    slug: 'agentic-mcp',
-    title: 'Agentic & MCP Tooling',
-    titlePt: 'Agentes & Ferramentas MCP',
-    kicker: 'COLLECTION · AI AGENTS',
-    description: 'Coding agents, Model Context Protocol servers, and deterministic developer tools.',
-    descriptionPt: 'Agentes de código, servidores MCP e ferramentas determinísticas para engenharia.',
-    accentColor: '#60A5FA',
-    sourceUrl: 'https://github.com/trending',
-  },
-  {
-    slug: 'systems-infra',
-    title: 'Systems & Distributed Infra',
-    titlePt: 'Sistemas & Infra Distribuída',
-    kicker: 'COLLECTION · SYSTEMS',
-    description: 'High-performance filesystems, databases, compilers, and runtime engines.',
-    descriptionPt: 'Sistemas de arquivos de alta performance, bancos de dados, compiladores e runtimes.',
-    accentColor: '#F97316',
-    sourceUrl: 'https://github.com/collections/programming-languages',
-  },
 ];
 
+const COLLECTION_SLUG_ALIASES: Record<string, string> = {
+  'agentic-mcp': 'ai-agentic-engineering',
+  'systems-infra': 'system-design-infra',
+};
+
 const COLLECTION_FALLBACKS: Record<string, TrendingRepoItem[]> = {
+  'backend-apis': [
+    {
+      rank: 1,
+      owner: 'honojs',
+      repo: 'hono',
+      fullName: 'honojs/hono',
+      title: 'Hono',
+      description: 'Fast, lightweight Web Standards framework for Cloudflare Workers, Deno, Bun, and Node.js.',
+      language: 'TypeScript',
+      stars: 24000,
+      url: 'https://github.com/honojs/hono',
+      motif: 'waveform',
+    },
+    {
+      rank: 2,
+      owner: 'fastapi',
+      repo: 'fastapi',
+      fullName: 'fastapi/fastapi',
+      title: 'FastAPI',
+      description: 'Modern, high-performance Python web framework for building typed APIs with OpenAPI.',
+      language: 'Python',
+      stars: 83000,
+      url: 'https://github.com/fastapi/fastapi',
+      motif: 'blueprint-grid',
+    },
+    {
+      rank: 3,
+      owner: 'gin-gonic',
+      repo: 'gin',
+      fullName: 'gin-gonic/gin',
+      title: 'Gin',
+      description: 'HTTP web framework written in Go with radix-tree routing and zero-allocation middleware.',
+      language: 'Go',
+      stars: 81000,
+      url: 'https://github.com/gin-gonic/gin',
+      motif: 'monolith',
+    },
+    {
+      rank: 4,
+      owner: 'prisma',
+      repo: 'prisma',
+      fullName: 'prisma/prisma',
+      title: 'Prisma ORM',
+      description: 'Next-generation TypeScript & Node.js ORM with declarative schema migrations.',
+      language: 'TypeScript',
+      stars: 42000,
+      url: 'https://github.com/prisma/prisma',
+      motif: 'constellation',
+    },
+  ],
+  'system-design-infra': [
+    {
+      rank: 1,
+      owner: 'redis',
+      repo: 'redis',
+      fullName: 'redis/redis',
+      title: 'Redis',
+      description: 'In-memory data structure store with AOF/RDB persistence and sub-millisecond latency.',
+      language: 'C',
+      stars: 68000,
+      url: 'https://github.com/redis/redis',
+      motif: 'monolith',
+    },
+    {
+      rank: 2,
+      owner: 'golang',
+      repo: 'go',
+      fullName: 'golang/go',
+      title: 'The Go Programming Language',
+      description: 'Statically typed systems language with M:N goroutine scheduler and fast native compiler.',
+      language: 'Go',
+      stars: 127000,
+      url: 'https://github.com/golang/go',
+      motif: 'blueprint-grid',
+    },
+    FALLBACK_TRENDING_REPOS[2]!,
+    {
+      rank: 4,
+      owner: 'prometheus',
+      repo: 'prometheus',
+      fullName: 'prometheus/prometheus',
+      title: 'Prometheus',
+      description: 'Open-source systems monitoring and time-series database built for cloud-native infra.',
+      language: 'Go',
+      stars: 58000,
+      url: 'https://github.com/prometheus/prometheus',
+      motif: 'waveform',
+    },
+  ],
+  'ai-agentic-engineering': [
+    {
+      rank: 1,
+      owner: 'modelcontextprotocol',
+      repo: 'servers',
+      fullName: 'modelcontextprotocol/servers',
+      title: 'MCP Servers',
+      description: 'Model Context Protocol reference servers connecting AI agents to tools and data.',
+      language: 'TypeScript',
+      stars: 41000,
+      url: 'https://github.com/modelcontextprotocol/servers',
+      motif: 'blueprint-grid',
+    },
+    FALLBACK_TRENDING_REPOS[0]!,
+    FALLBACK_TRENDING_REPOS[3]!,
+    {
+      rank: 4,
+      owner: 'langchain-ai',
+      repo: 'langgraph',
+      fullName: 'langchain-ai/langgraph',
+      title: 'LangGraph',
+      description: 'Stateful, cyclic multi-actor agent orchestration graph runtime.',
+      language: 'Python',
+      stars: 14000,
+      url: 'https://github.com/langchain-ai/langgraph',
+      motif: 'constellation',
+    },
+  ],
+  'frontend-ui-architecture': [
+    {
+      rank: 1,
+      owner: 'facebook',
+      repo: 'react',
+      fullName: 'facebook/react',
+      title: 'React',
+      description: 'Declarative UI library with Fiber reconciliation, hooks, and concurrent rendering.',
+      language: 'JavaScript',
+      stars: 234000,
+      url: 'https://github.com/facebook/react',
+      motif: 'constellation',
+    },
+    {
+      rank: 2,
+      owner: 'vitejs',
+      repo: 'vite',
+      fullName: 'vitejs/vite',
+      title: 'Vite',
+      description: 'Next-generation frontend build tool with native ESM dev server and Rollup bundling.',
+      language: 'TypeScript',
+      stars: 72000,
+      url: 'https://github.com/vitejs/vite',
+      motif: 'waveform',
+    },
+    {
+      rank: 3,
+      owner: 'tailwindlabs',
+      repo: 'tailwindcss',
+      fullName: 'tailwindlabs/tailwindcss',
+      title: 'Tailwind CSS',
+      description: 'Utility-first CSS framework with Oxide Rust compiler engine.',
+      language: 'TypeScript',
+      stars: 87000,
+      url: 'https://github.com/tailwindlabs/tailwindcss',
+      motif: 'editorial-lines',
+    },
+    {
+      rank: 4,
+      owner: 'microsoft',
+      repo: 'vscode',
+      fullName: 'microsoft/vscode',
+      title: 'Visual Studio Code',
+      description: 'Extensible code editor with isolated extension host and Language Server Protocol.',
+      language: 'TypeScript',
+      stars: 169000,
+      url: 'https://github.com/microsoft/vscode',
+      motif: 'blueprint-grid',
+    },
+  ],
   'made-in-brazil': [
     {
       rank: 1,
@@ -333,39 +525,15 @@ const COLLECTION_FALLBACKS: Record<string, TrendingRepoItem[]> = {
       motif: 'monolith',
     },
   ],
-  'agentic-mcp': [
-    FALLBACK_TRENDING_REPOS[0]!,
-    FALLBACK_TRENDING_REPOS[3]!,
-    {
-      rank: 3,
-      owner: 'modelcontextprotocol',
-      repo: 'servers',
-      fullName: 'modelcontextprotocol/servers',
-      title: 'MCP Servers',
-      description: 'Model Context Protocol reference servers.',
-      language: 'TypeScript',
-      stars: 41000,
-      url: 'https://github.com/modelcontextprotocol/servers',
-      motif: 'blueprint-grid',
-    },
-  ],
-  'systems-infra': [
-    FALLBACK_TRENDING_REPOS[2]!,
-    FALLBACK_TRENDING_REPOS[5]!,
-    {
-      rank: 3,
-      owner: 'redis',
-      repo: 'redis',
-      fullName: 'redis/redis',
-      title: 'Redis',
-      description: 'In-memory database that persists on disk.',
-      language: 'C',
-      stars: 68000,
-      url: 'https://github.com/redis/redis',
-      motif: 'monolith',
-    },
-  ],
 };
+
+export function getCuratedCollectionFallbackRepos(slug: string): TrendingRepoItem[] {
+  const canonicalSlug = COLLECTION_SLUG_ALIASES[slug] ?? slug;
+  return (COLLECTION_FALLBACKS[canonicalSlug] ?? []).map((item, idx) => ({
+    ...item,
+    rank: idx + 1,
+  }));
+}
 
 let cachedTrending: { items: TrendingRepoItem[]; fetchedAt: number } | null = null;
 const cachedCollections = new Map<string, { items: TrendingRepoItem[]; fetchedAt: number }>();
@@ -457,11 +625,12 @@ export async function fetchGitHubCollection(
   slug: string,
   options?: { fetchImpl?: typeof fetch }
 ): Promise<GitHubCollectionDetail | null> {
-  const meta = CURATED_COLLECTIONS.find((c) => c.slug === slug);
+  const canonicalSlug = COLLECTION_SLUG_ALIASES[slug] ?? slug;
+  const meta = CURATED_COLLECTIONS.find((c) => c.slug === canonicalSlug);
   if (!meta) return null;
 
   const now = Date.now();
-  const cached = cachedCollections.get(slug);
+  const cached = cachedCollections.get(canonicalSlug);
   if (cached && now - cached.fetchedAt < COLLECTION_TTL_MS) {
     return { ...meta, items: cached.items };
   }
@@ -479,7 +648,7 @@ export async function fetchGitHubCollection(
         const html = await res.text();
         const parsed = parseGitHubCollectionHtml(html);
         if (parsed.length >= 3) {
-          cachedCollections.set(slug, { items: parsed, fetchedAt: now });
+          cachedCollections.set(canonicalSlug, { items: parsed, fetchedAt: now });
           return { ...meta, items: parsed };
         }
       }
@@ -488,7 +657,7 @@ export async function fetchGitHubCollection(
     }
   }
 
-  const fallbackItems = (COLLECTION_FALLBACKS[slug] ?? FALLBACK_TRENDING_REPOS.slice(0, 4)).map(
+  const fallbackItems = (COLLECTION_FALLBACKS[canonicalSlug] ?? FALLBACK_TRENDING_REPOS.slice(0, 4)).map(
     (item, idx) => ({ ...item, rank: idx + 1 })
   );
   return {

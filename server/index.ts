@@ -54,6 +54,7 @@ import {
   CURATED_COLLECTIONS,
   fetchGitHubCollection,
   fetchTrendingGitHubRepos,
+  getCuratedCollectionFallbackRepos,
 } from './github/trendingClient';
 import { parseGitHubRepoUrl } from './github/urlParser';
 
@@ -1384,6 +1385,9 @@ export function createApp(options?: CreateAppOptions) {
         '## Key Routes',
         `- Home & Curated Collections: ${origin}/`,
         `- GitHub Trending Books: ${origin}/trending`,
+        ...CURATED_COLLECTIONS.map(
+          (col) => `- ${col.title} Collection: ${origin}/collections/${col.slug}`
+        ),
         `- Any Public Repository Book: ${origin}/book/{owner}/{repo}`,
         `- Direct Dual Reader Mode: ${origin}/book/{owner}/{repo}/read`,
         `- Developer Profile Bookshelf: ${origin}/u/{github-username}`,
@@ -1406,6 +1410,23 @@ export function createApp(options?: CreateAppOptions) {
     urls.set(`${origin}/`, { priority: '1.0', changefreq: 'daily' });
     urls.set(`${origin}/trending`, { priority: '0.9', changefreq: 'daily' });
     urls.set(`${origin}/privacy`, { priority: '0.3', changefreq: 'monthly' });
+
+    // Index all curated developer career collections + their featured repositories
+    for (const col of CURATED_COLLECTIONS) {
+      urls.set(`${origin}/collections/${encodeURIComponent(col.slug)}`, {
+        priority: '0.9',
+        changefreq: 'weekly',
+      });
+      for (const repoItem of getCuratedCollectionFallbackRepos(col.slug)) {
+        urls.set(
+          `${origin}/book/${encodeURIComponent(repoItem.owner)}/${encodeURIComponent(repoItem.repo)}`,
+          {
+            priority: '0.8',
+            changefreq: 'weekly',
+          }
+        );
+      }
+    }
 
     // Seed with curated & trending repos
     for (const item of listCuratedFallbackBooks()) {
@@ -1580,6 +1601,42 @@ export function createApp(options?: CreateAppOptions) {
             noscriptHtml,
           })
         );
+      }
+
+      const collectionMatch = pathname.match(/^\/collections\/([^/]+)\/?$/);
+      if (collectionMatch?.[1]) {
+        const slug = decodeURIComponent(collectionMatch[1]);
+        const col = CURATED_COLLECTIONS.find((c) => c.slug === slug);
+        if (col) {
+          const canonicalUrl = `${origin}/collections/${encodeURIComponent(col.slug)}`;
+          const items = getCuratedCollectionFallbackRepos(col.slug);
+          const noscriptHtml = `<main style="max-width:720px;margin:40px auto;font-family:system-ui,sans-serif;padding:0 20px"><h1>${escapeHtmlAttr(col.title)} — Codebooks</h1><p>${escapeHtmlAttr(col.description)}</p><ul>${items.map((r) => `<li><a href="${origin}/book/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}">${escapeHtmlAttr(r.fullName)}</a> — ${escapeHtmlAttr(r.description)}</li>`).join('')}</ul></main>`;
+          return c.html(
+            injectOpenGraphMeta(baseHtml, {
+              title: `${col.title} — Curated Engineering Books | Codebooks`,
+              description: col.description,
+              url: canonicalUrl,
+              imageUrl: `${origin}/api/og/default.svg`,
+              jsonLd: {
+                '@context': 'https://schema.org',
+                '@type': 'CollectionPage',
+                name: `${col.title} — Codebooks`,
+                description: col.description,
+                url: canonicalUrl,
+                mainEntity: {
+                  '@type': 'ItemList',
+                  itemListElement: items.map((r, idx) => ({
+                    '@type': 'ListItem',
+                    position: idx + 1,
+                    name: r.fullName,
+                    url: `${origin}/book/${encodeURIComponent(r.owner)}/${encodeURIComponent(r.repo)}`,
+                  })),
+                },
+              },
+              noscriptHtml,
+            })
+          );
+        }
       }
 
       const profileMatch = pathname.match(/^\/u\/([^/]+)\/?$/);
