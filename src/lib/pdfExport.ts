@@ -345,16 +345,22 @@ export function buildClientPdfDocument(
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(140, 122, 91);
-  doc.text(
-    redactPrivateUrls
-      ? isPt
+  if (redactPrivateUrls) {
+    doc.text(
+      isPt
         ? 'Codebooks | Links privados redactados | PDF gerado localmente'
-        : 'Codebooks | Private links redacted | Generated client-side'
-      : `codebooks.dev/book/${book.owner}/${book.repo}`,
-    pageW / 2,
-    pageH - 22,
-    { align: 'center' }
-  );
+        : 'Codebooks | Private links redacted | Generated client-side',
+      pageW / 2,
+      pageH - 22,
+      { align: 'center' }
+    );
+  } else {
+    const coverLinkLabel = `codebooks.dev/book/${book.owner}/${book.repo}`;
+    const coverLinkUrl = `https://codebooks.dev/book/${encodeURIComponent(book.owner)}/${encodeURIComponent(book.repo)}`;
+    const linkW = doc.getTextWidth(coverLinkLabel);
+    doc.setTextColor(37, 99, 235);
+    doc.textWithLink(coverLinkLabel, (pageW - linkW) / 2, pageH - 22, { url: coverLinkUrl });
+  }
 
   // --- Content Pages (Continuous Kindle Flow; new page on each chapter opening) ---
   const contentPages = edition.pages.filter((p) => p.layout !== 'table-of-contents');
@@ -496,28 +502,85 @@ export function buildClientPdfDocument(
       }
     }
 
-    if (page.evidence.length > 0) {
-      const labels = page.evidence.slice(0, 4).map((e) => sanitizePdfText(e.label)).join(' | ');
-      if (labels) {
-        ensureSpace(7);
+    if (page.referenceIndex?.length) {
+      for (let rIdx = 0; rIdx < page.referenceIndex.length; rIdx++) {
+        const ref = page.referenceIndex[rIdx]!;
+        const refLabel = sanitizePdfText(`${rIdx + 1}. ${ref.label}${ref.date ? ` (${ref.date})` : ''}`);
+        ensureSpace(5.5);
         doc.setFont('helvetica', 'normal');
-        doc.setFontSize(8.2);
+        doc.setFontSize(9.5);
+        if (!redactPrivateUrls && ref.url) {
+          doc.setTextColor(37, 99, 235);
+          doc.textWithLink(refLabel, marginX, cursorY, { url: ref.url });
+        } else {
+          doc.setTextColor(62, 53, 42);
+          doc.text(refLabel, marginX, cursorY);
+        }
+        cursorY += 5.5;
+      }
+      cursorY += 3;
+    }
+
+    if (page.evidence.length > 0) {
+      const items = page.evidence.slice(0, 4);
+      ensureSpace(8);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.2);
+      const prefix = redactPrivateUrls
+        ? isPt
+          ? 'Referencias (URLs redactadas): '
+          : 'References (URLs redacted): '
+        : isPt
+          ? 'Fontes: '
+          : 'Sources: ';
+
+      if (redactPrivateUrls) {
+        const labels = items.map((e) => sanitizePdfText(e.label)).join(' | ');
         doc.setTextColor(140, 122, 91);
-        const prefix = redactPrivateUrls
-          ? isPt
-            ? 'Referencias (URLs redactadas): '
-            : 'References (URLs redacted): '
-          : isPt
-            ? 'Fontes: '
-            : 'Sources: ';
         const evLines = doc.splitTextToSize(`${prefix}${labels}`, contentW) as string[];
         for (const el of evLines) {
           ensureSpace(4.6);
           doc.text(el, marginX, cursorY);
           cursorY += 4.6;
         }
-        cursorY += 5;
+      } else {
+        let xCursor = marginX;
+        doc.setTextColor(140, 122, 91);
+        doc.text(prefix, xCursor, cursorY);
+        xCursor += doc.getTextWidth(prefix);
+
+        for (let eIdx = 0; eIdx < items.length; eIdx++) {
+          const ev = items[eIdx]!;
+          const label = sanitizePdfText(ev.label);
+          const sep = eIdx < items.length - 1 ? '  |  ' : '';
+          const itemW = doc.getTextWidth(label + sep);
+          if (xCursor + itemW > pageW - marginX && xCursor > marginX) {
+            cursorY += 4.8;
+            ensureSpace(5);
+            xCursor = marginX;
+          }
+          if (ev.url) {
+            doc.setTextColor(37, 99, 235);
+            doc.textWithLink(label, xCursor, cursorY, { url: ev.url });
+            const labelW = doc.getTextWidth(label);
+            doc.setDrawColor(147, 197, 253);
+            doc.setLineWidth(0.18);
+            doc.line(xCursor, cursorY + 0.8, xCursor + labelW, cursorY + 0.8);
+            xCursor += labelW;
+          } else {
+            doc.setTextColor(140, 122, 91);
+            doc.text(label, xCursor, cursorY);
+            xCursor += doc.getTextWidth(label);
+          }
+          if (sep) {
+            doc.setTextColor(168, 152, 126);
+            doc.text(sep, xCursor, cursorY);
+            xCursor += doc.getTextWidth(sep);
+          }
+        }
+        cursorY += 5.5;
       }
+      cursorY += 3;
     }
   }
 

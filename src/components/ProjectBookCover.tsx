@@ -10,7 +10,6 @@ import type { BookOriginRect } from './BookOpenCloseStage';
 import { CodebooksLogo } from './CodebooksLogo';
 import { ColophonDrawer } from './ColophonDrawer';
 import { CoverArtwork } from './CoverArtwork';
-import { LanguageToggle } from './LanguageToggle';
 import { ThemeToggle } from './ThemeToggle';
 
 interface ProjectBookCoverProps {
@@ -124,21 +123,14 @@ export function ProjectBookCover({
           </div>
 
           <div className="cb-topbar-nav">
-            {onChangeReadingLanguage && (
-              <LanguageToggle
-                value={readingLanguage}
-                onChange={onChangeReadingLanguage}
-                variant="study"
-              />
-            )}
             <ThemeToggle compact />
             <button
               type="button"
               className="cb-nav-btn"
               onClick={() => setShowColophon(true)}
             >
-              {isPt ? 'Colophon & Motor' : 'Colophon & Engine'}
-              {book.qualityReport ? ` · ${book.qualityReport.score}/100` : ''}
+              {isPt ? 'Colophon' : 'Colophon'}
+              {book.qualityReport ? ` · ${book.qualityReport.score}` : ''}
             </button>
             {activeShareToken && onRevokeShare && (
               <button
@@ -150,8 +142,18 @@ export function ProjectBookCover({
               </button>
             )}
             {!book.isRedactedShare && (
-              <button type="button" className="cb-nav-btn" onClick={onShareBook}>
-                {book.isPrivate ? copy.sharePrivateBook : copy.shareBook}
+              <button
+                type="button"
+                className="cb-share-icon-btn"
+                onClick={onShareBook}
+                aria-label={book.isPrivate ? copy.sharePrivateBook : copy.shareBook}
+                title={book.isPrivate ? copy.sharePrivateBook : copy.shareBook}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                  <polyline points="16 6 12 2 8 6" />
+                  <line x1="12" y1="2" x2="12" y2="15" />
+                </svg>
               </button>
             )}
           </div>

@@ -89,7 +89,7 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     // Screen 02: Project Book Cover (Proposal 01 — clean editorial cover; owner sees Customize Cover)
     fireEvent.click(reactBookBtn);
     expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Colophon & Engine/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Colophon/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Customize Cover/i })).toBeInTheDocument();
 
     // Screen 03: Flipbook Reading Experience + Click TOC Chapter + Dual Post-Its (no top perspective tabs)

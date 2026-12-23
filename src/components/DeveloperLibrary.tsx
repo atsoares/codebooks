@@ -19,7 +19,6 @@ import {
 } from '../lib/storybookApi';
 import { CodebooksLogo } from './CodebooksLogo';
 import { CoverArtwork } from './CoverArtwork';
-import { LanguageToggle } from './LanguageToggle';
 import { ThemeToggle } from './ThemeToggle';
 
 type SortMode = 'recent' | 'chronological' | 'category' | 'custom';
@@ -178,6 +177,8 @@ export function DeveloperLibrary({
   const [hideForks, setHideForks] = useState(false);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement | null>(null);
   const [trendingRepos, setTrendingRepos] = useState<TrendingRepoItem[]>([]);
   const [showAllTrending, setShowAllTrending] = useState(false);
   const [collections, setCollections] = useState<GitHubCollectionSummary[]>([]);
@@ -247,6 +248,24 @@ export function DeveloperLibrary({
     (shelfSource === 'my-github' && Boolean(authUser));
   const shelfOwnerProfile =
     shelfSource === 'public-profile' ? viewingProfile : shelfSource === 'my-github' ? authUser : null;
+
+  useEffect(() => {
+    if (!showUserMenu) return;
+    const onPointer = (e: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
+        setShowUserMenu(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowUserMenu(false);
+    };
+    document.addEventListener('mousedown', onPointer);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onPointer);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showUserMenu]);
 
   useEffect(() => {
     if (isDedicatedShelf && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -343,63 +362,123 @@ export function DeveloperLibrary({
 
   return (
     <div className="cb-home-screen" data-library-theme={libraryTheme}>
-      {/* Sticky Minimalist Dark Editorial Header */}
+      {/* Minimalist Single-Line Editorial Header (GitHub-inspired logged-in Home vs Explore) */}
       <header className="cb-topbar">
         <div className="cb-topbar-inner">
-          <button
-            type="button"
-            className="cb-topbar-brand"
-            onClick={onResetToDefaultLibrary}
-            aria-label="Codebooks — The Developer Library"
-          >
-            <CodebooksLogo size="md" variant="dark" showDotDev />
-            <span className="cb-topbar-divider" aria-hidden="true" />
-            <span className="cb-topbar-edition">
-              {isPt ? 'A Biblioteca do Desenvolvedor' : 'The Developer Library'}
-            </span>
-          </button>
-
-          <nav className="cb-topbar-nav" aria-label="Library controls">
+          <div className="cb-topbar-left">
             <button
               type="button"
-              className={`cb-nav-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
-              onClick={onResetToDefaultLibrary}
+              className="cb-topbar-brand"
+              onClick={() => {
+                if (authUser) {
+                  void onLoadMyGitHubShelf();
+                } else {
+                  onResetToDefaultLibrary();
+                }
+              }}
+              aria-label="Codebooks — The Developer Library"
             >
-              {isPt ? 'A Estante' : 'The Shelf'}
+              <CodebooksLogo size="md" variant="dark" showDotDev />
             </button>
 
-            <button type="button" className="cb-nav-btn" onClick={onShareLibrary}>
-              {uiCopy(readingLanguage).shareLibrary}
-            </button>
-
-            {onChangeReadingLanguage && (
-              <LanguageToggle
-                value={readingLanguage}
-                onChange={onChangeReadingLanguage}
-                variant="study"
-              />
-            )}
-
-            <ThemeToggle />
-
-            {authUser ? (
-              <>
+            {authUser && (
+              <div
+                className="cb-topbar-switch"
+                role="tablist"
+                aria-label={isPt ? 'Alternar visualização' : 'Switch view'}
+              >
                 <button
                   type="button"
-                  className={`cb-nav-btn ${shelfSource === 'my-github' ? 'is-active' : ''}`}
+                  role="tab"
+                  aria-selected={shelfSource === 'my-github'}
+                  className={`cb-topbar-switch-btn ${shelfSource === 'my-github' ? 'is-active' : ''}`}
                   onClick={() => void onLoadMyGitHubShelf()}
                   disabled={isAnalyzing}
                 >
-                  {uiCopy(readingLanguage).shelfMyGithub}
+                  {isPt ? 'Minha Estante' : 'My Shelf'}
                 </button>
                 <button
                   type="button"
-                  className="cb-nav-btn"
-                  onClick={() => void onLogout()}
+                  role="tab"
+                  aria-selected={shelfSource === 'local'}
+                  className={`cb-topbar-switch-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
+                  onClick={onResetToDefaultLibrary}
                 >
-                  {uiCopy(readingLanguage).signOut}
+                  {isPt ? 'Explorar' : 'Explore'}
                 </button>
-              </>
+              </div>
+            )}
+          </div>
+
+          <nav className="cb-topbar-nav" aria-label="Library controls">
+            <ThemeToggle compact />
+
+            {authUser ? (
+              <div className="cb-user-menu-wrap" ref={userMenuRef}>
+                <button
+                  type="button"
+                  className="cb-avatar-trigger"
+                  aria-haspopup="menu"
+                  aria-expanded={showUserMenu}
+                  onClick={() => setShowUserMenu((v) => !v)}
+                >
+                  {authUser.avatarUrl ? (
+                    <img
+                      src={authUser.avatarUrl}
+                      alt={`@${authUser.login}`}
+                      className="cb-avatar-img"
+                    />
+                  ) : (
+                    <span className="cb-avatar-fallback" aria-hidden="true">
+                      {authUser.login.slice(0, 1).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="cb-avatar-handle">@{authUser.login}</span>
+                  <span className="cb-avatar-caret" aria-hidden="true">▾</span>
+                </button>
+
+                {showUserMenu && (
+                  <div className="reader-more-menu cb-user-dropdown" role="menu">
+                    {onChangeReadingLanguage && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="reader-more-item"
+                        onClick={() => {
+                          setShowUserMenu(false);
+                          onChangeReadingLanguage(readingLanguage === 'pt-BR' ? 'en' : 'pt-BR');
+                        }}
+                      >
+                        {readingLanguage === 'pt-BR'
+                          ? 'Idioma: Português → English'
+                          : 'Language: English → Português'}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="reader-more-item"
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        onShareLibrary();
+                      }}
+                    >
+                      {isPt ? 'Copiar link da estante' : 'Copy shelf link'}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="reader-more-item"
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        void onLogout();
+                      }}
+                    >
+                      {uiCopy(readingLanguage).signOut}
+                    </button>
+                  </div>
+                )}
+              </div>
             ) : (
               <button
                 type="button"
@@ -459,17 +538,16 @@ export function DeveloperLibrary({
             <div className="cb-profile-banner-actions">
               <button
                 type="button"
-                className="cb-nav-btn"
-                onClick={onResetToDefaultLibrary}
-              >
-                {isPt ? '← Voltar para Home & Trending' : '← Back to Home & Trending'}
-              </button>
-              <button
-                type="button"
-                className="cb-nav-cta"
+                className="cb-share-icon-btn"
                 onClick={onShareLibrary}
+                aria-label={isPt ? 'Compartilhar Estante' : 'Share Shelf'}
+                title={isPt ? 'Compartilhar Estante' : 'Share Shelf'}
               >
-                {isPt ? 'Compartilhar Estante' : 'Share Shelf'}
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                  <polyline points="16 6 12 2 8 6" />
+                  <line x1="12" y1="2" x2="12" y2="15" />
+                </svg>
               </button>
             </div>
           </section>
@@ -1330,44 +1408,23 @@ export function DeveloperLibrary({
       {isAnalyzing && (
         <div className="ds-modal-backdrop" role="dialog" aria-modal="true" aria-live="polite">
           <div className="ds-modal cb-generating-modal">
-            <div className="cb-generating-modal-head">
-              <CodebooksLogo size="md" variant="dark" loading />
+            <div className="cb-book-loader" aria-hidden="true">
+              <div className="cb-book-loader-cover cb-book-loader-left" />
+              <div className="cb-book-loader-cover cb-book-loader-right" />
+              <div className="cb-book-loader-page cb-book-loader-page-1" />
+              <div className="cb-book-loader-page cb-book-loader-page-2" />
+              <div className="cb-book-loader-page cb-book-loader-page-3" />
             </div>
-            <h2 className="ds-modal-title" style={{ marginTop: 14, textAlign: 'center' }}>
-              {isPt
-                ? 'Transformando repositório em livro…'
-                : 'Transforming repository into a book…'}
+            <h2 className="cb-generating-title">
+              {isPt ? 'Escrevendo o livro…' : 'Writing your book…'}
             </h2>
-            <p className="ds-modal-lead" style={{ textAlign: 'center', marginBottom: 16 }}>
+            <p className="cb-generating-sub">
               {isPt
-                ? 'O Codebooks está inspecionando commits, PRs, manifestos e escrevendo os capítulos. Assim que concluir, você será levado para a capa do livro.'
-                : 'Codebooks is inspecting commits, PRs, manifests, and composing chapters. You will be taken straight to the book cover once ready.'}
+                ? 'Lendo o repositório e montando os capítulos'
+                : 'Reading the repository and composing chapters'}
             </p>
-            <div className="cb-generating-steps">
-              <div className="cb-generating-step is-active">
-                <span className="cb-generating-dot" aria-hidden="true" />
-                <span>
-                  {isPt
-                    ? '1. Lendo commits, PRs, issues e estrutura de módulos'
-                    : '1. Reading commits, PRs, issues, and module topology'}
-                </span>
-              </div>
-              <div className="cb-generating-step is-active">
-                <span className="cb-generating-dot" aria-hidden="true" />
-                <span>
-                  {isPt
-                    ? '2. Verificando evidências e montando o grafo causal'
-                    : '2. Verifying evidence and building the causal graph'}
-                </span>
-              </div>
-              <div className="cb-generating-step is-active">
-                <span className="cb-generating-dot" aria-hidden="true" />
-                <span>
-                  {isPt
-                    ? '3. Escrevendo Edição Narrativa bilíngue (EN & PT-BR)'
-                    : '3. Composing bilingual Narrative Edition (EN & PT-BR)'}
-                </span>
-              </div>
+            <div className="cb-generating-bar" aria-hidden="true">
+              <div className="cb-generating-bar-fill" />
             </div>
           </div>
         </div>

@@ -4,6 +4,10 @@ import { buildRoutePath, parseAppRoute } from './router';
 describe('Codebooks SPA URL Router', () => {
   it('parses and builds canonical paths for library, profile, cover, reader, footprint, and share', () => {
     expect(parseAppRoute('/')).toEqual({ kind: 'library' });
+    expect(parseAppRoute('/my-shelf')).toEqual({ kind: 'my-shelf' });
+    expect(parseAppRoute('/explore')).toEqual({ kind: 'explore' });
+    expect(buildRoutePath({ kind: 'my-shelf' })).toBe('/my-shelf');
+    expect(buildRoutePath({ kind: 'explore' })).toBe('/explore');
     expect(parseAppRoute('/u/atsoares')).toEqual({ kind: 'profile', username: 'atsoares' });
     expect(parseAppRoute('/collections/backend-apis')).toEqual({
       kind: 'collection',
