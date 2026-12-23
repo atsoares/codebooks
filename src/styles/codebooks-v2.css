@@ -6095,6 +6095,13 @@ button:hover > .cb-logo .cb-logo-slash {
   display: none;
 }
 
+.cb-inspector-secondary-row,
+.cb-inspector-reorder {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
 @media (max-width: 640px) {
   .cb-topbar-inner {
     flex-wrap: nowrap !important;
@@ -6260,6 +6267,55 @@ button:hover > .cb-logo .cb-logo-slash {
     white-space: nowrap;
     border-color: transparent !important;
     background: rgba(128, 128, 128, 0.09);
+  }
+
+  /* Cleanly aligned Inspector Card on mobile */
+  .cb-inspector-bar {
+    padding: 1.15rem !important;
+    gap: 1rem !important;
+  }
+
+  .cb-inspector-kicker {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.15rem !important;
+  }
+
+  .cb-inspector-kicker-dot {
+    display: none !important;
+  }
+
+  .cb-inspector-actions {
+    width: 100%;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 0.55rem !important;
+  }
+
+  .cb-inspector-primary-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .cb-inspector-secondary-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+  }
+
+  .cb-inspector-pin-btn {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .cb-inspector-reorder {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
   }
 }
 

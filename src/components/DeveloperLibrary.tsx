@@ -1091,7 +1091,7 @@ export function DeveloperLibrary({
                   <span>
                     {activePreview.owner}/{activePreview.repo}
                   </span>
-                  <span>·</span>
+                  <span className="cb-inspector-kicker-dot" aria-hidden="true">·</span>
                   <span>
                     {activePreview.isPrivate
                       ? '🔒 Private · Zero Disk Storage'
@@ -1117,7 +1117,7 @@ export function DeveloperLibrary({
               <div className="cb-inspector-actions">
                 <button
                   type="button"
-                  className="cb-nav-cta"
+                  className="cb-nav-cta cb-inspector-primary-btn"
                   onClick={() => onSelectBook(activePreview)}
                 >
                   {activePreview.isPrivate
@@ -1128,35 +1128,39 @@ export function DeveloperLibrary({
                       ? 'Ver Publicação →'
                       : 'Inspect Publication →'}
                 </button>
-                <button
-                  type="button"
-                  className={`cb-nav-btn ${recommendedSet.has(activePreview.id) ? 'is-active' : ''}`}
-                  onClick={() => toggleRecommended(activePreview.id)}
-                >
-                  {recommendedSet.has(activePreview.id)
-                    ? isPt
-                      ? '★ Recomendado'
-                      : '★ Pinned'
-                    : isPt
-                      ? '+ Recomendados'
-                      : '+ Recommend'}
-                </button>
-                <button
-                  type="button"
-                  className="cb-nav-btn"
-                  onClick={() => moveBookOnShelf(activePreview.id, -1)}
-                  aria-label={isPt ? 'Mover livro para a esquerda' : 'Move book left on shelf'}
-                >
-                  ◀
-                </button>
-                <button
-                  type="button"
-                  className="cb-nav-btn"
-                  onClick={() => moveBookOnShelf(activePreview.id, 1)}
-                  aria-label={isPt ? 'Mover livro para a direita' : 'Move book right on shelf'}
-                >
-                  ▶
-                </button>
+                <div className="cb-inspector-secondary-row">
+                  <button
+                    type="button"
+                    className={`cb-nav-btn cb-inspector-pin-btn ${recommendedSet.has(activePreview.id) ? 'is-active' : ''}`}
+                    onClick={() => toggleRecommended(activePreview.id)}
+                  >
+                    {recommendedSet.has(activePreview.id)
+                      ? isPt
+                        ? '★ Recomendado'
+                        : '★ Pinned'
+                      : isPt
+                        ? '+ Recomendados'
+                        : '+ Recommend'}
+                  </button>
+                  <div className="cb-inspector-reorder">
+                    <button
+                      type="button"
+                      className="cb-nav-btn"
+                      onClick={() => moveBookOnShelf(activePreview.id, -1)}
+                      aria-label={isPt ? 'Mover livro para a esquerda' : 'Move book left on shelf'}
+                    >
+                      ◀
+                    </button>
+                    <button
+                      type="button"
+                      className="cb-nav-btn"
+                      onClick={() => moveBookOnShelf(activePreview.id, 1)}
+                      aria-label={isPt ? 'Mover livro para a direita' : 'Move book right on shelf'}
+                    >
+                      ▶
+                    </button>
+                  </div>
+                </div>
               </div>
             </aside>
           )}
