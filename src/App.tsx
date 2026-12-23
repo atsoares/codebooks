@@ -167,12 +167,18 @@ export function App() {
   useEffect(() => {
     if (!isRouteHydrated || screen === 'opening' || screen === 'closing') return;
     if (screen === 'library') {
-      if (shelfSource === 'public-profile' && viewingProfile) {
+      if (shelfSource === 'my-github' && authUser) {
+        syncBrowserUrl({ kind: 'my-shelf' });
+        document.title = `Codebooks — @${authUser.login}`;
+      } else if (shelfSource === 'public-profile' && viewingProfile) {
         syncBrowserUrl({ kind: 'profile', username: viewingProfile.login });
         document.title = `Codebooks — @${viewingProfile.login}`;
       } else if (activeCollectionSlug) {
         syncBrowserUrl({ kind: 'collection', slug: activeCollectionSlug });
         document.title = `Codebooks — ${activeCollectionSlug}`;
+      } else if (authUser) {
+        syncBrowserUrl({ kind: 'explore' });
+        document.title = 'Codebooks — Explore';
       } else {
         syncBrowserUrl({ kind: 'library' });
         document.title = 'Codebooks — The Developer Library';
@@ -191,7 +197,7 @@ export function App() {
       syncBrowserUrl({ kind: 'footprint', owner: activeBook.owner, repo: activeBook.repo });
       document.title = `My Footprint · ${bookTitle} — Codebooks`;
     }
-  }, [isRouteHydrated, screen, activeBook, shelfSource, viewingProfile, activeCollectionSlug]);
+  }, [isRouteHydrated, screen, activeBook, shelfSource, viewingProfile, activeCollectionSlug, authUser]);
 
   // Support clean SPA routes (/book/:owner/:repo, /book/:owner/:repo/read, /u/:user, /share/:token)
   // AND browser Back/Forward navigation via popstate
@@ -200,7 +206,7 @@ export function App() {
       const params = new URLSearchParams(window.location.search);
       const authStatus = params.get('auth');
       if (authStatus === 'ok') {
-        syncBrowserUrl({ kind: 'library' }, true);
+        syncBrowserUrl({ kind: 'my-shelf' }, true);
         void fetchMyGitHubRepos()
           .then(({ user, books: myBooks }) => {
             setAuthUser(user);
@@ -215,10 +221,45 @@ export function App() {
       }
 
       const route = parseAppRoute(window.location.pathname, window.location.search);
+      if (route.kind === 'my-shelf') {
+        setActiveCollectionSlug(null);
+        setScreen('library');
+        void fetchMyGitHubRepos()
+          .then(({ user, books: myBooks }) => {
+            setAuthUser(user);
+            setViewingProfile(null);
+            setShelfSource('my-github');
+            setBooks(myBooks);
+          })
+          .catch(() => {
+            setShelfSource('local');
+          })
+          .finally(() => setIsRouteHydrated(true));
+        return;
+      }
+      if (route.kind === 'explore') {
+        setActiveCollectionSlug(null);
+        setViewingProfile(null);
+        setShelfSource('local');
+        setScreen('library');
+        setIsRouteHydrated(true);
+        return;
+      }
       if (route.kind === 'library') {
         setActiveCollectionSlug(null);
         setScreen('library');
-        setIsRouteHydrated(true);
+        // GitHub-style logged-in home: if user already has an active session on '/', open /my-shelf seamlessly
+        void fetchMyGitHubRepos()
+          .then(({ user, books: myBooks }) => {
+            setAuthUser(user);
+            setViewingProfile(null);
+            setShelfSource('my-github');
+            setBooks(myBooks);
+          })
+          .catch(() => {
+            // Not signed in — stay cleanly on public Home
+          })
+          .finally(() => setIsRouteHydrated(true));
         return;
       }
       if (route.kind === 'collection') {
