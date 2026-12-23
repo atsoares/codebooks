@@ -18,8 +18,8 @@
   --cb-amber: #f59e0b;
   --cb-emerald: #10b981;
   --cb-font-sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --cb-font-serif: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --cb-font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  --cb-font-serif: 'Newsreader', Georgia, serif;
+  --cb-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 /* --------------------------------------------------------------------------
@@ -4786,7 +4786,7 @@ body,
 
 .cb-ebook-book-title {
   margin: 0 0 0.7rem;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--cb-font-serif);
   font-size: clamp(2rem, 3.8vw, 2.75rem);
   font-weight: 600;
   line-height: 1.14;
@@ -4854,7 +4854,7 @@ body,
 
 .cb-ebook-chapter-title {
   margin: 0 0 0.85rem;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--cb-font-serif);
   font-size: clamp(1.55rem, 2.8vw, 2.05rem);
   font-weight: 600;
   line-height: 1.2;
@@ -4863,7 +4863,7 @@ body,
 
 .cb-ebook-section-title {
   margin: 0 0 0.75rem;
-  font-family: 'Playfair Display', Georgia, serif;
+  font-family: var(--cb-font-serif);
   font-size: clamp(1.25rem, 2.1vw, 1.5rem);
   font-weight: 600;
   line-height: 1.28;
@@ -5128,4 +5128,68 @@ body,
   .cb-ebook-evolution {
     grid-template-columns: 1fr;
   }
+}
+
+
+/* ==========================================================================
+   CANONICAL 2-PATTERN TYPOGRAPHY SYSTEM
+   Pattern 1 — Site UI & Brand Chrome: Inter (+ JetBrains Mono for code/slugs)
+   Pattern 2 — Books (Covers, Spines, 3D Flipbook, E-Book): Newsreader
+   ========================================================================== */
+
+/* Pattern 1: Site Chrome (Zero Serif in App UI — 100% aligned with Codebooks Logo) */
+.cb-home-screen,
+.cb-details-screen,
+.cb-collections-page,
+.cb-hero-title,
+.cb-section-title,
+.cb-collections-title,
+.cb-col-card-title,
+.cb-collection-title,
+.cb-details-hero-title,
+.cb-details-subtitle,
+.cb-details-prose,
+.cb-details-highlight-quote,
+.cb-inspector-title,
+.cb-trending-name,
+.cb-spine-ribbon-title,
+.cb-spine-ribbon-neighbor,
+.cb-profile-name,
+.cb-generating-title,
+.ds-modal-title,
+.cb-nav-btn,
+.cb-sort-chip {
+  font-family: var(--cb-font-sans) !important;
+}
+
+.cb-hero-title,
+.cb-section-title,
+.cb-collections-title,
+.cb-details-hero-title,
+.cb-spine-ribbon-title,
+.cb-profile-name {
+  letter-spacing: -0.022em;
+}
+
+.cb-spine-ribbon-neighbor {
+  font-style: normal;
+  font-weight: 500;
+  font-size: 1.05rem;
+}
+
+/* Pattern 2: Books (Dedicated Literary Serif — Newsreader) */
+.cb-unified-cover-title,
+.cb-unified-cover-owner,
+.cb-spine-title,
+.story-book-shell .story-page,
+.cb-ebook-manuscript,
+.cb-ebook-book-title,
+.cb-ebook-chapter-title,
+.cb-ebook-section-title,
+.cb-ebook-book-subtitle,
+.cb-ebook-lead,
+.cb-ebook-prose p,
+.cb-ebook-quote p,
+.cb-ebook-timeline-title {
+  font-family: var(--cb-font-serif) !important;
 }

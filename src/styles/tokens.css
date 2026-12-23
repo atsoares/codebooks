@@ -19,11 +19,14 @@
   --accent-burgundy: #7c3531;
   --accent-burgundy-soft: rgba(124, 53, 49, 0.14);
 
-  /* Typography */
-  --font-editorial: 'Newsreader', Georgia, 'Times New Roman', serif;
-  --font-hand: 'Patrick Hand', 'Caveat', Georgia, serif;
-  --font-script: 'Caveat', cursive;
-  --font-mono: 'IBM Plex Mono', Consolas, monospace;
+  /* Typography — Strict 2-Pattern System:
+     1) Site UI & Brand: Inter (+ JetBrains Mono for code/slugs)
+     2) Books (Covers, Spines, 3D Flipbook, E-Book): Newsreader */
+  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-editorial: 'Newsreader', Georgia, serif;
+  --font-hand: 'Newsreader', Georgia, serif;
+  --font-script: 'Newsreader', Georgia, serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
   /* Notebook physical geometry (exact 1:2 closed-to-open physical proportions) */
   --spread-width: min(92vw, 940px);
@@ -47,7 +50,7 @@ body,
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: var(--font-editorial);
+  font-family: var(--font-body);
   color: var(--ink-primary);
   background: radial-gradient(
     ellipse at 50% 42%,
