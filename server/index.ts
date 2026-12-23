@@ -93,6 +93,16 @@ function safeJsonLd(data: Record<string, unknown>): string {
   return JSON.stringify(data).replace(/</g, '\\u003c');
 }
 
+export function safeDecodeSegment(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+const VALID_GH_SEGMENT = /^[a-zA-Z0-9_.-]{1,100}$/;
+
 export function injectOpenGraphMeta(
   html: string,
   meta: {
@@ -110,55 +120,64 @@ export function injectOpenGraphMeta(
   const safeImage = meta.imageUrl ? escapeHtmlAttr(meta.imageUrl) : null;
 
   let out = html
-    .replace(/<title>[\s\S]*?<\/title>/i, `<title>${safeTitle}</title>`)
+    .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${safeTitle}</title>`)
     .replace(
       /<meta\s+name="description"[\s\S]*?\/>/i,
-      `<meta name="description" content="${safeDesc}" />`
+      () => `<meta name="description" content="${safeDesc}" />`
+    )
+    .replace(
+      /<meta\s+property="og:url"[\s\S]*?\/>/i,
+      () => `<meta property="og:url" content="${safeUrl}" />`
     )
     .replace(
       /<meta\s+property="og:title"[\s\S]*?\/>/i,
-      `<meta property="og:title" content="${safeTitle}" />\n    <meta property="og:url" content="${safeUrl}" />`
+      () =>
+        /<meta\s+property="og:url"/i.test(html)
+          ? `<meta property="og:title" content="${safeTitle}" />`
+          : `<meta property="og:title" content="${safeTitle}" />\n    <meta property="og:url" content="${safeUrl}" />`
     )
     .replace(
       /<meta\s+property="og:description"[\s\S]*?\/>/i,
-      `<meta property="og:description" content="${safeDesc}" />`
+      () => `<meta property="og:description" content="${safeDesc}" />`
     )
     .replace(
       /<meta\s+name="twitter:title"[\s\S]*?\/>/i,
-      `<meta name="twitter:title" content="${safeTitle}" />`
+      () => `<meta name="twitter:title" content="${safeTitle}" />`
     )
     .replace(
       /<meta\s+name="twitter:description"[\s\S]*?\/>/i,
-      `<meta name="twitter:description" content="${safeDesc}" />`
+      () => `<meta name="twitter:description" content="${safeDesc}" />`
     )
     .replace(
       /<link\s+rel="canonical"[\s\S]*?\/>/i,
-      `<link rel="canonical" href="${safeUrl}" />`
+      () => `<link rel="canonical" href="${safeUrl}" />`
     );
 
   if (safeImage) {
     out = out
       .replace(
         /<meta\s+property="og:image"[\s\S]*?\/>/i,
-        `<meta property="og:image" content="${safeImage}" />`
+        () => `<meta property="og:image" content="${safeImage}" />`
       )
       .replace(
         /<meta\s+name="twitter:image"[\s\S]*?\/>/i,
-        `<meta name="twitter:image" content="${safeImage}" />`
+        () => `<meta name="twitter:image" content="${safeImage}" />`
       );
   }
 
   if (meta.jsonLd) {
+    const ld = safeJsonLd(meta.jsonLd);
     out = out.replace(
       /<\/head>/i,
-      `    <script type="application/ld+json">${safeJsonLd(meta.jsonLd)}</script>\n  </head>`
+      () => `    <script type="application/ld+json">${ld}</script>\n  </head>`
     );
   }
 
   if (meta.noscriptHtml) {
+    const noscript = meta.noscriptHtml;
     out = out.replace(
       /<div id="root"><\/div>/i,
-      `<div id="root"></div>\n    <noscript>${meta.noscriptHtml}</noscript>`
+      () => `<div id="root"></div>\n    <noscript>${noscript}</noscript>`
     );
   }
 
@@ -340,6 +359,7 @@ export function createApp(options?: CreateAppOptions) {
   const analyzeRateWindowMs = 5 * 60 * 1000;
   const analyzeRequestsByIp = new Map<string, number[]>();
   const analysisSemaphore = new ConcurrencySemaphore(options?.maxConcurrentAnalyses ?? 3, 12);
+  const bookUpgradeSingleFlight = new SingleFlightCoordinator<StoryBook>();
   const publicAnalysisSingleFlight = new SingleFlightCoordinator<{
     book: StoryBook;
     discoveriesCount: number;
@@ -959,12 +979,18 @@ export function createApp(options?: CreateAppOptions) {
   app.get('/api/books/:owner/:repo/discovery', async (c) => {
     const owner = c.req.param('owner');
     const repo = c.req.param('repo');
+    if (!VALID_GH_SEGMENT.test(owner) || !VALID_GH_SEGMENT.test(repo)) {
+      return c.json({ error: 'Invalid repository owner or name.' }, 400);
+    }
     try {
       const dataset = await fetchLiveGitHubDataset(owner, repo, {
         authToken: resolveGitHubToken(),
       });
       const catalog = runEditorialDiscovery(dataset);
-      const entities = await discoveryRepository.saveAll(owner, repo, catalog.discoveries);
+      // Zero-Disk Private Repo Invariant: never persist private repo discoveries to disk/DB
+      const entities = dataset.repo.private
+        ? catalog.discoveries
+        : await discoveryRepository.saveAll(owner, repo, catalog.discoveries);
       return c.json({ catalog, discoveries: entities });
     } catch (err) {
       const message =
@@ -998,6 +1024,13 @@ export function createApp(options?: CreateAppOptions) {
   });
 
   app.patch('/api/books/:owner/:repo/discoveries/:discoveryId', async (c) => {
+    if (process.env.NODE_ENV === 'production') {
+      const sessionId = parseCookieValue(c.req.header('cookie'), SESSION_COOKIE_NAME);
+      const session = sessionStore.getSession(sessionId);
+      if (!session) {
+        return c.json({ error: 'Authentication required to update discoveries.' }, 401);
+      }
+    }
     const owner = c.req.param('owner');
     const repo = c.req.param('repo');
     const discoveryId = c.req.param('discoveryId');
@@ -1080,7 +1113,10 @@ export function createApp(options?: CreateAppOptions) {
 
     const cached = await bookRepository.get(owner, repo);
     if (cached) {
-      const upgraded = await maybeUpgradeCachedPublicBook(owner, repo, cached);
+      const upgradeKey = `upgrade:${owner.toLowerCase()}/${repo.toLowerCase()}`;
+      const upgraded = await bookUpgradeSingleFlight.run(upgradeKey, () =>
+        maybeUpgradeCachedPublicBook(owner, repo, cached)
+      );
       return c.json({ book: upgraded });
     }
 
@@ -1098,6 +1134,17 @@ export function createApp(options?: CreateAppOptions) {
       c.req.header('x-forwarded-for')?.split(',')[0]?.trim() ||
       '127.0.0.1';
     const now = Date.now();
+    // Bounded eviction to prevent unbounded RAM growth under spoofed IP rotation
+    if (analyzeRequestsByIp.size > 4000) {
+      for (const [ip, timestamps] of analyzeRequestsByIp.entries()) {
+        const active = timestamps.filter((ts) => now - ts < analyzeRateWindowMs);
+        if (active.length === 0) {
+          analyzeRequestsByIp.delete(ip);
+        } else {
+          analyzeRequestsByIp.set(ip, active);
+        }
+      }
+    }
     const recent = (analyzeRequestsByIp.get(clientIp) ?? []).filter(
       (ts) => now - ts < analyzeRateWindowMs
     );
@@ -1361,6 +1408,7 @@ export function createApp(options?: CreateAppOptions) {
       [
         'User-agent: *',
         'Allow: /',
+        'Allow: /api/og/',
         'Disallow: /api/',
         'Disallow: /share/',
         '',
@@ -1558,8 +1606,8 @@ export function createApp(options?: CreateAppOptions) {
       const origin = frontendOrigin().replace(/\/+$/, '');
       const bookMatch = pathname.match(/^\/book\/([^/]+)\/([^/]+)(?:\/(read|footprint))?\/?$/);
       if (bookMatch?.[1] && bookMatch[2]) {
-        const owner = decodeURIComponent(bookMatch[1]);
-        const repo = decodeURIComponent(bookMatch[2]);
+        const owner = safeDecodeSegment(bookMatch[1]);
+        const repo = safeDecodeSegment(bookMatch[2]);
         const cached =
           (await bookRepository.get(owner, repo)) ?? getCuratedFallbackBook(owner, repo);
         const title = cached
@@ -1569,7 +1617,7 @@ export function createApp(options?: CreateAppOptions) {
           ? `${cached.subtitle.default} · ${cached.editions.developer.chapters.length} chapters (${cached.primaryLanguage}) on Codebooks.`
           : `Read the evidence-backed engineering book of ${owner}/${repo} on Codebooks.`;
         const canonicalUrl = `${origin}/book/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-        const imageUrl = `${origin}/api/og/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}.svg`;
+        const imageUrl = `${origin}/og-default.png`;
         const chaptersList = cached
           ? cached.editions.developer.chapters
               .map((ch) => `<li>${escapeHtmlAttr(ch.number)}. ${escapeHtmlAttr(ch.title.default)}</li>`)
@@ -1605,7 +1653,7 @@ export function createApp(options?: CreateAppOptions) {
 
       const collectionMatch = pathname.match(/^\/collections\/([^/]+)\/?$/);
       if (collectionMatch?.[1]) {
-        const slug = decodeURIComponent(collectionMatch[1]);
+        const slug = safeDecodeSegment(collectionMatch[1]);
         const col = CURATED_COLLECTIONS.find((c) => c.slug === slug);
         if (col) {
           const canonicalUrl = `${origin}/collections/${encodeURIComponent(col.slug)}`;
@@ -1616,7 +1664,7 @@ export function createApp(options?: CreateAppOptions) {
               title: `${col.title} — Curated Engineering Books | Codebooks`,
               description: col.description,
               url: canonicalUrl,
-              imageUrl: `${origin}/api/og/default.svg`,
+              imageUrl: `${origin}/og-default.png`,
               jsonLd: {
                 '@context': 'https://schema.org',
                 '@type': 'CollectionPage',
@@ -1641,14 +1689,14 @@ export function createApp(options?: CreateAppOptions) {
 
       const profileMatch = pathname.match(/^\/u\/([^/]+)\/?$/);
       if (profileMatch?.[1]) {
-        const username = decodeURIComponent(profileMatch[1]);
+        const username = safeDecodeSegment(profileMatch[1]);
         const canonicalUrl = `${origin}/u/${encodeURIComponent(username)}`;
         return c.html(
           injectOpenGraphMeta(baseHtml, {
             title: `@${username}'s Developer Library — Codebooks`,
             description: `Explore @${username}'s public GitHub repositories as interactive engineering books on Codebooks.`,
             url: canonicalUrl,
-            imageUrl: `${origin}/api/og/default.svg`,
+            imageUrl: `${origin}/og-default.png`,
           })
         );
       }
@@ -1659,7 +1707,7 @@ export function createApp(options?: CreateAppOptions) {
           description:
             'Architecture, decisions, and the real story behind any GitHub repository — published as interactive engineering books.',
           url: `${origin}${pathname === '/' ? '/' : pathname}`,
-          imageUrl: `${origin}/api/og/default.svg`,
+          imageUrl: `${origin}/og-default.png`,
           jsonLd: {
             '@context': 'https://schema.org',
             '@type': 'WebSite',

@@ -126,7 +126,7 @@ function renderPrintablePageHtml(
 
   if (page.evidence.length > 0 && !redactPrivateUrls) {
     const links = page.evidence
-      .filter((ev) => Boolean(ev.url))
+      .filter((ev) => Boolean(ev.url && /^https?:\/\//i.test(ev.url.trim())))
       .map((ev) => `<a href="${escapeHtml(ev.url)}">${escapeHtml(ev.label)}</a>`)
       .join(' · ');
     if (links) {
@@ -154,9 +154,9 @@ export function buildPrintableBookHtml(
   const perspective = options.perspective ?? 'developer';
   const lang = options.readingLanguage ?? 'en';
   const isPt = lang === 'pt-BR';
-  const redactPrivateUrls = Boolean(
-    options.redactPrivateUrls ?? (book.isPrivate || book.isRedactedShare)
-  );
+  const redactPrivateUrls = book.isRedactedShare
+    ? true
+    : Boolean(options.redactPrivateUrls ?? book.isPrivate);
   const watermarkText = options.watermarkText?.trim() || '';
   const edition = book.editions[perspective];
 
@@ -197,9 +197,9 @@ export function buildClientPdfDocument(
   const perspective = options.perspective ?? 'developer';
   const lang = options.readingLanguage ?? 'en';
   const isPt = lang === 'pt-BR';
-  const redactPrivateUrls = Boolean(
-    options.redactPrivateUrls ?? (book.isPrivate || book.isRedactedShare)
-  );
+  const redactPrivateUrls = book.isRedactedShare
+    ? true
+    : Boolean(options.redactPrivateUrls ?? book.isPrivate);
   const watermarkText = options.watermarkText?.trim()
     ? sanitizePdfText(options.watermarkText)
     : '';

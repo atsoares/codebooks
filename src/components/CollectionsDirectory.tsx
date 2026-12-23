@@ -184,7 +184,7 @@ export function CollectionsDirectory({
 
           <nav className="cb-topbar-nav" aria-label="Collections controls">
             <ThemeToggle compact />
-            {authUser && (
+            {authUser ? (
               <button
                 type="button"
                 className="cb-nav-btn"
@@ -192,6 +192,14 @@ export function CollectionsDirectory({
               >
                 @{authUser.login}
               </button>
+            ) : (
+              <a
+                href="/api/auth/github/start"
+                className="cb-nav-cta"
+                style={{ textDecoration: 'none' }}
+              >
+                {isPt ? 'Entrar com GitHub' : 'Sign in with GitHub'}
+              </a>
             )}
           </nav>
         </div>

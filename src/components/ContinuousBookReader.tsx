@@ -50,6 +50,10 @@ function inferPart(category: string): EditorialBookPart {
   return 'architecture';
 }
 
+function isSafeHttpUrl(url: string | undefined): url is string {
+  return Boolean(url && /^https?:\/\//i.test(url.trim()));
+}
+
 function resolveCodeSnippet(page: StoryPage, lang: ReadingLanguage): string {
   if (!page.codeSnippet) return '';
   if (page.codeSnippet.codeTranslations?.[lang]) {
@@ -93,6 +97,13 @@ export function ContinuousBookReader({
     Boolean(book.isPrivate || book.isRedactedShare)
   );
   const [pdfFeedback, setPdfFeedback] = useState<string | null>(null);
+
+  // Security invariant: always resync redaction & watermark defaults when switching books
+  useEffect(() => {
+    const mustProtect = Boolean(book.isPrivate || book.isRedactedShare);
+    setRedactUrls(mustProtect);
+    setIncludeWatermark(mustProtect);
+  }, [book.id, book.isPrivate, book.isRedactedShare]);
 
   const pdfPolicy = useMemo(() => canExportBookAsPdf(book), [book]);
 
@@ -159,10 +170,11 @@ export function ContinuousBookReader({
         : `CONFIDENTIAL · @${book.owner} · ${today} · ZERO SERVER STORAGE`
       : undefined;
 
+    const effectiveRedactUrls = book.isRedactedShare ? true : redactUrls;
     const result = exportBookAsClientPdf(book, {
       perspective,
       readingLanguage,
-      redactPrivateUrls: redactUrls,
+      redactPrivateUrls: effectiveRedactUrls,
       watermarkText,
     });
     if (!result.ok && result.error) {
@@ -482,7 +494,7 @@ export function ContinuousBookReader({
                     <ul className="cb-ebook-ref-list">
                       {page.referenceIndex.map((ref) => (
                         <li key={ref.id}>
-                          {isPublicLinksAllowed && ref.url ? (
+                          {isPublicLinksAllowed && isSafeHttpUrl(ref.url) ? (
                             <a href={ref.url} target="_blank" rel="noopener noreferrer">
                               {ref.label} ↗
                             </a>
@@ -507,7 +519,7 @@ export function ContinuousBookReader({
                   {page.evidence && page.evidence.length > 0 && (
                     <div className="cb-ebook-evidence-row">
                       {page.evidence.map((ev) =>
-                        isPublicLinksAllowed && ev.url ? (
+                        isPublicLinksAllowed && isSafeHttpUrl(ev.url) ? (
                           <a
                             key={ev.id}
                             href={ev.url}
@@ -612,7 +624,8 @@ export function ContinuousBookReader({
                   <label className="ds-checkbox-row">
                     <input
                       type="checkbox"
-                      checked={redactUrls}
+                      checked={book.isRedactedShare ? true : redactUrls}
+                      disabled={Boolean(book.isRedactedShare)}
                       onChange={(e) => setRedactUrls(e.target.checked)}
                     />
                     <span>
