@@ -616,15 +616,7 @@ export function EditorialPageView({
                 </figcaption>
                 <pre className="ed-code-block">
                   <code>
-                    {readingLanguage === 'pt-BR' && page.codeSnippet.language === 'text'
-                      ? page.codeSnippet.code
-                          .replace(/Documented purpose and problem space/g, 'Propósito documentado e espaço do problema')
-                          .replace(/How the repository structure organizes its core[^.\n]*/g, 'Como a estrutura do repositório organiza seus módulos centrais')
-                          .replace(/What remains undocumented about day-one origins/g, 'O que permanece sem documentação sobre a origem inicial')
-                          .replace(/Core module topology and workspace boundaries/g, 'Topologia central de módulos e fronteiras do workspace')
-                          .replace(/Key external dependencies and toolchain scripts/g, 'Principais dependências externas e scripts de build/testes')
-                          .replace(/Documented architectural conventions and unknowns/g, 'Convenções arquiteturais documentadas e lacunas em aberto')
-                      : page.codeSnippet.code}
+                    {page.codeSnippet.codeTranslations?.[readingLanguage] ?? page.codeSnippet.code}
                   </code>
                 </pre>
               </figure>

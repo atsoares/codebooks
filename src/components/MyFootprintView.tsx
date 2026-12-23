@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { uiCopy, type ReadingLanguage } from '../lib/i18n';
-import { resolveLocalizedText, type StoryBook } from '../types/storybook';
+import { fetchMyFootprint, type AuthUserProfile } from '../lib/storybookApi';
+import { resolveLocalizedText, type MyFootprintData, type StoryBook } from '../types/storybook';
 import { CodebooksLogo } from './CodebooksLogo';
 import { LanguageToggle } from './LanguageToggle';
 import { ThemeToggle } from './ThemeToggle';
@@ -8,6 +10,7 @@ interface MyFootprintViewProps {
   book: StoryBook;
   readingLanguage?: ReadingLanguage;
   shareFeedback: string | null;
+  authUser?: AuthUserProfile | null;
   oauthConfigured?: boolean;
   onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onShareBook: () => void;
@@ -19,7 +22,7 @@ interface MyFootprintViewProps {
 const TYPE_LABELS_EN: Record<string, string> = {
   pull_request: 'Pull Request',
   issue: 'Issue',
-  review: 'Code Review',
+  review: 'Commit',
   discussion: 'Discussion',
   documentation: 'Documentation',
 };
@@ -27,19 +30,21 @@ const TYPE_LABELS_EN: Record<string, string> = {
 const TYPE_LABELS_PT: Record<string, string> = {
   pull_request: 'Pull Request',
   issue: 'Issue',
-  review: 'Revisão de Código',
+  review: 'Commit',
   discussion: 'Discussão',
   documentation: 'Documentação',
 };
 
 /**
  * Screen 04 — My Footprint.
- * Contextualizes an individual's contributions within the collective story of the project.
+ * Contextualizes an authenticated contributor's real commits, PRs, and issues
+ * within the collective story of the project.
  */
 export function MyFootprintView({
   book,
   readingLanguage = 'en',
   shareFeedback,
+  authUser = null,
   oauthConfigured = false,
   onChangeReadingLanguage,
   onShareBook,
@@ -47,11 +52,41 @@ export function MyFootprintView({
   onBackToBook,
   onBackToLibrary,
 }: MyFootprintViewProps) {
-  const { footprint } = book;
+  const [liveFootprint, setLiveFootprint] = useState<MyFootprintData | null>(null);
+  const [loadingLive, setLoadingLive] = useState(false);
+
+  useEffect(() => {
+    if (!authUser) {
+      setLiveFootprint(null);
+      setLoadingLive(false);
+      return;
+    }
+    let cancelled = false;
+    setLoadingLive(true);
+    void fetchMyFootprint(book.owner, book.repo)
+      .then((data) => {
+        if (!cancelled) setLiveFootprint(data);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingLive(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser, book.owner, book.repo]);
+
+  const isAuthenticated = Boolean(authUser);
+  const activeFootprint: MyFootprintData =
+    isAuthenticated && liveFootprint ? liveFootprint : book.footprint;
+  const showIllustrative = !isAuthenticated && activeFootprint.isIllustrative;
+
   const isPt = readingLanguage === 'pt-BR';
   const typeLabels = isPt ? TYPE_LABELS_PT : TYPE_LABELS_EN;
-  // Always keep contribution timeline in clean reverse-chronological order (newest first)
-  const sortedItems = [...footprint.items].sort((a, b) => b.date.localeCompare(a.date));
+  const visibleItems = isAuthenticated
+    ? liveFootprint
+      ? [...liveFootprint.items].sort((a, b) => b.date.localeCompare(a.date))
+      : []
+    : [...activeFootprint.items].sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <div className="footprint-screen cb-footprint-screen">
@@ -106,7 +141,11 @@ export function MyFootprintView({
             {isPt ? 'Sua contribuição para esta história.' : 'Your contribution to this story.'}
           </h1>
           <p className="footprint-intro">
-            {resolveLocalizedText(footprint.relationshipSummary, readingLanguage)}
+            {isAuthenticated && loadingLive
+              ? isPt
+                ? `Buscando suas contribuições reais (@${authUser?.login}) em ${book.owner}/${book.repo}…`
+                : `Loading your verified contributions (@${authUser?.login}) in ${book.owner}/${book.repo}…`
+              : resolveLocalizedText(activeFootprint.relationshipSummary, readingLanguage)}
           </p>
 
           <div className="footprint-meta-row">
@@ -115,21 +154,27 @@ export function MyFootprintView({
               <strong>{resolveLocalizedText(book.title, readingLanguage)}</strong>
             </span>
             <span>
-              {isPt ? 'Período:' : 'Period:'} {footprint.period}
+              {isPt ? 'Período:' : 'Period:'} {activeFootprint.period}
             </span>
-            {footprint.isIllustrative && (
+            {isAuthenticated && authUser ? (
+              <span className="provenance-pill provenance-live_github">
+                ✓ @{authUser.login} · {isPt ? 'Sessão GitHub Verificada' : 'Verified GitHub Session'}
+              </span>
+            ) : showIllustrative ? (
               <span className="provenance-pill provenance-illustrative_demo">
                 {isPt
                   ? 'Prévia Ilustrativa · GitHub OAuth Pronto'
                   : 'Illustrative Preview · GitHub OAuth Ready'}
               </span>
-            )}
+            ) : null}
           </div>
 
-          {footprint.isIllustrative && oauthConfigured && (
+          {showIllustrative && oauthConfigured && (
             <div style={{ marginTop: 14 }}>
               <a href="/api/auth/github/start" className="ds-btn ds-btn-primary">
-                {isPt ? 'Entrar com GitHub para Ver Suas Contribuições →' : 'Sign in with GitHub to View Your Contributions →'}
+                {isPt
+                  ? 'Entrar com GitHub para Ver Suas Contribuições →'
+                  : 'Sign in with GitHub to View Your Contributions →'}
               </a>
             </div>
           )}
@@ -141,49 +186,68 @@ export function MyFootprintView({
           <h2 className="footprint-section-heading">
             {isPt ? 'Linha do Tempo de Contribuições' : 'Contribution Timeline'}
           </h2>
-          <ol className="footprint-timeline">
-            {sortedItems.map((item) => (
-              <li key={item.id} className="footprint-item">
-                <div className="footprint-item-aside">
-                  <span className="footprint-item-date">{item.date}</span>
-                  <span className="footprint-item-type">
-                    {typeLabels[item.type] ?? item.type}
-                  </span>
-                </div>
 
-                <div className="footprint-item-body">
-                  <h3 className="footprint-item-title">{item.title}</h3>
-                  <p className="footprint-item-desc">
-                    {resolveLocalizedText(item.description, readingLanguage)}
-                  </p>
-                  {item.milestoneConnection && (
-                    <p className="footprint-milestone">
-                      <strong>
-                        {isPt ? 'Contexto no Marco do Projeto:' : 'Project Milestone Context:'}
-                      </strong>{' '}
-                      {resolveLocalizedText(item.milestoneConnection, readingLanguage)}
-                    </p>
-                  )}
-                  <div className="footprint-item-footer">
-                    {item.collaborators && item.collaborators.length > 0 && (
-                      <span className="footprint-collab">
-                        {isPt ? 'Junto com ' : 'Alongside '}
-                        {item.collaborators.map((c) => `@${c}`).join(', ')}
-                      </span>
-                    )}
-                    <a
-                      href={item.evidenceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="ed-evidence-link"
-                    >
-                      ↗ {item.evidenceLabel}
-                    </a>
+          {isAuthenticated && loadingLive ? (
+            <div className="footprint-empty-state">
+              <p>
+                {isPt
+                  ? 'Consultando commits, pull requests e issues da sua conta no GitHub…'
+                  : 'Fetching your commits, pull requests, and issues from GitHub…'}
+              </p>
+            </div>
+          ) : visibleItems.length === 0 ? (
+            <div className="footprint-empty-state">
+              <p>
+                {isPt
+                  ? `Nenhuma contribuição de @${authUser?.login ?? ''} foi encontrada em ${book.owner}/${book.repo} ainda.`
+                  : `No commits, pull requests, or issues authored by @${authUser?.login ?? ''} were found in ${book.owner}/${book.repo} yet.`}
+              </p>
+            </div>
+          ) : (
+            <ol className="footprint-timeline">
+              {visibleItems.map((item) => (
+                <li key={item.id} className="footprint-item">
+                  <div className="footprint-item-aside">
+                    <span className="footprint-item-date">{item.date}</span>
+                    <span className="footprint-item-type">
+                      {typeLabels[item.type] ?? item.type}
+                    </span>
                   </div>
-                </div>
-              </li>
-            ))}
-          </ol>
+
+                  <div className="footprint-item-body">
+                    <h3 className="footprint-item-title">{item.title}</h3>
+                    <p className="footprint-item-desc">
+                      {resolveLocalizedText(item.description, readingLanguage)}
+                    </p>
+                    {item.milestoneConnection && (
+                      <p className="footprint-milestone">
+                        <strong>
+                          {isPt ? 'Contexto no Marco do Projeto:' : 'Project Milestone Context:'}
+                        </strong>{' '}
+                        {resolveLocalizedText(item.milestoneConnection, readingLanguage)}
+                      </p>
+                    )}
+                    <div className="footprint-item-footer">
+                      {item.collaborators && item.collaborators.length > 0 && (
+                        <span className="footprint-collab">
+                          {isPt ? 'Junto com ' : 'Alongside '}
+                          {item.collaborators.map((c) => `@${c}`).join(', ')}
+                        </span>
+                      )}
+                      <a
+                        href={item.evidenceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="ed-evidence-link"
+                      >
+                        ↗ {item.evidenceLabel}
+                      </a>
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          )}
         </section>
 
         <footer className="footprint-collective-note">

@@ -293,15 +293,18 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     discoveryCatalog.understanding.researchCoverage?.latestEvidenceDate ??
     dataset.latestEvidenceDate;
 
+  const nonBotPulls = pulls.filter(
+    (pr) => !/\[bot\]$|^dependabot|^renovate/i.test(pr.user?.login ?? '')
+  );
   const footprint: MyFootprintData = {
     username: 'guest-reader',
     relationshipSummary: bilingual(
-      'Public repository analysis mode — connect GitHub OAuth in a future release to map your personal pull requests, reviews and discussions inside this book.',
-      'Modo de análise pública — conecte sua conta GitHub para mapear seus pull requests, revisões e discussões pessoais dentro deste livro.'
+      'Public repository analysis mode — connect GitHub OAuth to map your personal commits, pull requests, and issues inside this book.',
+      'Modo de análise pública — conecte sua conta GitHub para mapear seus commits, pull requests e issues pessoais dentro deste livro.'
     ),
     period,
     isIllustrative: true,
-    items: pulls.slice(0, 3).map((pr) => ({
+    items: (nonBotPulls.length > 0 ? nonBotPulls : pulls).slice(0, 3).map((pr) => ({
       id: `fp-preview-pr-${pr.number}`,
       date: shortDate(pr.merged_at ?? pr.created_at),
       type: 'pull_request',

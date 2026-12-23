@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { listCuratedFallbackBooks } from '../github/curatedFallbacks';
 import {
+  buildCompactEvidenceDossier,
   DailyLlmBudgetGuard,
   enhanceBookWithOneShotLlm,
+  extractJsonObject,
 } from './llmEditorialWriter';
 
 describe('One-Shot LLM Editorial Writer — Privacy, Budget & Fallback Guards', () => {
@@ -109,5 +111,104 @@ describe('One-Shot LLM Editorial Writer — Privacy, Budget & Fallback Guards', 
     });
     expect(res2.enhanced).toBe(false);
     expect(res2.reason).toBe('upstream_error');
+  });
+
+  it('salvages completed chapters from truncated JSON on large repos (finish_reason=length)', async () => {
+    const truncatedContent =
+      '{"bookSubtitleEn":"Deep systems story of golang/go.","bookSubtitlePt":"História técnica de golang/go.","chapters":[' +
+      '{"chapterNumber":"01","headlineEn":"Runtime Scheduler & Goroutines","headlinePt":"Scheduler de Runtime & Goroutines","leadEn":"Go multiplexes millions of goroutines onto OS threads.","leadPt":"Go multiplexa milhões de goroutines em threads do SO.","narrativeEn":"The M:N work-stealing scheduler balances low latency with high throughput across CPU cores.","narrativePt":"O scheduler M:N com work-stealing equilibra baixa latência e alto throughput entre núcleos."}' +
+      ',{"chapterNumber":"02","headlineEn":"Truncated chapter mid-stream","headlinePt":"Capítulo cortado';
+
+    const truncatedFetch = (async () =>
+      new Response(
+        JSON.stringify({
+          choices: [{ finish_reason: 'length', message: { content: truncatedContent } }],
+          usage: { prompt_tokens: 4200, completion_tokens: 6500, total_tokens: 10700 },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )) as typeof fetch;
+
+    const repaired = extractJsonObject(truncatedContent) as { chapters: unknown[] };
+    expect(repaired.chapters).toHaveLength(1);
+
+    const res = await enhanceBookWithOneShotLlm(sampleBook, {
+      apiKey: 'fake-key',
+      fetchImpl: truncatedFetch,
+      budgetGuard: new DailyLlmBudgetGuard(10),
+    });
+    expect(res.enhanced).toBe(true);
+    expect(res.book.editorialEngine?.mode).toBe('llm_editorial');
+  });
+
+  it('keeps the full chapters array as valid JSON in buildCompactEvidenceDossier even with huge source/README', () => {
+    const hugeDossier = buildCompactEvidenceDossier(sampleBook, {
+      repo: {
+        name: 'go',
+        full_name: 'golang/go',
+        html_url: 'https://github.com/golang/go',
+        description: 'The Go programming language',
+        language: 'Go',
+        stargazers_count: 130000,
+        forks_count: 18000,
+        open_issues_count: 9000,
+        created_at: '2014-08-19T00:00:00Z',
+        updated_at: '2026-03-01T00:00:00Z',
+        pushed_at: '2026-03-01T00:00:00Z',
+        default_branch: 'master',
+        topics: ['go'],
+        owner: { login: 'golang', html_url: 'https://github.com/golang' },
+      },
+      readme: 'X'.repeat(40_000),
+      readmeExcerpt: 'The Go programming language',
+      languages: ['Go'],
+      topLevelEntries: [],
+      commits: [],
+      pulls: [],
+      issues: [],
+      releases: [],
+      contributors: [],
+      limitations: [],
+      stackInspection: {
+        frameworks: [],
+        httpClients: [],
+        detectedEndpoints: [],
+        hasOpenApiDocs: false,
+        layers: {
+          controllers: [],
+          services: [],
+          clients: [],
+          models: [],
+          repositories: [],
+          exceptions: [],
+          configs: [],
+          tests: [],
+        },
+        testFiles: [],
+        docker: {
+          hasDockerfile: false,
+          hasCompose: false,
+          isMultiStage: false,
+          hasNonRootUser: false,
+          composeServices: [],
+          exposedPorts: [],
+          hasResourceLimits: false,
+          hasReverseProxy: false,
+        },
+        findings: [],
+        inspectedFiles: [],
+        treePaths: [],
+        sampledSources: {
+          'src/runtime/proc.go': 'A'.repeat(25_000),
+          'src/runtime/malloc.go': 'B'.repeat(25_000),
+          'src/net/http/server.go': 'C'.repeat(25_000),
+          'src/cmd/compile/main.go': 'D'.repeat(25_000),
+        },
+      },
+    });
+
+    const parsed = JSON.parse(hugeDossier) as { chapters: unknown[] };
+    expect(Array.isArray(parsed.chapters)).toBe(true);
+    expect(parsed.chapters.length).toBeGreaterThan(0);
+    expect(hugeDossier.length).toBeLessThanOrEqual(22_000);
   });
 });

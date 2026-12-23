@@ -1,5 +1,10 @@
 import { bilingual } from '../../src/lib/i18n';
 import type { LocalizedText } from '../../src/types/storybook';
+import { TYPED_PHRASE_PAIRS } from './editorialI18nCatalog';
+
+const TYPED_EXACT_MAP: Record<string, string> = Object.fromEntries(
+  TYPED_PHRASE_PAIRS.map((entry) => [entry.en, entry.ptBr])
+);
 
 const EXACT_PHRASES: Record<string, string> = {
   // Known curated titles & subtitles
@@ -290,12 +295,144 @@ const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
     /^How (.+?) structures reusable agent skills and plugin workflows\.$/,
     (_, name) => `Como ${name} estrutura skills reutilizáveis e fluxos de plugins para agentes.`,
   ],
+  // Releases, longitudinal, incidents, unshipped, benchmarks, forks, constrained systems, AI harness, systems engine
+  [
+    /^Comparing (\d+) substantive releases from (.+?) to (.+?) traces how (.+?) paced new capabilities, stabilization cycles, and ecosystem compatibility\.$/,
+    (_, count, oldest, newest, name) =>
+      `Comparar ${count} releases substantivas de ${oldest} até ${newest} revela como ${name} cadenciou novas capacidades, ciclos de estabilização e compatibilidade do ecossistema.`,
+  ],
+  [
+    /^Sample covers (\d+) substantive GitHub Releases \(automated bot\/deploy-only tags were excluded\)\.$/,
+    (_, count) =>
+      `A amostra cobre ${count} GitHub Releases substantivas (tags automáticas de bots/deploy foram excluídas).`,
+  ],
+  [
+    /^How (.+?)'s release cadence translated engineering work into concrete product eras\.$/,
+    (_, name) =>
+      `Como a cadência de releases de ${name} traduziu trabalho de engenharia em eras concretas do produto.`,
+  ],
+  [
+    /^High-signal milestones sampled from (.+?) to (.+?) \((\d+) distinct months\) trace how (.+?) evolved from early foundations to its current architecture\.$/,
+    (_, first, last, months, name) =>
+      `Marcos de alto sinal amostrados de ${first} a ${last} (${months} meses distintos) traçam como ${name} evoluiu das fundações iniciais até sua arquitetura atual.`,
+  ],
+  [
+    /^How (.+?)'s codebase and abstractions matured across (\d+) sampled eras \((.+?) → (.+?)\)\.$/,
+    (_, name, months, first, last) =>
+      `Como a base de código e as abstrações de ${name} amadureceram ao longo de ${months} eras amostradas (${first} → ${last}).`,
+  ],
+  [
+    /^How user-facing workflows and capabilities evolved from (.+?) to (.+?)\.$/,
+    (_, first, last) =>
+      `Como os fluxos de usuário e capacidades evoluíram de ${first} até ${last}.`,
+  ],
+  [
+    /^How (.+?) evolved chronologically from (.+?) to (.+?) across (\d+) verified eras\.$/,
+    (_, name, first, last, count) =>
+      `Como ${name} evoluiu cronologicamente de ${first} até ${last} em ${count} eras verificadas.`,
+  ],
+  [
+    /^How (.+?) diagnosed failures, reverted risky changes, and hardened reliability under real-world pressure\.$/,
+    (_, name) =>
+      `Como ${name} diagnosticou falhas, reverteu mudanças arriscadas e fortaleceu a confiabilidade sob pressão real.`,
+  ],
+  [
+    /^Across (\d+) verified (?:incident|regression).*?in (.+?), .*$/,
+    (_, count, name) =>
+      `Ao longo de ${count} registros verificados de incidentes e regressões em ${name}, o histórico mostra como falhas foram diagnosticadas e mitigadas.`,
+  ],
+  [
+    /^Across (.+?), (.+?) reveals how (.+?) shaped recurring engineering decisions and system boundaries\.$/,
+    (_, parts, name, topic) =>
+      `Ao longo de ${parts}, ${name} revela como ${topic} moldou decisões recorrentes de engenharia e fronteiras do sistema.`,
+  ],
+  [
+    /^Direct index of (\d+) curated technical reference\(s\) \((.+?)\)\.$/,
+    (_, count, formats) =>
+      `Índice direto de ${count} referência(s) técnica(s) curada(s) (${formats}).`,
+  ],
+  [
+    /^How (.+?) structures a personal learning library for rapid discovery\.$/,
+    (_, name) => `Como ${name} estrutura uma biblioteca pessoal de estudos para descoberta rápida.`,
+  ],
+  [
+    /^Anatomy of (\d+) reusable skill\/plugin entries and how agents load them\.$/,
+    (_, count) =>
+      `Anatomia de ${count} entradas reutilizáveis de skills/plugins e como agentes as carregam.`,
+  ],
+  [
+    /^How (.+?) packages domain expertise into portable workflows\.$/,
+    (_, name) => `Como ${name} empacota conhecimento de domínio em fluxos portáteis.`,
+  ],
+  [
+    /^How (.+?) delivers its API contract(.*?) and local Docker setup\.$/,
+    (_, name, openapi) =>
+      `Como ${name} entrega seu contrato de API${openapi ? ' com documentação interativa Swagger/OpenAPI' : ''} e ambiente Docker local.`,
+  ],
+  [
+    /^Read full discussion threads on (.+?)\.$/,
+    (_, items) => `Ler as threads completas de discussão em ${items}.`,
+  ],
+  [
+    /^Inspect full changelog entries between (.+?) and (.+?)\.$/,
+    (_, a, b) => `Inspecionar entradas completas de changelog entre ${a} e ${b}.`,
+  ],
+  [
+    /^Primary language: (.+?)(?:\. Additional languages: (.+?))?(?:\. Manifest: (.+?))?(?:\. Top-level modules: (.+))?$/,
+    (_, lang, add, man, mods) =>
+      [
+        `Linguagem principal: ${lang}`,
+        add ? `Linguagens adicionais: ${add}` : null,
+        man ? `Manifesto: ${man}` : null,
+        mods ? `Módulos principais: ${mods}` : null,
+      ]
+        .filter(Boolean)
+        .join('. '),
+  ],
+  [
+    /^Documentation \/ specification repository(.*)$/,
+    (_, rest) =>
+      `Repositório de documentação / especificação${rest
+        .replace('. Additional languages: ', '. Linguagens adicionais: ')
+        .replace('. Manifest: ', '. Manifesto: ')
+        .replace('. Top-level modules: ', '. Módulos principais: ')}`,
+  ],
+  [
+    /^Workspace monorepo with (\d+) packages \((.+?)\) declared in (.+?)\.$/,
+    (_, count, list, file) =>
+      `Monorepo com ${count} workspaces (${list}) declarados em ${file}.`,
+  ],
+  [
+    /^Performance, Memory & Concurrency Engineering in (.+)$/,
+    (_, name) => `Engenharia de Performance, Memória & Concorrência em ${name}`,
+  ],
+  [
+    /^Fork (?:Mirror|Lineage|Customization)[\s:&—-]*(.+)$/i,
+    (_, rest) => `Linhagem de Fork & Customização — ${rest}`,
+  ],
+  [
+    /^Benchmark & Challenge Hub Architecture in (.+)$/,
+    (_, name) => `Arquitetura do Hub de Benchmark & Desafio em ${name}`,
+  ],
+  [
+    /^Constrained Performance System Architecture in (.+)$/,
+    (_, name) => `Arquitetura de Sistema Sob Restrição & Performance em ${name}`,
+  ],
+  [
+    /^AI Agent Harness & MCP Runtime in (.+)$/,
+    (_, name) => `Harness de Agentes IA & Runtime MCP em ${name}`,
+  ],
+  [
+    /^Systems & High-Performance Engine Architecture in (.+)$/,
+    (_, name) => `Arquitetura de Motor de Sistemas & Alta Performance em ${name}`,
+  ],
 ];
 
 export function translateEditorialStringToPtBr(en: string): string {
   const trimmed = en.trim();
   if (!trimmed) return en;
   if (EXACT_PHRASES[trimmed]) return EXACT_PHRASES[trimmed];
+  if (TYPED_EXACT_MAP[trimmed]) return TYPED_EXACT_MAP[trimmed];
 
   for (const [rx, formatter] of PATTERN_RULES) {
     const match = trimmed.match(rx);

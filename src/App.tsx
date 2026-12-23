@@ -639,26 +639,32 @@ export function App() {
           )}
           onChangeReadingLanguage={setReadingLanguage}
           onApplyAuthorPreview={(cfg: AuthorEditionConfig) => {
-            setActiveBook((prev) =>
-              prev
-                ? {
-                    ...prev,
-                    title: cfg.title ? { default: cfg.title, translations: { 'pt-BR': cfg.title } } : prev.title,
-                    authorEdition: cfg,
-                    visual: {
-                      ...prev.visual,
-                      ...(cfg.coverColor
-                        ? { coverColor: cfg.coverColor, spineColor: cfg.coverColor }
-                        : {}),
-                      ...(cfg.coverAccent ? { coverAccent: cfg.coverAccent } : {}),
-                    },
-                  }
-                : prev
-            );
+            setActiveBook((prev) => {
+              if (!prev) return prev;
+              const updated: StoryBook = {
+                ...prev,
+                title: cfg.title
+                  ? { default: cfg.title, translations: { 'pt-BR': cfg.title } }
+                  : prev.title,
+                authorEdition: cfg,
+                visual: {
+                  ...prev.visual,
+                  ...(cfg.coverColor
+                    ? { coverColor: cfg.coverColor, spineColor: cfg.coverColor }
+                    : {}),
+                  ...(cfg.coverAccent ? { coverAccent: cfg.coverAccent } : {}),
+                },
+              };
+              bookCacheRef.current.set(
+                `${updated.owner.toLowerCase()}/${updated.repo.toLowerCase()}`,
+                updated
+              );
+              return updated;
+            });
             showShareToast(
               readingLanguage === 'pt-BR'
-                ? 'Prévia da Edição do Autor aplicada! Adicione .storybook.json ao repo para publicar.'
-                : 'Author Edition preview applied! Commit .storybook.json to your repo to publish.'
+                ? 'Prévia da Edição do Autor aplicada na capa! Adicione .storybook.json ao repo para publicar.'
+                : 'Author Edition preview applied to cover! Commit .storybook.json to your repo to publish.'
             );
           }}
           onOpenBook={(rect) => {
@@ -725,6 +731,7 @@ export function App() {
         book={activeBook}
         readingLanguage={readingLanguage}
         shareFeedback={shareFeedback}
+        authUser={authUser}
         oauthConfigured={oauthConfigured}
         onChangeReadingLanguage={setReadingLanguage}
         onShareBook={() => void handleShareBook()}

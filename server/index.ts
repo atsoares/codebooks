@@ -14,6 +14,7 @@ import {
   InMemorySessionStore,
   parseCookieValue,
   SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
   type AuthUser,
 } from './auth/sessionStore';
 import type { BookRepository, DiscoveryRepository } from './core/repositories';
@@ -505,7 +506,10 @@ export function createApp(options?: CreateAppOptions) {
         eventName: 'oauth_login',
         userHash: hashUserIdentifier(authUser.login),
       }).catch(() => {});
-      c.header('Set-Cookie', buildSessionCookieHeader(session.sessionId, 28_800, isSecureCookieEnv()));
+      c.header(
+        'Set-Cookie',
+        buildSessionCookieHeader(session.sessionId, SESSION_TTL_SECONDS, isSecureCookieEnv())
+      );
       return c.redirect(`${frontendOrigin()}/?auth=ok`, 302);
     } catch {
       return c.redirect(`${frontendOrigin()}/?auth_error=network_error`, 302);
@@ -603,6 +607,186 @@ export function createApp(options?: CreateAppOptions) {
       });
     } catch {
       return c.json({ error: 'Failed to reach GitHub API.' }, 503);
+    }
+  });
+
+  // =========================================================================
+  // Authenticated My Footprint (ephemeral RAM-only user contribution lookup)
+  // =========================================================================
+  app.get('/api/books/:owner/:repo/footprint', async (c) => {
+    const session = getActiveSession(c.req.header('cookie'));
+    if (!session) {
+      return c.json({ error: 'Authentication required to load your personal footprint.' }, 401);
+    }
+    const owner = c.req.param('owner');
+    const repo = c.req.param('repo');
+    if (!/^[a-zA-Z0-9._-]{1,100}$/.test(owner) || !/^[a-zA-Z0-9._-]{1,100}$/.test(repo)) {
+      return c.json({ error: 'Invalid repository owner or name.' }, 400);
+    }
+
+    const login = session.user.login;
+    const loginLower = login.toLowerCase();
+    const ghHeaders: Record<string, string> = {
+      Accept: 'application/vnd.github+json',
+      Authorization: `Bearer ${session.accessToken}`,
+      'User-Agent': 'github-storybook-oauth',
+    };
+
+    try {
+      const [commitsRes, pullsRes, issuesRes] = await Promise.all([
+        fetchFn(
+          `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?author=${encodeURIComponent(login)}&per_page=15`,
+          { headers: ghHeaders }
+        ),
+        fetchFn(
+          `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/pulls?state=all&per_page=30`,
+          { headers: ghHeaders }
+        ),
+        fetchFn(
+          `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/issues?creator=${encodeURIComponent(login)}&state=all&per_page=15`,
+          { headers: ghHeaders }
+        ),
+      ]);
+
+      const rawCommits = commitsRes.ok
+        ? ((await commitsRes.json()) as Array<{
+            sha: string;
+            html_url: string;
+            commit: { message: string; author?: { date?: string } };
+          }>)
+        : [];
+      const rawPulls = pullsRes.ok
+        ? ((await pullsRes.json()) as Array<{
+            number: number;
+            title: string;
+            state: string;
+            merged_at?: string | null;
+            created_at: string;
+            html_url: string;
+            user?: { login?: string } | null;
+          }>)
+        : [];
+      const rawIssues = issuesRes.ok
+        ? ((await issuesRes.json()) as Array<{
+            number: number;
+            title: string;
+            state: string;
+            created_at: string;
+            html_url: string;
+            pull_request?: unknown;
+            user?: { login?: string } | null;
+          }>)
+        : [];
+
+      const myPulls = rawPulls.filter(
+        (pr) => pr.user?.login?.toLowerCase() === loginLower && !/\[bot\]$/i.test(pr.user.login)
+      );
+      const myIssues = rawIssues.filter(
+        (iss) =>
+          !iss.pull_request &&
+          iss.user?.login?.toLowerCase() === loginLower &&
+          !/\[bot\]$/i.test(iss.user.login)
+      );
+
+      const items: Array<{
+        id: string;
+        date: string;
+        type: 'pull_request' | 'issue' | 'review' | 'discussion' | 'documentation';
+        title: string;
+        description: { default: string; translations: { 'pt-BR': string } };
+        evidenceUrl: string;
+        evidenceLabel: string;
+        classification: 'verified_fact';
+      }> = [];
+
+      for (const pr of myPulls.slice(0, 10)) {
+        const statusEn = pr.merged_at ? 'Merged pull request' : `${pr.state} pull request`;
+        const statusPt = pr.merged_at
+          ? 'Pull request mergeado'
+          : pr.state === 'open'
+            ? 'Pull request aberto'
+            : 'Pull request fechado';
+        items.push({
+          id: `fp-pr-${pr.number}`,
+          date: (pr.merged_at ?? pr.created_at).slice(0, 10),
+          type: 'pull_request',
+          title: pr.title.slice(0, 120),
+          description: {
+            default: `${statusEn} authored by @${login} in ${owner}/${repo}.`,
+            translations: { 'pt-BR': `${statusPt} de autoria de @${login} em ${owner}/${repo}.` },
+          },
+          evidenceUrl: pr.html_url,
+          evidenceLabel: `PR #${pr.number}`,
+          classification: 'verified_fact',
+        });
+      }
+
+      for (const iss of myIssues.slice(0, 8)) {
+        items.push({
+          id: `fp-issue-${iss.number}`,
+          date: iss.created_at.slice(0, 10),
+          type: 'issue',
+          title: iss.title.slice(0, 120),
+          description: {
+            default: `Issue opened by @${login} (${iss.state}) in ${owner}/${repo}.`,
+            translations: {
+              'pt-BR': `Issue aberta por @${login} (${iss.state === 'open' ? 'aberta' : 'fechada'}) em ${owner}/${repo}.`,
+            },
+          },
+          evidenceUrl: iss.html_url,
+          evidenceLabel: `Issue #${iss.number}`,
+          classification: 'verified_fact',
+        });
+      }
+
+      for (const cm of rawCommits.slice(0, 12)) {
+        const firstLine = (cm.commit.message ?? '').split('\n')[0]?.trim() || cm.sha.slice(0, 7);
+        const isDocs = /^docs(\(|:)|\breadme\b|\.md\b/i.test(firstLine);
+        items.push({
+          id: `fp-commit-${cm.sha.slice(0, 7)}`,
+          date: (cm.commit.author?.date ?? '').slice(0, 10) || new Date().toISOString().slice(0, 10),
+          type: isDocs ? 'documentation' : 'review',
+          title: firstLine.slice(0, 120),
+          description: {
+            default: `Verified commit ${cm.sha.slice(0, 7)} authored by @${login} in ${owner}/${repo}.`,
+            translations: {
+              'pt-BR': `Commit verificado ${cm.sha.slice(0, 7)} de autoria de @${login} em ${owner}/${repo}.`,
+            },
+          },
+          evidenceUrl: cm.html_url,
+          evidenceLabel: `commit ${cm.sha.slice(0, 7)}`,
+          classification: 'verified_fact',
+        });
+      }
+
+      items.sort((a, b) => b.date.localeCompare(a.date));
+
+      const dates = items.map((i) => i.date).filter(Boolean).sort();
+      const period =
+        dates.length >= 2
+          ? `${dates[0]!.slice(0, 4)}–${dates[dates.length - 1]!.slice(0, 4)}`
+          : dates[0]?.slice(0, 4) ?? '—';
+
+      const summaryEn =
+        items.length > 0
+          ? `Signed in as @${login} — showing ${rawCommits.length} recent commit(s), ${myPulls.length} pull request(s), and ${myIssues.length} issue(s) verified in ${owner}/${repo}.`
+          : `Signed in as @${login} — no authored commits, pull requests, or issues were found for your account in ${owner}/${repo} yet.`;
+      const summaryPt =
+        items.length > 0
+          ? `Conectado como @${login} — exibindo ${rawCommits.length} commit(s) recente(s), ${myPulls.length} pull request(s) e ${myIssues.length} issue(s) verificados em ${owner}/${repo}.`
+          : `Conectado como @${login} — nenhuma contribuição (commits, pull requests ou issues) de sua autoria foi encontrada em ${owner}/${repo} ainda.`;
+
+      return c.json({
+        footprint: {
+          username: login,
+          relationshipSummary: { default: summaryEn, translations: { 'pt-BR': summaryPt } },
+          period,
+          isIllustrative: false,
+          items,
+        },
+      });
+    } catch {
+      return c.json({ error: 'Unable to reach GitHub API to load your contributions.' }, 503);
     }
   });
 

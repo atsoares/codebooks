@@ -221,6 +221,8 @@ export interface StoryPage {
     caption: LocalizedText;
     language: string;
     code: string;
+    /** Optional localized versions of non-source-code text outlines (e.g. pt-BR). */
+    codeTranslations?: Record<string, string>;
   };
   tocEntries?: Array<{
     chapterId: string;

@@ -139,7 +139,7 @@ function renderPageMarkdown(page: StoryPage, lang?: string): string {
   if (page.codeSnippet) {
     lines.push(`**${resolveLocalizedText(page.codeSnippet.caption, lang)}:**`);
     lines.push('```' + (page.codeSnippet.language || 'text'));
-    lines.push(page.codeSnippet.code);
+    lines.push((lang ? page.codeSnippet.codeTranslations?.[lang] : undefined) ?? page.codeSnippet.code);
     lines.push('```');
     lines.push('');
   }

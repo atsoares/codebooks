@@ -6,29 +6,35 @@ import type { RawGitHubDataset } from '../github/githubClient';
 const DEFAULT_LLM_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const DEFAULT_LLM_MODEL = 'gemini-3.5-flash-lite';
-const MAX_INPUT_DOSSIER_CHARS = 20_000;
-const MAX_OUTPUT_TOKENS = 6500;
-const REQUEST_TIMEOUT_MS = 40_000;
+const MAX_INPUT_DOSSIER_CHARS = 22_000;
+const DEFAULT_MAX_OUTPUT_TOKENS = Math.max(
+  4000,
+  Number(process.env.LLM_MAX_OUTPUT_TOKENS ?? 12_000) || 12_000
+);
+const DEFAULT_REQUEST_TIMEOUT_MS = Math.max(
+  15_000,
+  Number(process.env.LLM_TIMEOUT_MS ?? 65_000) || 65_000
+);
 
 const ChapterRewriteSchema = z.object({
-  chapterNumber: z.string().min(1).max(6),
-  headlineEn: z.string().min(4).max(180),
-  headlinePt: z.string().min(4).max(200),
-  leadEn: z.string().min(10).max(320),
-  leadPt: z.string().min(10).max(360),
-  narrativeEn: z.string().min(30).max(900),
-  narrativePt: z.string().min(30).max(980),
-  deepDiveEn: z.string().min(20).max(800).optional(),
-  deepDivePt: z.string().min(20).max(880).optional(),
-  calloutTipEn: z.string().min(10).max(320).optional(),
-  calloutTipPt: z.string().min(10).max(360).optional(),
-  calloutWarningEn: z.string().min(10).max(320).optional(),
-  calloutWarningPt: z.string().min(10).max(360).optional(),
+  chapterNumber: z.coerce.string().min(1).max(6),
+  headlineEn: z.string().min(4).max(260),
+  headlinePt: z.string().min(4).max(280),
+  leadEn: z.string().min(10).max(560),
+  leadPt: z.string().min(10).max(600),
+  narrativeEn: z.string().min(20).max(1800),
+  narrativePt: z.string().min(20).max(1900),
+  deepDiveEn: z.string().min(15).max(1600).optional(),
+  deepDivePt: z.string().min(15).max(1700).optional(),
+  calloutTipEn: z.string().min(8).max(520).optional(),
+  calloutTipPt: z.string().min(8).max(560).optional(),
+  calloutWarningEn: z.string().min(8).max(520).optional(),
+  calloutWarningPt: z.string().min(8).max(560).optional(),
 });
 
 const LlmEditorialResponseSchema = z.object({
-  bookSubtitleEn: z.string().min(8).max(220).optional(),
-  bookSubtitlePt: z.string().min(8).max(240).optional(),
+  bookSubtitleEn: z.string().min(8).max(320).optional(),
+  bookSubtitlePt: z.string().min(8).max(340).optional(),
   chapters: z.array(ChapterRewriteSchema).min(1).max(16),
 });
 
@@ -125,7 +131,7 @@ export function buildCompactEvidenceDossier(
   dataset?: RawGitHubDataset
 ): string {
   const devEdition = book.editions.developer;
-  const chapters = devEdition.chapters.map((ch) => {
+  const chapters = devEdition.chapters.slice(0, 8).map((ch) => {
     const chapterPages = devEdition.pages.filter((p) => p.chapterId === ch.id);
     const bodyPage = chapterPages.find((p) => p.layout !== 'chapter-opening');
     return {
@@ -134,18 +140,20 @@ export function buildCompactEvidenceDossier(
       period: ch.period,
       category: ch.category,
       layout: bodyPage?.layout ?? 'technical',
-      introduction: ch.introduction.default,
-      architectureFlow: bodyPage?.architectureFlow ?? [],
+      introduction: ch.introduction.default.slice(0, 260),
+      architectureFlow: (bodyPage?.architectureFlow ?? []).slice(0, 5),
       evidenceLabels: (bodyPage?.evidence ?? []).slice(0, 4).map((e) => e.label),
     };
   });
 
-  const payload = {
+  // Always place `chapters` FIRST so large repositories (e.g. golang/go) NEVER lose their chapter map!
+  const buildPayload = (sourceSlice: number, readmeSlice: number, commitLimit: number) => ({
     repository: `${book.owner}/${book.repo}`,
     language: book.primaryLanguage,
     period: book.period,
     currentTitle: book.title.default,
-    readmeExcerpt: dataset?.readme?.slice(0, 2200) ?? book.description.default,
+    chapters,
+    readmeExcerpt: (dataset?.readme ?? book.description.default).slice(0, readmeSlice),
     manifest: dataset?.manifestSummary
       ? {
           file: dataset.manifestSummary.fileName,
@@ -153,42 +161,166 @@ export function buildCompactEvidenceDossier(
           scripts: dataset.manifestSummary.scripts.slice(0, 8),
         }
       : undefined,
-    stackFindings: (dataset?.stackInspection?.findings ?? []).map((f) => ({
+    stackFindings: (dataset?.stackInspection?.findings ?? []).slice(0, 8).map((f) => ({
       kind: f.kind,
       area: f.area,
       title: f.titleEn,
-      detail: f.detailEn,
+      detail: f.detailEn.slice(0, 200),
       file: f.evidenceFile,
     })),
-    sampledSourceCode: dataset?.stackInspection?.sampledSources
-      ? Object.fromEntries(
-          Object.entries(dataset.stackInspection.sampledSources)
-            .slice(0, 4)
-            .map(([file, code]) => [file, code.slice(0, 1800)])
-        )
-      : undefined,
+    sampledSourceCode:
+      sourceSlice > 0 && dataset?.stackInspection?.sampledSources
+        ? Object.fromEntries(
+            Object.entries(dataset.stackInspection.sampledSources)
+              .slice(0, 4)
+              .map(([file, code]) => [file, code.slice(0, sourceSlice)])
+          )
+        : undefined,
     recentCommits: (dataset?.commits ?? [])
-      .slice(0, 12)
-      .map((c) => `${(c.commit.author?.date ?? '').slice(0, 10)} ${c.sha.slice(0, 7)}: ${(c.commit.message ?? '').split('\n')[0]}`),
+      .slice(0, commitLimit)
+      .map(
+        (c) =>
+          `${(c.commit.author?.date ?? '').slice(0, 10)} ${c.sha.slice(0, 7)}: ${(c.commit.message ?? '').split('\n')[0]?.slice(0, 120)}`
+      ),
     topPullsAndIssues: [
-      ...(dataset?.pulls ?? []).slice(0, 6).map((p) => `PR #${p.number}: ${p.title}`),
-      ...(dataset?.issues ?? []).slice(0, 6).map((i) => `Issue #${i.number}: ${i.title}`),
+      ...(dataset?.pulls ?? []).slice(0, 6).map((p) => `PR #${p.number}: ${p.title.slice(0, 120)}`),
+      ...(dataset?.issues ?? []).slice(0, 6).map((i) => `Issue #${i.number}: ${i.title.slice(0, 120)}`),
     ],
-    chapters,
-  };
+  });
 
-  const json = JSON.stringify(payload, null, 2);
-  if (json.length <= MAX_INPUT_DOSSIER_CHARS) {
-    return json;
+  // Progressively trim auxiliary evidence before ever touching the `chapters` list
+  const budgets: Array<[number, number, number]> = [
+    [1800, 2200, 12],
+    [900, 1400, 8],
+    [400, 900, 6],
+    [0, 600, 4],
+  ];
+  for (const [srcLen, readmeLen, commitsLen] of budgets) {
+    const json = JSON.stringify(buildPayload(srcLen, readmeLen, commitsLen), null, 2);
+    if (json.length <= MAX_INPUT_DOSSIER_CHARS) {
+      return json;
+    }
   }
-  return `${json.slice(0, MAX_INPUT_DOSSIER_CHARS - 20)}\n/* truncated */`;
+  return JSON.stringify(buildPayload(0, 300, 2));
 }
 
-function extractJsonObject(raw: string): unknown {
+/**
+ * Extracts and repairs RFC-8259 JSON from an LLM response, including salvaging
+ * all completed chapters when a large repository response is truncated mid-stream.
+ */
+export function extractJsonObject(raw: string): unknown {
   const trimmed = raw.trim();
   const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = (fenced?.[1]?.trim() ?? trimmed).replace(/,\s*([}\]])/g, '$1');
-  return JSON.parse(candidate);
+  const inner = (fenced?.[1]?.trim() ?? trimmed).replace(/,\s*([}\]])/g, '$1');
+
+  try {
+    return JSON.parse(inner);
+  } catch {
+    // Try slicing from the first `{` to the last `}` in case of leading/trailing prose
+    const firstBrace = inner.indexOf('{');
+    const lastBrace = inner.lastIndexOf('}');
+    if (firstBrace !== -1 && lastBrace > firstBrace) {
+      const sliced = inner.slice(firstBrace, lastBrace + 1).replace(/,\s*([}\]])/g, '$1');
+      try {
+        return JSON.parse(sliced);
+      } catch {
+        // Fall through to truncated-chapters salvage below
+      }
+    }
+
+    // Truncated JSON salvage: find the `"chapters": [` array and close after the last complete chapter object
+    const startIdx = firstBrace !== -1 ? firstBrace : 0;
+    const fromStart = inner.slice(startIdx);
+    const chaptersKeyIdx = fromStart.indexOf('"chapters"');
+    if (chaptersKeyIdx !== -1) {
+      const arrayStart = fromStart.indexOf('[', chaptersKeyIdx);
+      if (arrayStart !== -1) {
+        let depth = 0;
+        let inString = false;
+        let escaped = false;
+        let lastCompleteObjEnd = -1;
+
+        for (let i = arrayStart + 1; i < fromStart.length; i++) {
+          const ch = fromStart[i]!;
+          if (inString) {
+            if (escaped) {
+              escaped = false;
+            } else if (ch === '\\') {
+              escaped = true;
+            } else if (ch === '"') {
+              inString = false;
+            }
+            continue;
+          }
+          if (ch === '"') {
+            inString = true;
+          } else if (ch === '{') {
+            depth += 1;
+          } else if (ch === '}') {
+            depth -= 1;
+            if (depth === 0) {
+              lastCompleteObjEnd = i;
+            }
+          }
+        }
+
+        if (lastCompleteObjEnd > arrayStart) {
+          const repaired = `${fromStart.slice(0, lastCompleteObjEnd + 1).replace(/,\s*$/, '')}]}`;
+          return JSON.parse(repaired);
+        }
+      }
+    }
+
+    throw new SyntaxError('Unable to parse or repair LLM JSON response');
+  }
+}
+
+/**
+ * Validates parsed JSON while tolerating individual malformed chapters (e.g. a single
+ * incomplete chapter) as long as at least 1 valid chapter rewrite is recovered.
+ */
+function parseTolerantLlmResponse(rawObj: unknown):
+  | { success: true; data: z.infer<typeof LlmEditorialResponseSchema> }
+  | { success: false; diagnostic: string } {
+  const strict = LlmEditorialResponseSchema.safeParse(rawObj);
+  if (strict.success) {
+    return { success: true, data: strict.data };
+  }
+  if (rawObj && typeof rawObj === 'object' && Array.isArray((rawObj as { chapters?: unknown }).chapters)) {
+    const obj = rawObj as {
+      bookSubtitleEn?: unknown;
+      bookSubtitlePt?: unknown;
+      chapters: unknown[];
+    };
+    const validChapters: Array<z.infer<typeof ChapterRewriteSchema>> = [];
+    for (const ch of obj.chapters) {
+      const res = ChapterRewriteSchema.safeParse(ch);
+      if (res.success) validChapters.push(res.data);
+    }
+    if (validChapters.length > 0) {
+      return {
+        success: true,
+        data: {
+          bookSubtitleEn:
+            typeof obj.bookSubtitleEn === 'string' && obj.bookSubtitleEn.length >= 8
+              ? obj.bookSubtitleEn.slice(0, 320)
+              : undefined,
+          bookSubtitlePt:
+            typeof obj.bookSubtitlePt === 'string' && obj.bookSubtitlePt.length >= 8
+              ? obj.bookSubtitlePt.slice(0, 340)
+              : undefined,
+          chapters: validChapters,
+        },
+      };
+    }
+  }
+  return {
+    success: false,
+    diagnostic: strict.error.issues
+      .slice(0, 2)
+      .map((i) => `${i.path.join('.')}: ${i.message}`)
+      .join('; '),
+  };
 }
 
 /**
@@ -346,22 +478,22 @@ export async function enhanceBookWithOneShotLlm(
       body: JSON.stringify({
         model,
         temperature: 0.3,
-        max_tokens: MAX_OUTPUT_TOKENS,
+        max_tokens: DEFAULT_MAX_OUTPUT_TOKENS,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userPrompt },
         ],
       }),
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      signal: AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS),
     };
 
     let res = await fetchFn(apiUrl, requestInit);
-    if (res.status === 503) {
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
       await new Promise((r) => setTimeout(r, 1800));
       res = await fetchFn(apiUrl, {
         ...requestInit,
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.timeout(DEFAULT_REQUEST_TIMEOUT_MS),
       });
     }
 
@@ -376,22 +508,41 @@ export async function enhanceBookWithOneShotLlm(
     }
 
     const json = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      choices?: Array<{ message?: { content?: string }; finish_reason?: string }>;
       usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
     };
 
-    const content = json.choices?.[0]?.message?.content;
+    const choice = json.choices?.[0];
+    const content = choice?.message?.content;
+    const finishReason = choice?.finish_reason ?? 'unknown';
     if (!content) {
-      return { book, enhanced: false, reason: 'invalid_schema', diagnostic: 'Empty choices[0].message.content' };
+      return {
+        book,
+        enhanced: false,
+        reason: 'invalid_schema',
+        diagnostic: `Empty choices[0].message.content (finish_reason=${finishReason})`,
+      };
     }
 
-    const parsed = LlmEditorialResponseSchema.safeParse(extractJsonObject(content));
+    let extracted: unknown;
+    try {
+      extracted = extractJsonObject(content);
+    } catch (parseErr) {
+      return {
+        book,
+        enhanced: false,
+        reason: 'upstream_error',
+        diagnostic: `JSON parse failed (finish_reason=${finishReason}, chars=${content.length}): ${parseErr instanceof Error ? parseErr.message : 'invalid JSON'}`,
+      };
+    }
+
+    const parsed = parseTolerantLlmResponse(extracted);
     if (!parsed.success) {
       return {
         book,
         enhanced: false,
         reason: 'invalid_schema',
-        diagnostic: parsed.error.issues.slice(0, 2).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        diagnostic: `${parsed.diagnostic} (finish_reason=${finishReason})`,
       };
     }
 
