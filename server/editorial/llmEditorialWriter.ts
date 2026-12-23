@@ -3,6 +3,10 @@ import { bilingual } from '../../src/lib/i18n';
 import type { EditorialCallout, StoryBook, StoryChapter, StoryPage } from '../../src/types/storybook';
 import type { RawGitHubDataset } from '../github/githubClient';
 import { classifyRepositoryArchetype } from './repositoryArchetype';
+import {
+  CURRENT_EDITORIAL_ENGINE_VERSION,
+  selectNarrativeArc,
+} from './narrativeArcs';
 
 const DEFAULT_LLM_API_URL =
   'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
@@ -457,6 +461,7 @@ function applyEditorialOverlay(
     editorialEngine: {
       mode: 'llm_editorial',
       model,
+      engineVersion: CURRENT_EDITORIAL_ENGINE_VERSION,
       generatedAt: new Date().toISOString(),
     },
     subtitle:
@@ -510,12 +515,15 @@ export async function enhanceBookWithOneShotLlm(
   const model = rawModel === 'gemini-2.5-flash' ? DEFAULT_LLM_MODEL : rawModel;
   const fetchFn = config?.fetchImpl ?? fetch;
 
+  const archetype = config?.dataset ? classifyRepositoryArchetype(config.dataset) : null;
+  const narrativeArc = selectNarrativeArc(archetype?.id);
   const dossier = buildCompactEvidenceDossier(book, config?.dataset);
   const systemPrompt = [
-    'You are a Principal Software Engineer writing a deeply didactic, publication-grade engineering book (fluent, narrative, mental-model-first prose like Martin Kleppmann or Robert Nystrom). Never mention external publisher or brand names in the output.',
-    'ADAPT TO THE REPOSITORY ARCHETYPE: Tailor your voice, chapter titles, and technical depth to the repository archetype and domain in the dossier (e.g., a systems engine should explain memory/concurrency/storage invariants; a web framework should explain request lifecycle, routing, and middleware; an AI agent harness should explain tool loops, sandboxing, and evals).',
+    'You are a Principal Software Engineer writing a deeply didactic, publication-grade engineering book. Never mention external publisher or brand names in the output.',
+    narrativeArc.promptDirective,
+    'ADAPT TO THE REPOSITORY ARCHETYPE: Tailor your voice, chapter titles, and technical depth to the repository archetype and domain in the dossier. Every repository must read like its own bespoke book — never a repeated generic template.',
     'BESPOKE CHAPTER TITLES: Invent specific, memorable chapter titles (`chapterTitleEn` / `chapterTitlePt`) grounded in the actual subsystems and mechanisms of THIS repository. NEVER repeat generic boilerplate titles like "Problem Space & Structural Identity" or "System Architecture & Module Map".',
-    'DIDACTIC ARC: For every chapter, teach a clear mental model following Problem -> Mechanism -> Trade-Off -> Explicit Conclusion. Never dump raw commit logs or trivial chore/rename/build commits without architectural meaning.',
+    'NO REPETITIVE CALLOUT SPAM: Only include optional `calloutTip` or `calloutWarning` when a chapter has a genuinely specific, non-obvious architectural insight from the dossier. Leave them omitted on routine chapters so the prose breathes naturally.',
     'Write BOTH crisp technical English (*En) AND natural, idiomatic Brazilian Portuguese (*Pt) in one single JSON response, keeping code identifiers/class names/endpoints in their original form.',
     'You are given REAL sampled source code, REAL README, REAL topLevelModules, REAL manifest dependencies, and REAL git commits/PRs/issues (with discussion excerpts) from the repository.',
     'DO NOT write generic filler. Name the ACTUAL classes, functions, endpoints, HTTP clients, libraries, and architectural trade-offs you see in the dossier.',

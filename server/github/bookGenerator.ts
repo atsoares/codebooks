@@ -8,7 +8,12 @@ import type {
 } from '../../src/types/storybook';
 import { composePerspectiveEdition } from '../editorial/bookComposer';
 import { runEditorialDiscovery } from '../editorial/discoveryEngine';
+import {
+  CURRENT_EDITORIAL_ENGINE_VERSION,
+  selectNarrativeArc,
+} from '../editorial/narrativeArcs';
 import { buildEditorialBookPlan } from '../editorial/planningEngine';
+import { classifyRepositoryArchetype } from '../editorial/repositoryArchetype';
 import { translateEditorialStringToPtBr } from '../editorial/ptBrEditorial';
 import { evaluateBookQuality } from '../editorial/qualityGate';
 import type { RawGitHubDataset } from './githubClient';
@@ -320,6 +325,32 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     })),
   };
 
+  const archetype = classifyRepositoryArchetype(dataset);
+  const narrativeArc = selectNarrativeArc(archetype.id);
+  const topModules = (dataset.topLevelEntries ?? [])
+    .filter((e) => e.type === 'dir' && !e.name.startsWith('.'))
+    .map((e) => e.name)
+    .slice(0, 5);
+  const accessibleOpening = narrativeArc.buildAccessibleOpening({
+    repoName,
+    primaryLanguage: repo.language ?? 'Markdown',
+    modules: topModules,
+  });
+
+  // Inject Layer-1 accessible intuition at the opening of Chapter 01 body page
+  const injectLayer1 = (pages: typeof developerEdition.pages) => {
+    let injected = false;
+    return pages.map((p) => {
+      if (!injected && p.chapterNumber === '01' && p.layout !== 'chapter-opening' && p.body) {
+        injected = true;
+        return { ...p, body: [accessibleOpening, ...p.body] };
+      }
+      return p;
+    });
+  };
+  developerEdition.pages = injectLayer1(developerEdition.pages);
+  productEdition.pages = injectLayer1(productEdition.pages);
+
   const ptTitle = translateEditorialStringToPtBr(title);
   const ptSubtitle = repo.description?.trim()
     ? translateEditorialStringToPtBr(subtitle)
@@ -351,6 +382,12 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     ),
     latestEvidenceDate,
     ...(authorEdition ? { authorEdition } : {}),
+    editorialEngine: {
+      mode: 'deterministic',
+      engineVersion: CURRENT_EDITORIAL_ENGINE_VERSION,
+      narrativeArc: narrativeArc.id,
+      generatedAt: new Date().toISOString(),
+    },
     qualityReport,
     limitations: limitations.map((l) => lt(l)),
     evidenceSummary: {
