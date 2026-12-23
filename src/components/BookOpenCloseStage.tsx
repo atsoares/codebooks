@@ -1,11 +1,15 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  computeLockedSpreadMetrics,
+  getStackBinding,
+} from '../lib/bookBinding';
+import {
   resolveLocalizedText,
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
-import { CoverArtwork } from './CoverArtwork';
 import { EditorialPageView } from './EditorialPageView';
+import { UnifiedBookCoverFace } from './UnifiedBookCoverFace';
 
 export interface BookOriginRect {
   left: number;
@@ -44,28 +48,14 @@ function easeOutCubic(t: number): number {
  * Uses live CoverArtwork and EditorialPageView on the swinging 3D leaves so
  * typography, colors, and content hand off 1:1 with zero flicker.
  */
-const LANG_ACCENT_COLORS: Record<string, string> = {
-  typescript: '#3B82F6',
-  javascript: '#F59E0B',
-  python: '#60A5FA',
-  rust: '#F97316',
-  ruby: '#E11D48',
-  go: '#06B6D4',
-  java: '#EF4444',
-  'c++': '#8B5CF6',
-  c: '#94A3B8',
-  elixir: '#A855F7',
-};
-
 function computeExactSpreadBox(): { width: number; height: number } {
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
   const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-  const availW = Math.max(540, Math.min(vw - 64, 1000));
-  const availH = Math.max(360, Math.min(vh - 178, 640));
-  const spreadAspect = 1.54;
-  const spreadW = Math.min(availW, Math.floor(availH * spreadAspect));
-  const spreadH = Math.floor(spreadW / spreadAspect);
-  return { width: spreadW + 24, height: spreadH + 24 };
+  const locked = computeLockedSpreadMetrics(vw, vh);
+  return {
+    width: locked.spreadWidth + 24,
+    height: locked.spreadHeight + 24,
+  };
 }
 
 export function BookOpenCloseStage({
@@ -233,18 +223,14 @@ export function BookOpenCloseStage({
     openProgress <= 0.5 ? 50 : 50 * (1 - Math.abs(Math.cos(openProgress * Math.PI)));
   const shadowWidthPct = 100 - shadowLeftPct;
 
-  const unifiedCoverColor = book.authorEdition?.coverColor ?? '#131823';
-  const langKey = (book.primaryLanguage ?? '').trim().toLowerCase();
-  const unifiedAccentColor =
-    book.authorEdition?.coverAccent ??
-    (langKey && LANG_ACCENT_COLORS[langKey]) ??
-    book.visual.coverAccent ??
-    '#60A5FA';
+  const binding = getStackBinding(book.primaryLanguage, `${book.owner}/${book.repo}`);
+  const unifiedCoverColor = book.authorEdition?.coverColor ?? binding.clothColor;
+  const unifiedAccentColor = book.authorEdition?.coverAccent ?? binding.ruleColor;
   const spreadBox = computeExactSpreadBox();
   const bookVars = {
     '--book-cover': unifiedCoverColor,
-    '--book-spine': unifiedCoverColor,
-    '--book-text': '#F9FAFB',
+    '--book-spine': book.authorEdition?.coverColor ?? binding.spineColor,
+    '--book-text': binding.isLightCloth && !book.authorEdition?.coverColor ? binding.inkColor : '#F4F1EA',
     '--book-accent': unifiedAccentColor,
     '--lang-color': unifiedAccentColor,
     '--cover-base': unifiedCoverColor,
@@ -314,38 +300,23 @@ export function BookOpenCloseStage({
               transform: `rotateY(${coverAngleDeg.toFixed(2)}deg)`,
             }}
           >
-            {/* Outer Front Hardcover — 1:1 identical to ProjectBookCover Dark Mode cover */}
-            <div className="book-anim-cover-front cb-cover-hardcover-face">
-              <span className="cb-cover-hardcover-bar" aria-hidden="true" />
-              <div className="coffee-table-spine-groove" aria-hidden="true" />
-              <div
-                className="book-anim-cover-sheen"
-                style={{ opacity: swingMid * 0.28 }}
-                aria-hidden="true"
+            {/* Outer Front Hardcover — 1:1 identical to UnifiedBookCoverFace across all screens */}
+            <div className="book-anim-cover-front">
+              <UnifiedBookCoverFace
+                title={resolveLocalizedText(book.title, readingLanguage)}
+                owner={book.owner}
+                repo={book.repo}
+                primaryLanguage={book.primaryLanguage}
+                period={book.period}
+                motif={book.visual.motif}
+                pageCount={book.editions.developer.pages.length}
+                isPrivate={book.isPrivate}
+                hasAuthorEdition={Boolean(book.authorEdition)}
+                customCoverColor={book.authorEdition?.coverColor}
+                customCoverAccent={book.authorEdition?.coverAccent}
+                sheenOpacity={swingMid * 0.28}
+                className="book-anim-unified-cover"
               />
-              <div className="coffee-table-top">
-                <span className="cb-cover-hardcover-lang">
-                  {book.primaryLanguage.toUpperCase()}
-                </span>
-                <span className="coffee-table-period">{book.period}</span>
-              </div>
-
-              <div className="coffee-table-artwork-wrap cb-cover-hardcover-art">
-                <CoverArtwork
-                  motif={book.visual.motif}
-                  accent={unifiedAccentColor}
-                  className="coffee-table-artwork"
-                />
-              </div>
-
-              <div className="coffee-table-bottom">
-                <h1 className="coffee-table-title">
-                  {resolveLocalizedText(book.title, readingLanguage)}
-                </h1>
-                <p className="cb-cover-hardcover-slug">
-                  {book.owner} / {book.repo}
-                </p>
-              </div>
             </div>
 
             {/* Inner Back Face of Front Cover (live left page swings down cleanly) */}

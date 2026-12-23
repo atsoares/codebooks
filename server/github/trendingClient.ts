@@ -5,6 +5,13 @@
  * NEVER breaks offline or under upstream HTML changes.
  */
 
+import {
+  ALL_CURATED_COLLECTIONS,
+  LEGACY_COLLECTION_ALIASES,
+  type CollectionKind,
+  type GitHubCollectionCategory,
+} from './collectionsCatalog';
+
 export interface TrendingRepoItem {
   rank: number;
   owner: string;
@@ -12,6 +19,8 @@ export interface TrendingRepoItem {
   fullName: string;
   title: string;
   description: string;
+  descriptionPt?: string;
+  studyStage?: 'foundation' | 'production' | 'frontier';
   language: string;
   stars: number;
   starsToday?: number;
@@ -21,6 +30,8 @@ export interface TrendingRepoItem {
 
 export interface GitHubCollectionSummary {
   slug: string;
+  kind: CollectionKind;
+  category?: GitHubCollectionCategory;
   title: string;
   titlePt: string;
   kicker: string;
@@ -28,6 +39,8 @@ export interface GitHubCollectionSummary {
   descriptionPt: string;
   accentColor: string;
   sourceUrl: string;
+  updatedTag?: string;
+  itemCount?: number;
 }
 
 export interface GitHubCollectionDetail extends GitHubCollectionSummary {
@@ -249,62 +262,17 @@ const FALLBACK_TRENDING_REPOS: TrendingRepoItem[] = [
   },
 ];
 
-export const CURATED_COLLECTIONS: GitHubCollectionSummary[] = [
-  {
-    slug: 'backend-apis',
-    title: 'Backend & APIs',
-    titlePt: 'Backend & APIs',
-    kicker: 'CAREER TRACK · BACKEND & APIS',
-    description: 'Web frameworks, HTTP engines, API gateways, ORMs, and service architecture.',
-    descriptionPt: 'Frameworks web, motores HTTP, gateways de API, ORMs e arquitetura de serviços.',
-    accentColor: '#3B82F6',
-    sourceUrl: 'https://github.com/topics/backend',
-  },
-  {
-    slug: 'system-design-infra',
-    title: 'System Design & Infra',
-    titlePt: 'System Design & Infra',
-    kicker: 'CAREER TRACK · SYSTEMS & INFRA',
-    description: 'Distributed storage, databases, compilers, containers, and high-throughput runtimes.',
-    descriptionPt: 'Armazenamento distribuído, bancos de dados, compiladores, containers e runtimes de alta performance.',
-    accentColor: '#F97316',
-    sourceUrl: 'https://github.com/collections/programming-languages',
-  },
-  {
-    slug: 'ai-agentic-engineering',
-    title: 'AI & Agentic Engineering',
-    titlePt: 'Engenharia de IA & Agentes',
-    kicker: 'CAREER TRACK · AI & AGENTS',
-    description: 'Coding agents, Model Context Protocol servers, evaluation harnesses, and deterministic AI tooling.',
-    descriptionPt: 'Agentes de código, servidores MCP, harnesses de avaliação e ferramentas determinísticas de IA.',
-    accentColor: '#A855F7',
-    sourceUrl: 'https://github.com/trending',
-  },
-  {
-    slug: 'frontend-ui-architecture',
-    title: 'Frontend & UI Architecture',
-    titlePt: 'Arquitetura Frontend & UI',
-    kicker: 'CAREER TRACK · FRONTEND & UI',
-    description: 'UI libraries, build tools, design systems, editors, and browser rendering internals.',
-    descriptionPt: 'Bibliotecas de UI, build tools, design systems, editores e arquitetura de renderização no navegador.',
-    accentColor: '#06B6D4',
-    sourceUrl: 'https://github.com/collections/front-end-javascript-frameworks',
-  },
-  {
-    slug: 'made-in-brazil',
-    title: 'Made in Brazil',
-    titlePt: 'Made in Brazil',
-    kicker: 'COLLECTION · MADE IN BRAZIL',
-    description: 'Open-source projects created by Brazilian developers (github.com/collections/made-in-brazil).',
-    descriptionPt: 'Projetos open-source criados por desenvolvedores brasileiros (github.com/collections/made-in-brazil).',
-    accentColor: '#10B981',
-    sourceUrl: 'https://github.com/collections/made-in-brazil',
-  },
-];
+export const CURATED_COLLECTIONS: GitHubCollectionSummary[] = ALL_CURATED_COLLECTIONS.map(
+  ({ curatedItems, ...summary }) => ({
+    ...summary,
+    itemCount: curatedItems?.length,
+  })
+);
 
 const COLLECTION_SLUG_ALIASES: Record<string, string> = {
-  'agentic-mcp': 'ai-agentic-engineering',
-  'systems-infra': 'system-design-infra',
+  ...LEGACY_COLLECTION_ALIASES,
+  'agentic-mcp': 'ai-systems-infra',
+  'systems-infra': 'devops-cloud-native',
 };
 
 const COLLECTION_FALLBACKS: Record<string, TrendingRepoItem[]> = {
@@ -626,13 +594,24 @@ export async function fetchGitHubCollection(
   options?: { fetchImpl?: typeof fetch }
 ): Promise<GitHubCollectionDetail | null> {
   const canonicalSlug = COLLECTION_SLUG_ALIASES[slug] ?? slug;
-  const meta = CURATED_COLLECTIONS.find((c) => c.slug === canonicalSlug);
-  if (!meta) return null;
+  const catalogEntry = ALL_CURATED_COLLECTIONS.find((c) => c.slug === canonicalSlug);
+  if (!catalogEntry) return null;
+
+  const { curatedItems, ...meta } = catalogEntry;
+
+  // Career tracks return their living curated study roadmap immediately
+  if (catalogEntry.kind === 'career' && curatedItems && curatedItems.length > 0) {
+    return {
+      ...meta,
+      itemCount: curatedItems.length,
+      items: curatedItems.map((item, idx) => ({ ...item, rank: idx + 1 })),
+    };
+  }
 
   const now = Date.now();
   const cached = cachedCollections.get(canonicalSlug);
   if (cached && now - cached.fetchedAt < COLLECTION_TTL_MS) {
-    return { ...meta, items: cached.items };
+    return { ...meta, itemCount: cached.items.length, items: cached.items };
   }
 
   const fetchFn = options?.fetchImpl ?? fetch;
@@ -647,9 +626,9 @@ export async function fetchGitHubCollection(
       if (res.ok) {
         const html = await res.text();
         const parsed = parseGitHubCollectionHtml(html);
-        if (parsed.length >= 3) {
+        if (parsed.length >= 2) {
           cachedCollections.set(canonicalSlug, { items: parsed, fetchedAt: now });
-          return { ...meta, items: parsed };
+          return { ...meta, itemCount: parsed.length, items: parsed };
         }
       }
     } catch {
@@ -657,11 +636,12 @@ export async function fetchGitHubCollection(
     }
   }
 
-  const fallbackItems = (COLLECTION_FALLBACKS[canonicalSlug] ?? FALLBACK_TRENDING_REPOS.slice(0, 4)).map(
-    (item, idx) => ({ ...item, rank: idx + 1 })
-  );
+  const fallbackItems = (
+    COLLECTION_FALLBACKS[canonicalSlug] ?? FALLBACK_TRENDING_REPOS.slice(0, 4)
+  ).map((item, idx) => ({ ...item, rank: idx + 1 }));
   return {
     ...meta,
+    itemCount: fallbackItems.length,
     items: fallbackItems,
   };
 }

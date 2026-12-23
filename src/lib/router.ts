@@ -16,6 +16,7 @@ export type AppRoute =
   | { kind: 'library' }
   | { kind: 'my-shelf' }
   | { kind: 'explore' }
+  | { kind: 'collections' }
   | { kind: 'collection'; slug: string }
   | { kind: 'profile'; username: string }
   | { kind: 'cover'; owner: string; repo: string }
@@ -39,6 +40,10 @@ export function parseAppRoute(pathname: string, search = ''): AppRoute {
   const shareMatch = cleanPath.match(/^\/share\/([^/]+)$/);
   if (shareMatch?.[1]) {
     return { kind: 'share', token: decodeURIComponent(shareMatch[1]) };
+  }
+
+  if (cleanPath === '/collections') {
+    return { kind: 'collections' };
   }
 
   const collectionMatch = cleanPath.match(/^\/collections\/([^/]+)$/);
@@ -89,6 +94,8 @@ export function buildRoutePath(route: AppRoute): string {
       return '/my-shelf';
     case 'explore':
       return '/explore';
+    case 'collections':
+      return '/collections';
     case 'collection':
       return `/collections/${encodeURIComponent(route.slug)}`;
     case 'profile':

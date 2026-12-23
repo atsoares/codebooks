@@ -19,6 +19,8 @@ export interface TrendingRepoItem {
   fullName: string;
   title: string;
   description: string;
+  descriptionPt?: string;
+  studyStage?: 'foundation' | 'production' | 'frontier';
   language: string;
   stars: number;
   starsToday?: number;
@@ -26,8 +28,18 @@ export interface TrendingRepoItem {
   motif: 'constellation' | 'blueprint-grid' | 'waveform' | 'editorial-lines' | 'monolith';
 }
 
+export type CollectionKind = 'career' | 'github';
+export type GitHubCollectionCategory =
+  | 'engineering'
+  | 'ai-data'
+  | 'learning'
+  | 'games-creative'
+  | 'made-in-world';
+
 export interface GitHubCollectionSummary {
   slug: string;
+  kind: CollectionKind;
+  category?: GitHubCollectionCategory;
   title: string;
   titlePt: string;
   kicker: string;
@@ -35,6 +47,8 @@ export interface GitHubCollectionSummary {
   descriptionPt: string;
   accentColor: string;
   sourceUrl: string;
+  updatedTag?: string;
+  itemCount?: number;
 }
 
 export interface GitHubCollectionDetail extends GitHubCollectionSummary {

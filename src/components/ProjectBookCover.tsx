@@ -15,8 +15,8 @@ import { AuthorEditionStudio } from './AuthorEditionStudio';
 import type { BookOriginRect } from './BookOpenCloseStage';
 import { CodebooksLogo } from './CodebooksLogo';
 import { ColophonDrawer } from './ColophonDrawer';
-import { CoverArtwork } from './CoverArtwork';
 import { ThemeToggle } from './ThemeToggle';
+import { UnifiedBookCoverFace } from './UnifiedBookCoverFace';
 
 interface ProjectBookCoverProps {
   book: StoryBook;
@@ -283,36 +283,20 @@ export function ProjectBookCover({
               aria-label={`Open ${bookTitle}`}
             >
               <div className="coffee-table-pages" aria-hidden="true" />
-              <div className="coffee-table-cover cb-cover-hardcover-face">
-                <div className="coffee-table-spine-groove" aria-hidden="true" />
-
-                <div className="coffee-table-top">
-                  <span className="cb-cover-hardcover-lang">
-                    {book.primaryLanguage.toUpperCase()}
-                  </span>
-                  <span className="cb-cover-emblem-box" aria-hidden="true">
-                    &lt;/&gt;
-                  </span>
-                </div>
-
-                <div className="coffee-table-artwork-wrap cb-cover-hardcover-art">
-                  <CoverArtwork
-                    motif={book.visual.motif}
-                    accent={clothAccent}
-                    className="coffee-table-artwork"
-                  />
-                  <span className="cb-cover-float-pill">
-                    {isPt ? '+ Abrir Livro +' : '+ Open Book +'}
-                  </span>
-                </div>
-
-                <div className="coffee-table-bottom">
-                  <h2 className="coffee-table-title">{bookTitle}</h2>
-                  <p className="cb-cover-hardcover-slug">
-                    {book.owner} / {book.repo} · {devPages.length}p
-                  </p>
-                </div>
-              </div>
+              <UnifiedBookCoverFace
+                title={bookTitle}
+                owner={book.owner}
+                repo={book.repo}
+                primaryLanguage={book.primaryLanguage}
+                period={book.period}
+                motif={book.visual.motif}
+                pageCount={devPages.length}
+                isPrivate={book.isPrivate}
+                hasAuthorEdition={Boolean(book.authorEdition)}
+                customCoverColor={customCoverColor}
+                customCoverAccent={book.authorEdition?.coverAccent}
+                className="coffee-table-cover cb-cover-hardcover-face"
+              />
             </button>
           </div>
           <p className="cb-details-ratio-caption">

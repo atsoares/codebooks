@@ -8,7 +8,7 @@ import {
   resolveLocalizedText,
   type LibraryBookSummary,
 } from '../types/storybook';
-import { CoverArtwork } from './CoverArtwork';
+import { UnifiedBookCoverFace } from './UnifiedBookCoverFace';
 
 interface StripeSpineShelfProps {
   books: LibraryBookSummary[];
@@ -19,10 +19,11 @@ interface StripeSpineShelfProps {
 }
 
 /**
- * Stripe Press-inspired horizontal hardcover spine shelf (Artboard 20).
+ * Stripe Press-inspired horizontal hardcover spine shelf.
  * - Uniform height across every book; variable spine thickness (40px–88px).
- * - Muted archival cloth & paper palettes mapped by primary stack.
- * - Clicking a spine pivots it into a locked 2:3 front cover with quick action pills.
+ * - Strict 2:3 front cover width computed mathematically from shelf height (never square on mobile).
+ * - Zero horizontal scrollbar; zero floating overlay buttons.
+ * - Click spine -> pivots to front cover; click front cover -> opens closed book details.
  */
 export function StripeSpineShelf({
   books,
@@ -37,7 +38,6 @@ export function StripeSpineShelf({
     () => selectedBookId ?? books[0]?.id ?? null
   );
 
-  // Keep activeId valid whenever the filtered/sorted book list changes
   useEffect(() => {
     if (books.length === 0) {
       setActiveId(null);
@@ -96,7 +96,7 @@ export function StripeSpineShelf({
         </span>
       </div>
 
-      {/* Shelf Stage */}
+      {/* Shelf Stage (Zero visible scrollbar) */}
       <div className="cb-spine-stage">
         <button
           type="button"
@@ -129,65 +129,26 @@ export function StripeSpineShelf({
 
             if (isSelected) {
               return (
-                <div
+                <button
                   key={book.id}
-                  className={`cb-spine-cover-card${binding.isLightCloth ? ' is-light-cloth' : ''}`}
-                  data-motif={binding.motif}
-                  style={clothStyle}
+                  type="button"
+                  className="cb-spine-cover-btn"
+                  onClick={() => onOpenBookDetails(book)}
+                  aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
+                  title={isPt ? `Abrir ${titleText}` : `Open ${titleText}`}
                 >
-                  <div className="cb-spine-cover-top">
-                    <span className="cb-spine-cover-eyebrow">
-                      {book.owner.toUpperCase()} / {book.repo.toUpperCase()} · {book.period}
-                    </span>
-                    <span className="cb-spine-emblem" aria-hidden="true">
-                      &lt;/&gt;
-                    </span>
-                  </div>
-
-                  <div className="cb-spine-cover-center">
-                    <div className="cb-spine-cover-art" aria-hidden="true">
-                      <CoverArtwork
-                        motif={book.visual.motif}
-                        accent={binding.ruleColor}
-                        className="cb-spine-artwork-svg"
-                      />
-                    </div>
-                    <div className="cb-spine-cover-pills">
-                      <button
-                        type="button"
-                        className="cb-spine-pill is-secondary"
-                        onClick={() => onOpenBookDetails(book)}
-                      >
-                        {isPt ? '+ Detalhes +' : '+ Details +'}
-                      </button>
-                      <button
-                        type="button"
-                        className="cb-spine-pill is-primary"
-                        onClick={() => onOpenBookDetails(book)}
-                        aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
-                      >
-                        {book.isPrivate
-                          ? isPt
-                            ? '+ Autorizar +'
-                            : '+ Authorize +'
-                          : isPt
-                            ? '+ Abrir Livro +'
-                            : '+ Open Book +'}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="cb-spine-cover-bottom">
-                    <div className="cb-spine-cover-title-group">
-                      <strong className="cb-spine-cover-title">{titleText}</strong>
-                      <span className="cb-spine-cover-sub">
-                        {book.primaryLanguage}
-                        {book.isPrivate ? ' · PRIV' : book.hasAuthorEdition ? ' · ★' : ''}
-                      </span>
-                    </div>
-                    <span className="cb-spine-cover-owner">{book.owner}</span>
-                  </div>
-                </div>
+                  <UnifiedBookCoverFace
+                    title={titleText}
+                    owner={book.owner}
+                    repo={book.repo}
+                    primaryLanguage={book.primaryLanguage}
+                    period={book.period}
+                    motif={book.visual.motif}
+                    isPrivate={book.isPrivate}
+                    hasAuthorEdition={book.hasAuthorEdition}
+                    className="cb-spine-cover-face"
+                  />
+                </button>
               );
             }
 
