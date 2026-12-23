@@ -14,6 +14,7 @@ import {
 import { AuthorEditionStudio } from './AuthorEditionStudio';
 import type { BookOriginRect } from './BookOpenCloseStage';
 import { CodebooksLogo } from './CodebooksLogo';
+import { SiteFooter } from './SiteFooter';
 import { ColophonDrawer } from './ColophonDrawer';
 import { ThemeToggle } from './ThemeToggle';
 import { UnifiedBookCoverFace } from './UnifiedBookCoverFace';
@@ -557,6 +558,13 @@ export function ProjectBookCover({
             </div>
           </div>
         </section>
+      </div>
+
+      <div className="cb-container">
+        <SiteFooter
+          readingLanguage={readingLanguage}
+          onNavigateExplore={onBackToLibrary}
+        />
       </div>
 
       {showColophon && (

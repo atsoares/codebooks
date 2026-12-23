@@ -3,6 +3,7 @@ import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import { fetchMyFootprint, type AuthUserProfile } from '../lib/storybookApi';
 import { resolveLocalizedText, type MyFootprintData, type StoryBook } from '../types/storybook';
 import { CodebooksLogo } from './CodebooksLogo';
+import { SiteFooter } from './SiteFooter';
 import { ThemeToggle } from './ThemeToggle';
 
 interface MyFootprintViewProps {
@@ -275,6 +276,12 @@ export function MyFootprintView({
           </p>
         </footer>
       </main>
+      <div className="cb-container">
+        <SiteFooter
+          readingLanguage={readingLanguage}
+          onNavigateExplore={onBackToLibrary}
+        />
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import {
   resolveLocalizedText,
   type LibraryBookSummary,
 } from '../types/storybook';
-import { uiCopy, type ReadingLanguage } from '../lib/i18n';
+import { type ReadingLanguage } from '../lib/i18n';
 import {
   fetchCollectionDetail,
   fetchCollections,
@@ -19,8 +19,9 @@ import {
 } from '../lib/storybookApi';
 import { CodebooksLogo } from './CodebooksLogo';
 import { CoverArtwork } from './CoverArtwork';
+import { SiteFooter } from './SiteFooter';
+import { SiteOverflowMenu } from './SiteOverflowMenu';
 import { StripeSpineShelf } from './StripeSpineShelf';
-import { ThemeToggle } from './ThemeToggle';
 import { getStackBinding } from '../lib/bookBinding';
 
 type SortMode = 'recent' | 'chronological' | 'category' | 'custom';
@@ -182,8 +183,6 @@ export function DeveloperLibrary({
   const [shelfDisplayMode, setShelfDisplayMode] = useState<'spines' | 'grid'>('spines');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
-  const [showUserMenu, setShowUserMenu] = useState(false);
-  const userMenuRef = useRef<HTMLDivElement | null>(null);
   const [trendingRepos, setTrendingRepos] = useState<TrendingRepoItem[]>([]);
   const [selectedTrendingId, setSelectedTrendingId] = useState<string | null>(null);
   const [showAllTrending, setShowAllTrending] = useState(false);
@@ -232,24 +231,6 @@ export function DeveloperLibrary({
     (shelfSource === 'my-github' && Boolean(authUser));
   const shelfOwnerProfile =
     shelfSource === 'public-profile' ? viewingProfile : shelfSource === 'my-github' ? authUser : null;
-
-  useEffect(() => {
-    if (!showUserMenu) return;
-    const onPointer = (e: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(e.target as Node)) {
-        setShowUserMenu(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowUserMenu(false);
-    };
-    document.addEventListener('mousedown', onPointer);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onPointer);
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [showUserMenu]);
 
   useEffect(() => {
     if (isDedicatedShelf && typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
@@ -406,78 +387,30 @@ export function DeveloperLibrary({
           </div>
 
           <nav className="cb-topbar-nav" aria-label="Library controls">
-            <ThemeToggle compact />
-
             {authUser ? (
-              <div className="cb-user-menu-wrap" ref={userMenuRef}>
-                <button
-                  type="button"
-                  className="cb-avatar-trigger"
-                  aria-haspopup="menu"
-                  aria-expanded={showUserMenu}
-                  onClick={() => setShowUserMenu((v) => !v)}
-                >
-                  {authUser.avatarUrl ? (
-                    <img
-                      src={authUser.avatarUrl}
-                      alt={`@${authUser.login}`}
-                      className="cb-avatar-img"
-                    />
-                  ) : (
-                    <span className="cb-avatar-fallback" aria-hidden="true">
-                      {authUser.login.slice(0, 1).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="cb-avatar-handle">@{authUser.login}</span>
-                  <span className="cb-avatar-caret" aria-hidden="true">▾</span>
-                </button>
-
-                {showUserMenu && (
-                  <div className="reader-more-menu cb-user-dropdown" role="menu">
-                    {onChangeReadingLanguage && (
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="reader-more-item"
-                        onClick={() => {
-                          setShowUserMenu(false);
-                          onChangeReadingLanguage(readingLanguage === 'pt-BR' ? 'en' : 'pt-BR');
-                        }}
-                      >
-                        {readingLanguage === 'pt-BR'
-                          ? 'Idioma: Português → English'
-                          : 'Language: English → Português'}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="reader-more-item"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        onShareLibrary();
-                      }}
-                    >
-                      {isPt ? 'Copiar link da estante' : 'Copy shelf link'}
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="reader-more-item"
-                      onClick={() => {
-                        setShowUserMenu(false);
-                        void onLogout();
-                      }}
-                    >
-                      {uiCopy(readingLanguage).signOut}
-                    </button>
-                  </div>
+              <button
+                type="button"
+                className="cb-avatar-trigger cb-avatar-clean"
+                onClick={() => void onLoadMyGitHubShelf()}
+                title={`@${authUser.login}`}
+              >
+                {authUser.avatarUrl ? (
+                  <img
+                    src={authUser.avatarUrl}
+                    alt={`@${authUser.login}`}
+                    className="cb-avatar-img"
+                  />
+                ) : (
+                  <span className="cb-avatar-fallback" aria-hidden="true">
+                    {authUser.login.slice(0, 1).toUpperCase()}
+                  </span>
                 )}
-              </div>
+                <span className="cb-avatar-handle">@{authUser.login}</span>
+              </button>
             ) : (
               <button
                 type="button"
-                className="cb-nav-cta"
+                className="cb-nav-cta cb-nav-cta-clean"
                 onClick={() => {
                   setShowLoginModal(true);
                   if (!oauthConfigured) {
@@ -485,9 +418,27 @@ export function DeveloperLibrary({
                   }
                 }}
               >
-                {uiCopy(readingLanguage).signInGithub}
+                {isPt ? 'Entrar' : 'Sign in'}
               </button>
             )}
+
+            <SiteOverflowMenu
+              readingLanguage={readingLanguage}
+              authUser={authUser}
+              onChangeReadingLanguage={onChangeReadingLanguage}
+              onShareLibrary={authUser ? onShareLibrary : undefined}
+              onLogout={authUser ? onLogout : undefined}
+              onRequestSignIn={
+                !authUser
+                  ? () => {
+                      setShowLoginModal(true);
+                      if (!oauthConfigured) {
+                        void onRecheckAuth?.();
+                      }
+                    }
+                  : undefined
+              }
+            />
           </nav>
         </div>
       </header>
@@ -1327,25 +1278,31 @@ export function DeveloperLibrary({
           </section>
         )}
 
-        {/* Minimalist Open-Source Footer (GitHub & Privacy only) */}
-        <footer className="cb-footer" aria-label="Site footer">
-          <span className="cb-footer-copy">
-            codebooks.dev · {isPt ? 'Open-Source (MIT)' : 'Open-Source (MIT)'}
-          </span>
-          <div className="cb-footer-links">
-            <a
-              href="https://github.com/atsoares/codebooks"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="cb-footer-link"
-            >
-              GitHub ↗
-            </a>
-            <a href="/privacy" className="cb-footer-link">
-              {isPt ? 'Privacidade' : 'Privacy'}
-            </a>
-          </div>
-        </footer>
+        <SiteFooter
+          readingLanguage={readingLanguage}
+          authUser={authUser}
+          onNavigateExplore={onResetToDefaultLibrary}
+          onNavigateMyShelf={
+            authUser
+              ? () => void onLoadMyGitHubShelf()
+              : () => {
+                  setShowLoginModal(true);
+                  if (!oauthConfigured) {
+                    void onRecheckAuth?.();
+                  }
+                }
+          }
+          onNavigateCollections={onOpenCollections}
+          onOpenCodebooksBook={() => {
+            void onAnalyzeRepo('https://github.com/atsoares/codebooks');
+          }}
+          onRequestSignIn={() => {
+            setShowLoginModal(true);
+            if (!oauthConfigured) {
+              void onRecheckAuth?.();
+            }
+          }}
+        />
       </div>
 
       {/* GitHub Login & Privacy Architecture Modal */}
