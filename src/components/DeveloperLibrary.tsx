@@ -425,6 +425,10 @@ export function DeveloperLibrary({
             <SiteOverflowMenu
               readingLanguage={readingLanguage}
               authUser={authUser}
+              activeNav={shelfSource === 'my-github' ? 'my-shelf' : 'explore'}
+              onNavigateExplore={onResetToDefaultLibrary}
+              onNavigateCollections={onOpenCollections ? () => onOpenCollections(null) : undefined}
+              onNavigateMyShelf={authUser ? () => void onLoadMyGitHubShelf() : undefined}
               onChangeReadingLanguage={onChangeReadingLanguage}
               onShareLibrary={authUser ? onShareLibrary : undefined}
               onLogout={authUser ? onLogout : undefined}
