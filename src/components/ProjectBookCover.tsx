@@ -208,7 +208,9 @@ export function ProjectBookCover({
             </button>
             <span className="cb-topbar-divider" aria-hidden="true" />
             <button type="button" className="cb-nav-btn cb-esc-back-btn" onClick={onBackToLibrary}>
-              ← [ESC] {isPt ? 'Voltar à Estante' : 'Back to Shelf'}
+              ← <span className="cb-esc-key-hint">[ESC] </span>
+              <span className="cb-esc-back-label">{isPt ? 'Voltar à Estante' : 'Back to Shelf'}</span>
+              <span className="cb-esc-back-short">{isPt ? 'Estante' : 'Shelf'}</span>
             </button>
           </div>
 
