@@ -121,7 +121,12 @@ const EXACT_PHRASES: Record<string, string> = {
 };
 
 const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
-  // Chapter titles
+  // Chapter titles (v3 concrete + legacy v2 patterns)
+  [/^(.+?): Core Mission & (.+?) Architecture$/, (_, name, lang) => `${name}: Missão Central & Arquitetura em ${lang}`],
+  [/^([A-Z0-9]+ )?Dependencies & Module Boundaries in (.+)$/, (_, eco, name) => `Dependências ${eco ? `(${eco.trim()}) ` : ''}& Fronteiras de Módulos em ${name}`],
+  [/^How (.+?) Evolved \((.+?)\)$/, (_, name, span) => `Como ${name} Evoluiu (${span})`],
+  [/^Engineering Debates & Maintainer Decisions in (.+)$/, (_, name) => `Debates de Engenharia & Decisões dos Mantenedores em ${name}`],
+  [/^Rejected Proposals & Scope Boundaries in (.+)$/, (_, name) => `Propostas Recusadas & Limites de Escopo em ${name}`],
   [/^The Problem Space & Structural Identity of (.+)$/, (_, name) => `O Espaço do Problema & Identidade Estrutural de ${name}`],
   [/^Long-Running Migrations & Architectural Rewrites(.*)$/, (_, rest) => `Migrações de Longa Duração & Reescritas Arquiteturais${rest}`],
   [/^Domain & Concept Renames: How (.+?)'s Vocabulary Evolved(.*)$/, (_, name, rest) => `Renomeações de Domínio & Conceitos: Como o Vocabulário de ${name} Evoluiu${rest}`],

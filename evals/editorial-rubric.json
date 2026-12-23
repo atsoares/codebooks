@@ -1,0 +1,84 @@
+{
+  "version": "1.0.0",
+  "purpose": "Principle-driven editorial quality rubric for Codebooks. Evaluates WHY a generated book teaches a developer to understand a repository (architecture, trade-offs, mental models) versus WHY a book feels generic, bureaucratic, or repetitive.",
+  "dimensions": [
+    {
+      "id": "title_specificity",
+      "name": "Title Specificity & Book Identity",
+      "maxScore": 20,
+      "whyItMatters": "Chapter titles should belong uniquely to this repository's subsystems, decisions, and domain — never interchangeable boilerplate that could fit any GitHub repo."
+    },
+    {
+      "id": "didactic_synthesis",
+      "name": "Didactic Synthesis & Conclusions",
+      "maxScore": 20,
+      "whyItMatters": "Every chapter must teach a clear mental model and reach an explicit takeaway/conclusion (why a decision was made, what problem it solved, what trade-off it accepted), rather than dumping raw commit lists."
+    },
+    {
+      "id": "zero_bureaucratic_noise",
+      "name": "Zero Bureaucratic Noise & Log-Dumps",
+      "maxScore": 20,
+      "whyItMatters": "Pages built out of trivial chore/rename/build commits or repetitive disclaimers ('chronological sequence, not proven direct causation') destroy reading flow and add zero architectural understanding."
+    },
+    {
+      "id": "architectural_concreteness",
+      "name": "Architectural Concreteness",
+      "maxScore": 15,
+      "whyItMatters": "Strong engineering books name real modules, runtimes, protocols, entrypoints, dependencies, and data flows from the codebase so the reader builds an actionable mental map."
+    },
+    {
+      "id": "language_purity",
+      "name": "Target Language Purity",
+      "maxScore": 15,
+      "whyItMatters": "When reading in PT-BR, mixing English engine glue ('followed commit X in Y (chronological sequence...)') breaks immersion and makes the book feel machine-stitched."
+    },
+    {
+      "id": "cross_book_diversity",
+      "name": "Cross-Book Structural Diversity",
+      "maxScore": 10,
+      "whyItMatters": "Reading a compiler, a web framework, and a UI library should feel like three genuinely distinct engineering books, not the same template with a swapped repository name."
+    }
+  ],
+  "goodPatterns": [
+    {
+      "id": "GOOD-01",
+      "principle": "Mental-model-first chapter titles",
+      "whyGood": "Names the actual mechanism or architectural tension of the repository so the Table of Contents already teaches how the system is organized.",
+      "example": "O Scheduler M:N e a Multiplexação de Goroutines (golang/go) · Isolamento do Extension Host via IPC (microsoft/vscode)"
+    },
+    {
+      "id": "GOOD-02",
+      "principle": "Cause -> Mechanism -> Trade-Off -> Conclusion arc",
+      "whyGood": "Starts from a real engineering constraint, explains how the codebase solves it using concrete files/abstractions, and states the trade-off and conclusion clearly.",
+      "example": "Explaining why Redis chose a single-threaded event loop + AOF/RDB persistence instead of lock-heavy multithreading, and what latency trade-off that creates."
+    },
+    {
+      "id": "GOOD-03",
+      "principle": "Evidence supports prose — never replaces prose",
+      "whyGood": "Commits, PRs, and files appear as grounded citations backing a clear explanation, rather than raw git log lines pasted as the body of a page."
+    }
+  ],
+  "antiPatterns": [
+    {
+      "id": "ANTI-01",
+      "principle": "Chronological log-dump of chore/build commits with zero conclusion",
+      "whyBad": "Groups unrelated maintenance commits (renaming a test folder, switching test runner config, updating tsconfig) into a 2-page spread with no architectural takeaway.",
+      "realObservedExample": "SEQUÊNCIA DE SUBSISTEMA | RASTRO CRONOLÓGICO — Sequência cronológica em `runtime-tests` (3 eventos)... commit d1c072a followed commit dfbd717 in `runtime-tests` (chronological sequence, not proven direct causation)."
+    },
+    {
+      "id": "ANTI-02",
+      "principle": "Boilerplate chapter titles interchangeable across any repo",
+      "whyBad": "Makes every book on the shelf look and read identically ('The Problem Space & Structural Identity of X', 'System Architecture, Dependencies & Module Map', 'Longitudinal Evolution Across Eras')."
+    },
+    {
+      "id": "ANTI-03",
+      "principle": "Bilingual engine glue leaking into PT-BR prose",
+      "whyBad": "Leaves English connector strings ('followed commit', 'not proven direct causation', 'What the Connected Evidence Proves') inside Portuguese pages."
+    },
+    {
+      "id": "ANTI-04",
+      "principle": "Robotic 2-sentence uniformity across every chapter",
+      "whyBad": "Forces every chapter into the exact same length and cadence regardless of whether it is explaining a core runtime algorithm, an API debate, or a production incident."
+    }
+  ]
+}
