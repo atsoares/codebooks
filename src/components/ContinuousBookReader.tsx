@@ -6,8 +6,9 @@ import {
   type EditorialBookPart,
   type ReadingPerspective,
   type StoryBook,
+  type StoryPage,
 } from '../types/storybook';
-import { EditorialPageView, type PageMarginInsight } from './EditorialPageView';
+import type { PageMarginInsight } from './EditorialPageView';
 
 interface ContinuousBookReaderProps {
   book: StoryBook;
@@ -49,10 +50,18 @@ function inferPart(category: string): EditorialBookPart {
   return 'architecture';
 }
 
+function resolveCodeSnippet(page: StoryPage, lang: ReadingLanguage): string {
+  if (!page.codeSnippet) return '';
+  if (page.codeSnippet.codeTranslations?.[lang]) {
+    return page.codeSnippet.codeTranslations[lang]!;
+  }
+  return page.codeSnippet.code;
+}
+
 /**
- * Proposal 06 (Desktop Continuous PDF Mode) + Proposal 07B (Mobile-First Continuous Reader).
- * Provides a calm vertical editorial reading flow with a 4-Part TOC and 100% client-side
- * Secure Private PDF Export (redaction + forensic watermark + zero server storage).
+ * Proposal C — Kindle / E-Book Continuous Reader (Light #FBF7EE & Dark #141311).
+ * Matches the generated client-side PDF (`src/lib/pdfExport.ts`) 1:1 with zero boxed
+ * flipbook page cards, clean editorial typography, and clickable evidence links.
  */
 export function ContinuousBookReader({
   book,
@@ -66,7 +75,6 @@ export function ContinuousBookReader({
   const isPt = readingLanguage === 'pt-BR';
   const edition = book.editions[perspective];
 
-  // Preserve reading position when switching Flipbook 3D -> Continuous PDF Reader
   useEffect(() => {
     if (!initialPageNumber || initialPageNumber <= 1) return;
     const el = document.querySelector(`[data-pdf-page="${initialPageNumber}"]`);
@@ -74,18 +82,20 @@ export function ContinuousBookReader({
       el.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
   }, [initialPageNumber, book.id]);
+
   const [activeChapterId, setActiveChapterId] = useState<string | null>(
     edition.chapters[0]?.id ?? null
   );
   const [showMobileToc, setShowMobileToc] = useState(false);
   const [showPdfGate, setShowPdfGate] = useState(false);
   const [redactUrls, setRedactUrls] = useState(Boolean(book.isPrivate || book.isRedactedShare));
-  const [includeWatermark, setIncludeWatermark] = useState(Boolean(book.isPrivate || book.isRedactedShare));
+  const [includeWatermark, setIncludeWatermark] = useState(
+    Boolean(book.isPrivate || book.isRedactedShare)
+  );
   const [pdfFeedback, setPdfFeedback] = useState<string | null>(null);
 
   const pdfPolicy = useMemo(() => canExportBookAsPdf(book), [book]);
 
-  // Canonical Part mapping sourced directly from bookComposer's TOC entries (single source of truth!)
   const canonicalPartByChapterNumber = useMemo(() => {
     const map = new Map<string, EditorialBookPart>();
     for (const p of edition.pages) {
@@ -100,17 +110,15 @@ export function ContinuousBookReader({
     return map;
   }, [edition.pages]);
 
-  // Exclude redundant internal table-of-contents pages from Dual Reader stream
-  // (they remain intact in Flipbook 3D and PDF print export)
+  // Exclude redundant internal TOC & opening duplicate pages from the E-Book stream
   const streamPages = useMemo(
     () =>
       edition.pages
         .map((page, idx) => ({ page, idx }))
-        .filter(({ page }) => page.layout !== 'table-of-contents'),
+        .filter(({ page }) => page.layout !== 'table-of-contents' && page.layout !== 'opening'),
     [edition.pages]
   );
 
-  // Track active chapter smoothly while scrolling on desktop
   useEffect(() => {
     if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return;
     const chapterEls = edition.chapters
@@ -213,22 +221,25 @@ export function ContinuousBookReader({
     </div>
   );
 
+  const isPublicLinksAllowed = !book.isPrivate && !book.isRedactedShare;
+
   return (
-    <div className={`pdf-reader-shell cb-dual-shell ${isMobile ? 'is-mobile' : ''}`}>
+    <div className={`cb-ebook-shell ${isMobile ? 'is-mobile' : ''}`}>
       {pdfFeedback && <div className="cover-share-toast">{pdfFeedback}</div>}
 
-      <div className={`cb-dual-layout ${notesEnabled ? 'has-marginalia' : ''}`}>
+      <div className="cb-ebook-layout">
         {!isMobile && (
           <aside
-            className="cb-dual-toc-rail"
+            className="cb-ebook-toc-rail"
             aria-label={isPt ? 'Sumário de capítulos' : 'Chapter table of contents'}
           >
             {tocContent}
           </aside>
         )}
 
-        <main className="cb-dual-main">
-          <div className="pdf-column-toolbar">
+        <main className="cb-ebook-main">
+          {/* Top E-Book Utility Strip */}
+          <div className="cb-ebook-toolbar">
             {book.isPrivate ? (
               <span className="pdf-private-shield-pill">
                 {isPt
@@ -236,7 +247,7 @@ export function ContinuousBookReader({
                   : '🔒 Private Repository · Ephemeral RAM Reading'}
               </span>
             ) : (
-              <span className="cb-dual-repo-crumb">
+              <span className="cb-ebook-crumb">
                 {book.owner}/{book.repo} · {edition.chapters.length}{' '}
                 {isPt ? 'capítulos' : 'chapters'}
               </span>
@@ -251,61 +262,277 @@ export function ContinuousBookReader({
                   ? 'Exportar PDF Protegido ↓'
                   : 'Export Protected PDF ↓'
                 : isPt
-                  ? 'Exportar PDF ↓'
-                  : 'Export PDF ↓'}
+                  ? 'Baixar PDF ↓'
+                  : 'Download PDF ↓'}
             </button>
           </div>
 
-          <div className="cb-dual-stream">
-            {streamPages.map(({ page, idx }, streamIdx) => {
+          {/* Continuous Proposal C E-Book Manuscript (1:1 Parity with PDF) */}
+          <article className="cb-ebook-manuscript">
+            {/* Manuscript Title Header (matches PDF Cover Page) */}
+            <header className="cb-ebook-title-block">
+              <p className="cb-ebook-kicker">
+                {book.owner.toUpperCase()} / {book.repo.toUpperCase()} · {book.period} ·{' '}
+                {book.primaryLanguage.toUpperCase()}
+              </p>
+              <h1 className="cb-ebook-book-title">
+                {resolveLocalizedText(book.title, readingLanguage)}
+              </h1>
+              <p className="cb-ebook-book-subtitle">
+                {resolveLocalizedText(book.subtitle, readingLanguage)}
+              </p>
+              <p className="cb-ebook-book-desc">
+                {resolveLocalizedText(book.description, readingLanguage)}
+              </p>
+              {book.authorEdition?.foreword && (
+                <blockquote className="cb-ebook-foreword">
+                  &ldquo;{book.authorEdition.foreword}&rdquo;
+                  {book.authorEdition.verifiedBy && (
+                    <footer>— {book.authorEdition.verifiedBy}</footer>
+                  )}
+                </blockquote>
+              )}
+            </header>
+
+            {/* Continuous Editorial Sections */}
+            {streamPages.map(({ page, idx }) => {
               const insight = notesEnabled
                 ? (marginInsightsByPageIndex.get(idx) ?? null)
                 : null;
+              const isChapterStart = page.layout === 'chapter-opening';
+              const eyebrowText = page.eyebrow
+                ? resolveLocalizedText(page.eyebrow, readingLanguage)
+                : '';
+              const headlineText = resolveLocalizedText(page.headline, readingLanguage);
+              const leadText = page.lead ? resolveLocalizedText(page.lead, readingLanguage) : '';
+
               return (
-                <div
+                <section
                   key={page.id}
                   id={
-                    page.layout === 'chapter-opening' && page.chapterId
+                    isChapterStart && page.chapterId
                       ? `pdf-ch-${page.chapterId}`
                       : `pdf-page-${page.pageNumber}`
                   }
                   data-pdf-page={page.pageNumber}
-                  className={`cb-dual-row ${insight ? 'has-insight' : ''}`}
+                  className={`cb-ebook-section ${isChapterStart ? 'is-chapter-start' : ''}`}
                 >
-                  <article className="cb-dual-sheet">
-                    <EditorialPageView
-                      page={page}
-                      visual={book.visual}
-                      side="right"
-                      readingLanguage={readingLanguage}
-                      includeTestId={streamIdx === 0}
-                      marginInsight={null}
-                      onNavigateToPage={(pageNum) => {
-                        const target = edition.pages.find((p) => p.pageNumber === pageNum);
-                        if (target?.chapterId) scrollToChapter(target.chapterId);
-                      }}
-                    />
-                  </article>
+                  {isChapterStart && page.chapterNumber ? (
+                    <p className="cb-ebook-chapter-label">
+                      {isPt ? `CAPÍTULO ${page.chapterNumber}` : `CHAPTER ${page.chapterNumber}`}
+                      {eyebrowText ? ` · ${eyebrowText}` : ''}
+                    </p>
+                  ) : eyebrowText ? (
+                    <p className="cb-ebook-section-eyebrow">{eyebrowText}</p>
+                  ) : null}
 
-                  {notesEnabled && insight && (
-                    <aside
-                      className="cb-dual-marginalia"
-                      aria-label={isPt ? 'Nota de margem' : 'Margin note'}
-                    >
-                      <div className={`cb-margin-card cb-margin-${insight.lens}`}>
-                        <span className="cb-margin-badge">{insight.badge}</span>
-                        <p className="cb-margin-text">{insight.text}</p>
+                  {isChapterStart ? (
+                    <h2 className="cb-ebook-chapter-title">{headlineText}</h2>
+                  ) : (
+                    <h3 className="cb-ebook-section-title">{headlineText}</h3>
+                  )}
+
+                  {leadText && <p className="cb-ebook-lead">{leadText}</p>}
+
+                  {/* Reader Orientation Block */}
+                  {page.orientation && (
+                    <div className="cb-ebook-orientation">
+                      <div>
+                        <span className="cb-ebook-meta-label">
+                          {isPt ? 'PÚBLICO-ALVO' : 'INTENDED AUDIENCE'}
+                        </span>
+                        <p>{resolveLocalizedText(page.orientation.audience, readingLanguage)}</p>
                       </div>
+                      <div>
+                        <span className="cb-ebook-meta-label">
+                          {isPt ? 'PRÉ-REQUISITOS' : 'PREREQUISITES'}
+                        </span>
+                        <p>{resolveLocalizedText(page.orientation.prerequisites, readingLanguage)}</p>
+                      </div>
+                      {page.orientation.learningOutcomes.length > 0 && (
+                        <div>
+                          <span className="cb-ebook-meta-label">
+                            {isPt ? 'O QUE VOCÊ VAI APRENDER' : 'WHAT YOU WILL LEARN'}
+                          </span>
+                          <ul className="cb-ebook-list">
+                            {page.orientation.learningOutcomes.map((item, i) => (
+                              <li key={i}>{resolveLocalizedText(item, readingLanguage)}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Body Paragraphs */}
+                  {page.body && page.body.length > 0 && (
+                    <div className="cb-ebook-prose">
+                      {page.body.map((para, i) => (
+                        <p key={i}>{resolveLocalizedText(para, readingLanguage)}</p>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Architecture Flow Strip */}
+                  {page.architectureFlow && page.architectureFlow.length > 0 && (
+                    <div className="cb-ebook-flow-box">
+                      {page.architectureFlow.join('  →  ')}
+                    </div>
+                  )}
+
+                  {/* Pull Quote */}
+                  {page.pullQuote && (
+                    <blockquote className="cb-ebook-quote">
+                      <p>&ldquo;{page.pullQuote.text}&rdquo;</p>
+                      <footer>— {page.pullQuote.attribution}</footer>
+                    </blockquote>
+                  )}
+
+                  {/* Decision Block */}
+                  {page.decision && (
+                    <div className="cb-ebook-decision">
+                      <span className="cb-ebook-meta-label">
+                        {isPt ? 'DECISÃO ARQUITETURAL' : 'ARCHITECTURAL DECISION'}
+                      </span>
+                      <p className="cb-ebook-decision-q">
+                        {resolveLocalizedText(page.decision.question, readingLanguage)}
+                      </p>
+                      <p className="cb-ebook-decision-ctx">
+                        {resolveLocalizedText(page.decision.context, readingLanguage)}
+                      </p>
+                      {page.decision.alternatives.length > 0 && (
+                        <ul className="cb-ebook-list">
+                          {page.decision.alternatives.map((alt, i) => (
+                            <li key={i}>{resolveLocalizedText(alt, readingLanguage)}</li>
+                          ))}
+                        </ul>
+                      )}
+                      <div className="cb-ebook-decision-outcome">
+                        <strong>{isPt ? 'Resultado:' : 'Outcome:'}</strong>{' '}
+                        {resolveLocalizedText(page.decision.outcome, readingLanguage)}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Evolution Comparison */}
+                  {page.evolution && (
+                    <div className="cb-ebook-evolution">
+                      <div className="cb-ebook-evo-col">
+                        <span className="cb-ebook-meta-label">
+                          {resolveLocalizedText(page.evolution.beforeLabel, readingLanguage)}
+                        </span>
+                        <p>{resolveLocalizedText(page.evolution.beforeText, readingLanguage)}</p>
+                      </div>
+                      <div className="cb-ebook-evo-col">
+                        <span className="cb-ebook-meta-label">
+                          {resolveLocalizedText(page.evolution.afterLabel, readingLanguage)}
+                        </span>
+                        <p>{resolveLocalizedText(page.evolution.afterText, readingLanguage)}</p>
+                      </div>
+                      <p className="cb-ebook-evo-why">
+                        <strong>{isPt ? 'Por que mudou:' : 'Why it changed:'}</strong>{' '}
+                        {resolveLocalizedText(page.evolution.whyItChanged, readingLanguage)}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Timeline Events */}
+                  {page.timelineEvents && page.timelineEvents.length > 0 && (
+                    <div className="cb-ebook-timeline">
+                      {page.timelineEvents.map((ev, i) => (
+                        <div key={i} className="cb-ebook-timeline-item">
+                          <span className="cb-ebook-timeline-date">{ev.date}</span>
+                          <div>
+                            <strong className="cb-ebook-timeline-title">
+                              {resolveLocalizedText(ev.title, readingLanguage)}
+                            </strong>
+                            <p className="cb-ebook-timeline-detail">
+                              {resolveLocalizedText(ev.detail, readingLanguage)}
+                            </p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Editorial Callouts */}
+                  {page.editorialCallouts && page.editorialCallouts.length > 0 && (
+                    <div className="cb-ebook-callouts">
+                      {page.editorialCallouts.map((c, i) => (
+                        <div key={i} className={`cb-ebook-callout is-${c.kind}`}>
+                          <strong>{resolveLocalizedText(c.title, readingLanguage)}</strong>
+                          <p>{resolveLocalizedText(c.body, readingLanguage)}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Code Snippet */}
+                  {page.codeSnippet && (
+                    <figure className="cb-ebook-code-figure">
+                      <figcaption>{resolveLocalizedText(page.codeSnippet.caption, readingLanguage)}</figcaption>
+                      <pre>
+                        <code>{resolveCodeSnippet(page, readingLanguage)}</code>
+                      </pre>
+                    </figure>
+                  )}
+
+                  {/* Reference Index */}
+                  {page.referenceIndex && page.referenceIndex.length > 0 && (
+                    <ul className="cb-ebook-ref-list">
+                      {page.referenceIndex.map((ref) => (
+                        <li key={ref.id}>
+                          {isPublicLinksAllowed && ref.url ? (
+                            <a href={ref.url} target="_blank" rel="noopener noreferrer">
+                              {ref.label} ↗
+                            </a>
+                          ) : (
+                            <span>{ref.label}</span>
+                          )}
+                          {ref.date ? <span className="cb-ebook-ref-date"> · {ref.date}</span> : null}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {/* Optional Inline Margin Note (clean Kindle-style footnote when Notes are On) */}
+                  {notesEnabled && insight && (
+                    <aside className="cb-ebook-inline-note">
+                      <span className="cb-ebook-meta-label">{insight.badge}</span>
+                      <p>{insight.text}</p>
                     </aside>
                   )}
-                </div>
+
+                  {/* Evidence Links Footer */}
+                  {page.evidence && page.evidence.length > 0 && (
+                    <div className="cb-ebook-evidence-row">
+                      {page.evidence.map((ev) =>
+                        isPublicLinksAllowed && ev.url ? (
+                          <a
+                            key={ev.id}
+                            href={ev.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="cb-ebook-evidence-link"
+                          >
+                            ↗ {ev.label}
+                          </a>
+                        ) : (
+                          <span key={ev.id} className="cb-ebook-evidence-link">
+                            · {ev.label}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  )}
+                </section>
               );
             })}
-          </div>
+          </article>
         </main>
       </div>
 
-      {/* Modern bottom-right floating Sumário / Contents FAB */}
+      {/* Mobile Floating Sumário FAB */}
       {isMobile && (
         <button
           type="button"
@@ -321,88 +548,106 @@ export function ContinuousBookReader({
 
       {isMobile && showMobileToc && (
         <div
-          className="editorial-modal-backdrop"
+          className="mobile-toc-backdrop"
           role="dialog"
           aria-modal="true"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowMobileToc(false);
-          }}
+          aria-label={isPt ? 'Sumário' : 'Table of Contents'}
+          onClick={() => setShowMobileToc(false)}
         >
-          <div className="editorial-modal-card">{tocContent}</div>
+          <div className="mobile-toc-sheet" onClick={(e) => e.stopPropagation()}>
+            <div className="mobile-toc-head">
+              <strong>{isPt ? 'Sumário' : 'Table of Contents'}</strong>
+              <button
+                type="button"
+                className="mobile-toc-close"
+                onClick={() => setShowMobileToc(false)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
+            {tocContent}
+          </div>
         </div>
       )}
 
-      {/* Proposal 06 — Private PDF Security Gate Modal */}
+      {/* Secure Client-Side PDF Export Gate (Private Repos / Disabled Policy) */}
       {showPdfGate && (
         <div
-          className="editorial-modal-backdrop"
+          className="ds-modal-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label={isPt ? 'Segurança de Exportação PDF Privado' : 'Private PDF Export Security'}
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setShowPdfGate(false);
-          }}
+          aria-label={isPt ? 'Exportação Segura de PDF' : 'Secure PDF Export'}
         >
-          <div className="editorial-modal-card">
-            <p className="editorial-modal-eyebrow">
-              {isPt ? 'SEGURANÇA · EXPORTAÇÃO PDF PRIVADO' : 'SECURITY · PRIVATE PDF EXPORT'}
-            </p>
-            <h2 className="editorial-modal-title">
-              {isPt ? 'Controles antes de gerar PDF' : 'Controls Before Generating PDF'}
-            </h2>
+          <div className="ds-modal">
+            <div className="ds-modal-head">
+              <div>
+                <p className="ds-eyebrow">
+                  {isPt ? 'EXPORTAÇÃO CLIENT-SIDE · ZERO SERVIDOR' : 'CLIENT-SIDE EXPORT · ZERO SERVER'}
+                </p>
+                <h2 className="ds-modal-title">
+                  {isPt ? 'Exportar PDF Protegido' : 'Export Protected PDF'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                className="ds-icon-btn"
+                onClick={() => setShowPdfGate(false)}
+                aria-label="Close"
+              >
+                ✕
+              </button>
+            </div>
 
             {!pdfPolicy.allowed ? (
-              <p className="editorial-modal-warning">{pdfPolicy.reason}</p>
+              <p className="ds-modal-copy">{pdfPolicy.reason}</p>
             ) : (
               <>
-                <ul className="editorial-modal-list">
-                  <li>
-                    <strong>100% Client-Side (Zero Servidor):</strong>{' '}
-                    {isPt
-                      ? 'O PDF é montado na memória do navegador — nenhum arquivo privado toca o disco do servidor.'
-                      : 'Generated strictly in browser memory — zero private data touches server disk.'}
-                  </li>
-                  <li>
-                    <label className="author-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={redactUrls}
-                        onChange={(e) => setRedactUrls(e.target.checked)}
-                      />
-                      <span>
-                        <strong>{isPt ? 'Redação de URLs Privadas' : 'Redact Private URLs'}</strong>{' '}
-                        — {isPt ? 'Remove links de PRs, commits e issues privadas.' : 'Strips private PR, commit, and issue links.'}
-                      </span>
-                    </label>
-                  </li>
-                  <li>
-                    <label className="author-checkbox">
-                      <input
-                        type="checkbox"
-                        checked={includeWatermark}
-                        onChange={(e) => setIncludeWatermark(e.target.checked)}
-                      />
-                      <span>
-                        <strong>{isPt ? "Marca d'Água Forense" : 'Forensic Watermark'}</strong> —{' '}
-                        {isPt ? 'Grava @usuário + data em cada página.' : 'Stamps @user + date on every page.'}
-                      </span>
-                    </label>
-                  </li>
-                </ul>
-                <div className="editorial-modal-actions">
+                <p className="ds-modal-copy">
+                  {isPt
+                    ? 'Este PDF é gerado 100% no seu navegador com papel editorial claro. Nenhum dado do repositório privado é enviado ou gravado em servidor.'
+                    : 'This PDF is generated 100% in your browser on warm ivory paper. Zero private repository data is uploaded or stored on any server.'}
+                </p>
+                <div className="ds-checkbox-group">
+                  <label className="ds-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={redactUrls}
+                      onChange={(e) => setRedactUrls(e.target.checked)}
+                    />
+                    <span>
+                      {isPt
+                        ? 'Omitir URLs de commits, PRs e arquivos privados'
+                        : 'Strip private commit, PR, and file URLs'}
+                    </span>
+                  </label>
+                  <label className="ds-checkbox-row">
+                    <input
+                      type="checkbox"
+                      checked={includeWatermark}
+                      onChange={(e) => setIncludeWatermark(e.target.checked)}
+                    />
+                    <span>
+                      {isPt
+                        ? 'Incluir marca d’água discreta de confidencialidade'
+                        : 'Include subtle confidentiality footer watermark'}
+                    </span>
+                  </label>
+                </div>
+                <div className="ds-modal-actions">
                   <button
                     type="button"
-                    className="library-primary-btn"
-                    onClick={triggerPdfDownload}
-                  >
-                    {isPt ? 'Confirmar & Gerar PDF Local →' : 'Confirm & Generate Local PDF →'}
-                  </button>
-                  <button
-                    type="button"
-                    className="library-ghost-btn"
+                    className="ds-btn-secondary"
                     onClick={() => setShowPdfGate(false)}
                   >
                     {isPt ? 'Cancelar' : 'Cancel'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ds-btn-primary"
+                    onClick={triggerPdfDownload}
+                  >
+                    {isPt ? 'Baixar PDF Agora ↓' : 'Download PDF Now ↓'}
                   </button>
                 </div>
               </>
