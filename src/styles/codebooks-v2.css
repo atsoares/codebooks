@@ -5365,3 +5365,66 @@ body,
   line-height: 1.5;
   color: #36322b;
 }
+
+
+/* ==========================================================================
+   3D BOOK ARTBOARD 26: PHYSICAL HARDCOVER LIMITS (ZERO SCROLLBARS ANYWHERE)
+   ========================================================================== */
+
+/* Prevent page-turn curl from ever triggering a viewport scrollbar */
+.reader-screen.cb-reader-dark:has(.story-book-shell) {
+  overflow: hidden !important;
+  height: 100dvh;
+  max-height: 100dvh;
+}
+
+.story-book-shell,
+.story-book-shell .spread-pages,
+.story-book-shell .ed-sheet,
+.story-book-shell .ed-sheet-body {
+  overflow: hidden !important;
+  scrollbar-width: none !important;
+}
+
+.story-book-shell .ed-sheet-body::-webkit-scrollbar {
+  display: none !important;
+}
+
+/* Chapter Opening flows real E-Book prose immediately on the left page (zero empty void) */
+.ed-3d-chapter-flow {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start !important;
+  gap: 0.6rem;
+  padding-top: 0.35rem;
+}
+
+.ed-3d-chapter-flow .ed-chapter-numeral {
+  font-size: 1.55rem !important;
+  line-height: 1 !important;
+  margin-bottom: 0.1rem;
+  opacity: 0.72;
+}
+
+.ed-3d-chapter-flow .ed-chapter-title {
+  font-size: 1.38rem !important;
+  line-height: 1.2 !important;
+  margin: 0 !important;
+}
+
+.ed-3d-chapter-flow .ed-chapter-lead {
+  font-size: 0.9rem !important;
+  line-height: 1.48 !important;
+  margin: 0 !important;
+}
+
+.ed-3d-chapter-flow .ed-editorial-rule {
+  margin: 0.35rem 0 0.25rem !important;
+  width: 44px;
+}
+
+.story-book-shell .ed-body-para {
+  font-size: 0.88rem !important;
+  line-height: 1.56 !important;
+  margin: 0 0 0.55rem !important;
+}

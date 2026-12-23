@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { BookGeneratingModal } from './components/BookGeneratingModal';
 import { BookOpenCloseStage, type BookOriginRect } from './components/BookOpenCloseStage';
 import { CollectionsDirectory } from './components/CollectionsDirectory';
 import { DeveloperLibrary } from './components/DeveloperLibrary';
@@ -692,6 +693,7 @@ export function App() {
           </div>
         </div>
       )}
+      {isAnalyzing && <BookGeneratingModal readingLanguage={readingLanguage} />}
     </>
   );
 
