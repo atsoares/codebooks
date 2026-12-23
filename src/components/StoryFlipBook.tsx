@@ -7,6 +7,10 @@ import {
   type CSSProperties,
 } from 'react';
 import { PageFlip } from 'page-flip';
+import {
+  computeLockedSpreadMetrics,
+  getStackBinding,
+} from '../lib/bookBinding';
 import { downloadStoryBookMarkdown } from '../lib/exportBookMarkdown';
 import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import {
@@ -158,14 +162,10 @@ export function StoryFlipBook({
   const computeSpreadMetrics = useCallback(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const availW = Math.max(540, Math.min(vw - 64, 1000));
-    const availH = Math.max(360, Math.min(vh - 178, 640));
-    const spreadAspect = 1.54;
-    const spreadW = Math.min(availW, Math.floor(availH * spreadAspect));
-    const spreadH = Math.floor(spreadW / spreadAspect);
+    const locked = computeLockedSpreadMetrics(vw, vh);
     return {
-      width: Math.max(260, Math.floor(spreadW / 2)),
-      height: Math.max(340, spreadH),
+      width: locked.pageWidth,
+      height: locked.pageHeight,
     };
   }, []);
 
@@ -599,13 +599,18 @@ export function StoryFlipBook({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [scheduleFlip, isContinuousMode]);
 
-  const unifiedCoverBase = book.authorEdition?.coverColor ?? '#131823';
+  const binding = useMemo(
+    () => getStackBinding(book.primaryLanguage, `${book.owner}/${book.repo}`),
+    [book.primaryLanguage, book.owner, book.repo]
+  );
+  const unifiedCoverBase = book.authorEdition?.coverColor ?? binding.clothColor;
   const shellVars = {
     '--cover-base': unifiedCoverBase,
+    '--book-page-w': `${pageMetrics.width}px`,
+    '--book-page-h': `${pageMetrics.height}px`,
     width: `${pageMetrics.width * 2 + 24}px`,
     height: `${pageMetrics.height + 24}px`,
-    maxWidth: 'calc(100vw - 32px)',
-    maxHeight: 'calc(100dvh - 150px)',
+    aspectRatio: `${pageMetrics.width * 2 + 24} / ${pageMetrics.height + 24}`,
   } as CSSProperties;
 
   const canPrev = isMobile ? mobilePageIndex > 0 : spreadIndex > 0;
