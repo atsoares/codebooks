@@ -1530,8 +1530,8 @@ export function createApp(options?: CreateAppOptions) {
   });
 
   app.get('/api/og/:owner/:repo', async (c) => {
-    const owner = decodeURIComponent(c.req.param('owner') || '').trim();
-    const rawRepo = decodeURIComponent(c.req.param('repo') || '').trim();
+    const owner = safeDecodeSegment(c.req.param('owner') || '').trim();
+    const rawRepo = safeDecodeSegment(c.req.param('repo') || '').trim();
     const repo = rawRepo.replace(/\.svg$/i, '');
     if (!owner || !repo) {
       return c.text('Invalid repository', 400);
@@ -1591,6 +1591,7 @@ export function createApp(options?: CreateAppOptions) {
   if (process.env.NODE_ENV === 'production') {
     app.use('/assets/*', serveStatic({ root: './dist' }));
     app.get('/favicon.svg', serveStatic({ path: './dist/favicon.svg' }));
+    app.get('/og-default.png', serveStatic({ path: './dist/og-default.png' }));
 
     let cachedIndexHtml: string | null = null;
     const readIndexHtml = (): string | null => {
