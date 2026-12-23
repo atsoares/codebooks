@@ -21,11 +21,11 @@ import {
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
+import type { AuthUserProfile } from '../lib/storybookApi';
 import {
   EditorialPageView,
   type PageMarginInsight,
 } from './EditorialPageView';
-import { LanguageToggle } from './LanguageToggle';
 import { ColophonDrawer } from './ColophonDrawer';
 import { ContinuousBookReader } from './ContinuousBookReader';
 import { ThemeToggle } from './ThemeToggle';
@@ -90,6 +90,8 @@ interface StoryFlipBookProps {
   perspective: ReadingPerspective;
   readingLanguage?: ReadingLanguage;
   shareFeedback: string | null;
+  authUser?: AuthUserProfile | null;
+  oauthConfigured?: boolean;
   onChangePerspective: (perspective: ReadingPerspective) => void;
   onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onOpenFootprint: () => void;
@@ -108,6 +110,8 @@ export function StoryFlipBook({
   perspective,
   readingLanguage = 'en',
   shareFeedback,
+  authUser = null,
+  oauthConfigured = false,
   onChangePerspective,
   onChangeReadingLanguage,
   onOpenFootprint,
@@ -116,6 +120,13 @@ export function StoryFlipBook({
   onBackToLibrary,
 }: StoryFlipBookProps) {
   const lastBookIdRef = useRef(book.id);
+  const canViewMyContributions = Boolean(
+    authUser &&
+      (authUser.login.toLowerCase() === book.owner.toLowerCase() ||
+        book.contributors.some(
+          (c) => c.login.toLowerCase() === authUser.login.toLowerCase()
+        ))
+  );
 
   // Permanent printed pages stay anchored to the canonical developer edition inside StPageFlip;
   // perspective switching animates ONLY the physical Post-It margin note where insights differ.
@@ -634,12 +645,12 @@ export function StoryFlipBook({
           </span>
         </div>
 
-        <div className="reader-nav-group">
+        <div className="reader-nav-group reader-nav-actions">
           {!isMobile && (
             <div
               className="reader-mode-toggle"
               role="group"
-              aria-label={readingLanguage === 'pt-BR' ? 'Modo de leitura' : 'Reading mode'}
+              aria-label={readingLanguage === 'pt-BR' ? 'Formato de leitura' : 'Reading format'}
             >
               <button
                 type="button"
@@ -647,7 +658,7 @@ export function StoryFlipBook({
                 aria-pressed={readingMode === 'flipbook'}
                 onClick={() => setReadingMode('flipbook')}
               >
-                Flipbook 3D
+                {readingLanguage === 'pt-BR' ? 'Livro 3D' : '3D Book'}
               </button>
               <button
                 type="button"
@@ -655,16 +666,9 @@ export function StoryFlipBook({
                 aria-pressed={readingMode === 'pdf'}
                 onClick={() => setReadingMode('pdf')}
               >
-                {readingLanguage === 'pt-BR' ? 'Leitura Dual' : 'Dual Reader'}
+                E-Book
               </button>
             </div>
-          )}
-          {onChangeReadingLanguage && (
-            <LanguageToggle
-              value={readingLanguage}
-              onChange={onChangeReadingLanguage}
-              variant="editorial"
-            />
           )}
           <ThemeToggle compact />
           <button
@@ -679,13 +683,15 @@ export function StoryFlipBook({
               ? uiCopy(readingLanguage).marginNotesOn
               : uiCopy(readingLanguage).marginNotesOff}
           </button>
-          <button
-            type="button"
-            className="editorial-footprint-btn"
-            onClick={onOpenFootprint}
-          >
-            {uiCopy(readingLanguage).myFootprint}
-          </button>
+          {canViewMyContributions && (
+            <button
+              type="button"
+              className="editorial-footprint-btn"
+              onClick={onOpenFootprint}
+            >
+              {uiCopy(readingLanguage).myFootprint}
+            </button>
+          )}
           <div className="reader-more-wrap" ref={moreMenuRef}>
             <button
               type="button"
@@ -699,6 +705,33 @@ export function StoryFlipBook({
             </button>
             {showMoreMenu && (
               <div className="reader-more-menu" role="menu">
+                {onChangeReadingLanguage && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="reader-more-item"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      onChangeReadingLanguage(readingLanguage === 'pt-BR' ? 'en' : 'pt-BR');
+                    }}
+                  >
+                    {readingLanguage === 'pt-BR'
+                      ? 'Idioma: Português → English'
+                      : 'Language: English → Português'}
+                  </button>
+                )}
+                {!authUser && oauthConfigured && (
+                  <a
+                    href="/api/auth/github/start"
+                    role="menuitem"
+                    className="reader-more-item"
+                    style={{ textDecoration: 'none', display: 'block' }}
+                  >
+                    {readingLanguage === 'pt-BR'
+                      ? 'Entrar com GitHub · Ver suas contribuições'
+                      : 'Sign in with GitHub · View your contributions'}
+                  </a>
+                )}
                 <button
                   type="button"
                   role="menuitem"
@@ -750,9 +783,6 @@ export function StoryFlipBook({
           isMobile={isMobile}
           initialPageNumber={evenPages[spreadIndex * 2]?.pageNumber ?? 1}
           marginInsightsByPageIndex={marginInsightsByPageIndex}
-          onToggleNotes={() => setNotesEnabled((prev) => !prev)}
-          onChangePerspective={onChangePerspective}
-          onChangeReadingLanguage={onChangeReadingLanguage}
         />
       ) : (
         <div className="notebook-shell story-book-shell" style={shellVars}>

@@ -1,3 +1,4 @@
+import { jsPDF } from 'jspdf';
 import {
   resolveLocalizedText,
   type ReadingPerspective,
@@ -21,6 +22,27 @@ function escapeHtml(value: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+/**
+ * Normalizes rare Unicode punctuation/arrows into Latin-1-safe equivalents for jsPDF's built-in
+ * serif/sans fonts while preserving all Portuguese accented characters (á, é, í, ó, ú, ã, õ, ç, etc.).
+ */
+function sanitizePdfText(value: string): string {
+  return value
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/\u2026/g, '...')
+    .replace(/\u2192/g, '->')
+    .replace(/\u2190/g, '<-')
+    .replace(/\u2197/g, '->')
+    .replace(/\u2022/g, '-')
+    .replace(/\u00B7/g, ' | ')
+    .replace(/\u2713/g, '[ok]')
+    .replace(/[\u{1F300}-\u{1FAFF}]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function canExportBookAsPdf(book: StoryBook): { allowed: boolean; reason?: string } {
@@ -123,8 +145,7 @@ function renderPrintablePageHtml(
 }
 
 /**
- * Builds a self-contained, 100% client-side printable HTML document for PDF export.
- * Enforces private URL redaction and optional forensic watermarks with zero server storage.
+ * Self-contained HTML representation preserved for testing & fallback inspection.
  */
 export function buildPrintableBookHtml(
   book: StoryBook,
@@ -150,24 +171,6 @@ export function buildPrintableBookHtml(
 <head>
   <meta charset="utf-8" />
   <title>${title}</title>
-  <style>
-    @page { size: A4; margin: 22mm 20mm; }
-    body { font-family: Georgia, "Times New Roman", serif; color: #1f1a14; background: #ffffff; line-height: 1.6; max-width: 760px; margin: 0 auto; padding: 24px; }
-    .pdf-cover { border-bottom: 2px solid #1f342d; padding-bottom: 20px; margin-bottom: 28px; }
-    .pdf-cover h1 { font-size: 32px; margin: 0 0 8px; }
-    .pdf-cover p { color: #4a3f33; margin: 0; font-size: 16px; }
-    .pdf-watermark { position: fixed; top: 44%; left: 8%; right: 8%; text-align: center; font-family: monospace; font-size: 16px; font-weight: 700; letter-spacing: 0.14em; color: rgba(154, 43, 54, 0.16); transform: rotate(-24deg); pointer-events: none; z-index: 999; }
-    .pdf-page { margin-bottom: 28px; padding-bottom: 18px; border-bottom: 1px solid #e6dfd2; page-break-inside: avoid; }
-    .pdf-eyebrow { font-family: monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: #7d6d5b; margin-bottom: 6px; }
-    .pdf-heading { font-size: 22px; margin: 0 0 10px; }
-    .pdf-lead { font-size: 15.5px; color: #3e3326; font-style: italic; margin: 0 0 12px; }
-    .pdf-body { font-size: 14.5px; margin: 0 0 10px; }
-    .pdf-box { background: #faf6ee; border-left: 3px solid #9a5b13; padding: 12px 16px; margin: 12px 0; }
-    .pdf-list { padding-left: 20px; font-size: 14px; }
-    .pdf-code { background: #f4f1ea; padding: 10px 12px; font-family: monospace; font-size: 12px; overflow-x: auto; }
-    .pdf-sources { font-family: monospace; font-size: 11px; color: #5a4d3e; margin-top: 10px; }
-    .pdf-page-num { text-align: right; font-family: monospace; font-size: 11px; color: #8c7d6b; margin-top: 8px; }
-  </style>
 </head>
 <body>
   ${watermarkText ? `<div class="pdf-watermark">${escapeHtml(watermarkText)}</div>` : ''}
@@ -175,12 +178,365 @@ export function buildPrintableBookHtml(
     <div class="pdf-eyebrow">${escapeHtml(book.owner)}/${escapeHtml(book.repo)} · ${escapeHtml(book.period)}</div>
     <h1>${title}</h1>
     <p>${subtitle}</p>
-    ${watermarkText ? `<p style="font-family:monospace;font-size:11px;color:#9a2b36;margin-top:10px;">${escapeHtml(watermarkText)}</p>` : ''}
-    ${redactPrivateUrls ? `<p style="font-family:monospace;font-size:11px;color:#7d6d5b;margin-top:4px;">${isPt ? 'Links privados redactados · Gerado 100% no navegador' : 'Private links redacted · Generated 100% client-side'}</p>` : ''}
+    ${watermarkText ? `<p>${escapeHtml(watermarkText)}</p>` : ''}
+    ${redactPrivateUrls ? `<p>${isPt ? 'Links privados redactados · Gerado 100% no navegador' : 'Private links redacted · Generated 100% client-side'}</p>` : ''}
   </header>
   ${pagesHtml}
 </body>
 </html>`;
+}
+
+/**
+ * Proposal C — Kindle / E-Book Minimal Flow Client-Side PDF Generator.
+ * Builds a real downloadable `.pdf` 100% in browser memory (zero server storage, no `window.print()`).
+ */
+export function buildClientPdfDocument(
+  book: StoryBook,
+  options: ClientPdfExportOptions = {}
+): jsPDF {
+  const perspective = options.perspective ?? 'developer';
+  const lang = options.readingLanguage ?? 'en';
+  const isPt = lang === 'pt-BR';
+  const redactPrivateUrls = Boolean(
+    options.redactPrivateUrls ?? (book.isPrivate || book.isRedactedShare)
+  );
+  const watermarkText = options.watermarkText?.trim()
+    ? sanitizePdfText(options.watermarkText)
+    : '';
+  const edition = book.editions[perspective];
+
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+  const pageW = doc.internal.pageSize.getWidth(); // 210
+  const pageH = doc.internal.pageSize.getHeight(); // 297
+  const marginX = 27;
+  const contentW = pageW - marginX * 2; // 156mm comfortable Kindle measure
+  const topY = 26;
+  const bottomLimitY = pageH - 26;
+
+  // Proposal C Warm Paper Palette (#FBF7EE, #1F1B16, #8C7A5B, #C5A265, #E6DEC8)
+  const paintPaperBackground = () => {
+    doc.setFillColor(251, 247, 238);
+    doc.rect(0, 0, pageW, pageH, 'F');
+    if (watermarkText) {
+      doc.setTextColor(196, 175, 148);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.text(watermarkText, pageW / 2, 13, { align: 'center' });
+    }
+  };
+
+  let cursorY = topY;
+
+  const newPage = () => {
+    doc.addPage();
+    paintPaperBackground();
+    cursorY = topY;
+  };
+
+  const ensureSpace = (neededMm: number) => {
+    if (cursorY + neededMm > bottomLimitY) {
+      newPage();
+    }
+  };
+
+  const writeParagraph = (
+    raw: string,
+    opts?: { fontSize?: number; lineHeight?: number; italic?: boolean; color?: [number, number, number] }
+  ) => {
+    const text = sanitizePdfText(raw);
+    if (!text) return;
+    const fontSize = opts?.fontSize ?? 11.5;
+    const lineHeight = opts?.lineHeight ?? 6.2;
+    doc.setFont('times', opts?.italic ? 'italic' : 'normal');
+    doc.setFontSize(fontSize);
+    const [r, g, b] = opts?.color ?? [38, 33, 27];
+    doc.setTextColor(r, g, b);
+    const lines = doc.splitTextToSize(text, contentW) as string[];
+    for (const line of lines) {
+      ensureSpace(lineHeight);
+      doc.text(line, marginX, cursorY);
+      cursorY += lineHeight;
+    }
+    cursorY += 2.6;
+  };
+
+  const writeQuoteBlock = (raw: string, attribution?: string) => {
+    const text = sanitizePdfText(raw);
+    if (!text) return;
+    doc.setFont('times', 'italic');
+    doc.setFontSize(12);
+    const lines = doc.splitTextToSize(`"${text}"`, contentW - 10) as string[];
+    const blockH = lines.length * 6.4 + (attribution ? 7 : 2);
+    ensureSpace(blockH + 4);
+    const startY = cursorY - 3;
+    doc.setDrawColor(197, 162, 101); // #C5A265 antique gold border
+    doc.setLineWidth(0.75);
+    doc.line(marginX + 1, startY, marginX + 1, startY + blockH);
+
+    doc.setTextColor(62, 53, 42);
+    for (const line of lines) {
+      doc.text(line, marginX + 7, cursorY);
+      cursorY += 6.4;
+    }
+    if (attribution) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(140, 122, 91);
+      doc.text(sanitizePdfText(attribution).toUpperCase(), marginX + 7, cursorY + 1);
+      cursorY += 6;
+    }
+    cursorY += 3;
+  };
+
+  // --- Page 1: Calm Minimal E-Book Title Page ---
+  paintPaperBackground();
+  const bookTitle = sanitizePdfText(resolveLocalizedText(book.title, lang));
+  const bookSubtitle = sanitizePdfText(resolveLocalizedText(book.subtitle, lang));
+  const bookDesc = sanitizePdfText(resolveLocalizedText(book.description, lang));
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(140, 122, 91);
+  doc.text(`${book.owner.toUpperCase()} / ${book.repo.toUpperCase()}  |  ${book.period}`, pageW / 2, 76, {
+    align: 'center',
+  });
+
+  doc.setFont('times', 'bold');
+  doc.setFontSize(28);
+  doc.setTextColor(24, 20, 15);
+  const titleLines = doc.splitTextToSize(bookTitle, contentW) as string[];
+  let titleY = 96;
+  for (const tl of titleLines) {
+    doc.text(tl, pageW / 2, titleY, { align: 'center' });
+    titleY += 12;
+  }
+
+  doc.setFont('times', 'italic');
+  doc.setFontSize(13);
+  doc.setTextColor(96, 84, 68);
+  const subLines = doc.splitTextToSize(bookSubtitle, contentW - 12) as string[];
+  let subY = titleY + 4;
+  for (const sl of subLines) {
+    doc.text(sl, pageW / 2, subY, { align: 'center' });
+    subY += 6.8;
+  }
+
+  doc.setDrawColor(197, 162, 101);
+  doc.setLineWidth(0.5);
+  doc.line(pageW / 2 - 24, subY + 8, pageW / 2 + 24, subY + 8);
+
+  if (bookDesc) {
+    cursorY = subY + 22;
+    writeParagraph(bookDesc, { fontSize: 11, lineHeight: 6, color: [62, 53, 42] });
+  }
+
+  if (book.authorEdition?.foreword) {
+    cursorY += 4;
+    writeQuoteBlock(
+      book.authorEdition.foreword,
+      book.authorEdition.verifiedBy
+        ? `${isPt ? 'PREFACIO DO AUTOR' : 'AUTHOR FOREWORD'} | ${book.authorEdition.verifiedBy}`
+        : isPt
+          ? 'PREFACIO DO AUTOR'
+          : 'AUTHOR FOREWORD'
+    );
+  }
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(140, 122, 91);
+  doc.text(
+    redactPrivateUrls
+      ? isPt
+        ? 'Codebooks | Links privados redactados | PDF gerado localmente'
+        : 'Codebooks | Private links redacted | Generated client-side'
+      : `codebooks.dev/book/${book.owner}/${book.repo}`,
+    pageW / 2,
+    pageH - 22,
+    { align: 'center' }
+  );
+
+  // --- Content Pages (Continuous Kindle Flow; new page on each chapter opening) ---
+  const contentPages = edition.pages.filter((p) => p.layout !== 'table-of-contents');
+  newPage();
+
+  for (let i = 0; i < contentPages.length; i++) {
+    const page = contentPages[i]!;
+    if (page.layout === 'chapter-opening' && cursorY > topY + 12) {
+      newPage();
+    }
+
+    const eyebrow = page.eyebrow ? sanitizePdfText(resolveLocalizedText(page.eyebrow, lang)) : '';
+    const headline = sanitizePdfText(resolveLocalizedText(page.headline, lang));
+    const lead = page.lead ? sanitizePdfText(resolveLocalizedText(page.lead, lang)) : '';
+
+    if (page.layout === 'chapter-opening') {
+      ensureSpace(34);
+      if (eyebrow) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.5);
+        doc.setTextColor(140, 122, 91);
+        doc.text(eyebrow.toUpperCase(), pageW / 2, cursorY, { align: 'center' });
+        cursorY += 8;
+      }
+      doc.setFont('times', 'bold');
+      doc.setFontSize(20);
+      doc.setTextColor(24, 20, 15);
+      const hLines = doc.splitTextToSize(headline, contentW) as string[];
+      for (const hl of hLines) {
+        ensureSpace(9);
+        doc.text(hl, pageW / 2, cursorY, { align: 'center' });
+        cursorY += 9;
+      }
+      doc.setDrawColor(230, 222, 200);
+      doc.setLineWidth(0.35);
+      doc.line(marginX, cursorY + 2, pageW - marginX, cursorY + 2);
+      cursorY += 10;
+      if (lead) {
+        writeParagraph(lead, { italic: true, fontSize: 12, lineHeight: 6.4, color: [88, 76, 62] });
+      }
+    } else {
+      ensureSpace(20);
+      if (eyebrow) {
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(140, 122, 91);
+        doc.text(eyebrow.toUpperCase(), marginX, cursorY);
+        cursorY += 5.5;
+      }
+      doc.setFont('times', 'bold');
+      doc.setFontSize(15);
+      doc.setTextColor(24, 20, 15);
+      const hLines = doc.splitTextToSize(headline, contentW) as string[];
+      for (const hl of hLines) {
+        ensureSpace(7);
+        doc.text(hl, marginX, cursorY);
+        cursorY += 7;
+      }
+      cursorY += 2;
+      if (lead) {
+        writeParagraph(lead, { italic: true, fontSize: 11.5, lineHeight: 6, color: [88, 76, 62] });
+      }
+    }
+
+    for (const para of page.body ?? []) {
+      writeParagraph(resolveLocalizedText(para, lang));
+    }
+
+    for (const callout of page.editorialCallouts ?? []) {
+      writeQuoteBlock(
+        resolveLocalizedText(callout.body, lang),
+        resolveLocalizedText(callout.title, lang)
+      );
+    }
+
+    if (page.decision) {
+      writeQuoteBlock(
+        resolveLocalizedText(page.decision.question, lang),
+        isPt ? 'QUESTAO / PROPOSTA' : 'QUESTION / PROPOSAL'
+      );
+      writeParagraph(resolveLocalizedText(page.decision.context, lang));
+      for (const alt of page.decision.alternatives) {
+        writeParagraph(`- ${resolveLocalizedText(alt, lang)}`, { fontSize: 10.8, lineHeight: 5.8 });
+      }
+      writeQuoteBlock(
+        resolveLocalizedText(page.decision.outcome, lang),
+        isPt ? 'DECISAO REGISTRADA' : 'RECORDED OUTCOME'
+      );
+    }
+
+    if (page.evolution) {
+      writeParagraph(
+        `${resolveLocalizedText(page.evolution.beforeLabel, lang)}: ${resolveLocalizedText(page.evolution.beforeText, lang)}`
+      );
+      writeParagraph(
+        `${resolveLocalizedText(page.evolution.afterLabel, lang)}: ${resolveLocalizedText(page.evolution.afterText, lang)}`
+      );
+      if (page.evolution.whyItChanged) {
+        writeQuoteBlock(resolveLocalizedText(page.evolution.whyItChanged, lang));
+      }
+    }
+
+    if (page.timelineEvents?.length) {
+      for (const ev of page.timelineEvents) {
+        writeParagraph(
+          `${ev.date} - ${resolveLocalizedText(ev.title, lang)}: ${resolveLocalizedText(ev.detail, lang)}`,
+          { fontSize: 10.8, lineHeight: 5.8 }
+        );
+      }
+    }
+
+    if (page.codeSnippet) {
+      const snippetCode =
+        (lang ? page.codeSnippet.codeTranslations?.[lang] : undefined) ?? page.codeSnippet.code;
+      const lines = snippetCode.split('\n').map((l) => sanitizePdfText(l)).filter(Boolean);
+      if (lines.length > 0) {
+        ensureSpace(lines.length * 5.2 + 12);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        doc.setTextColor(140, 122, 91);
+        doc.text(
+          sanitizePdfText(resolveLocalizedText(page.codeSnippet.caption, lang)).toUpperCase(),
+          marginX,
+          cursorY
+        );
+        cursorY += 5;
+        doc.setFont('courier', 'normal');
+        doc.setFontSize(9.5);
+        doc.setTextColor(48, 42, 35);
+        for (const l of lines) {
+          const wrapped = doc.splitTextToSize(l, contentW - 4) as string[];
+          for (const wl of wrapped) {
+            ensureSpace(5);
+            doc.text(wl, marginX + 2, cursorY);
+            cursorY += 5;
+          }
+        }
+        cursorY += 3;
+      }
+    }
+
+    if (page.evidence.length > 0) {
+      const labels = page.evidence.slice(0, 4).map((e) => sanitizePdfText(e.label)).join(' | ');
+      if (labels) {
+        ensureSpace(7);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8.2);
+        doc.setTextColor(140, 122, 91);
+        const prefix = redactPrivateUrls
+          ? isPt
+            ? 'Referencias (URLs redactadas): '
+            : 'References (URLs redacted): '
+          : isPt
+            ? 'Fontes: '
+            : 'Sources: ';
+        const evLines = doc.splitTextToSize(`${prefix}${labels}`, contentW) as string[];
+        for (const el of evLines) {
+          ensureSpace(4.6);
+          doc.text(el, marginX, cursorY);
+          cursorY += 4.6;
+        }
+        cursorY += 5;
+      }
+    }
+  }
+
+  // --- Stamp Proposal C Minimal Running Footers on every page after the Cover ---
+  const totalPages = doc.getNumberOfPages();
+  for (let p = 2; p <= totalPages; p++) {
+    doc.setPage(p);
+    const pct = Math.round(((p - 1) / Math.max(1, totalPages - 1)) * 100);
+    doc.setDrawColor(234, 226, 206);
+    doc.setLineWidth(0.3);
+    doc.line(marginX, pageH - 18, pageW - marginX, pageH - 18);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(140, 122, 91);
+    doc.text(bookTitle.slice(0, 60), marginX, pageH - 12);
+    doc.text(`${p - 1}  |  ${pct}%`, pageW - marginX, pageH - 12, { align: 'right' });
+  }
+
+  return doc;
 }
 
 export function exportBookAsClientPdf(
@@ -191,54 +547,21 @@ export function exportBookAsClientPdf(
   if (!policy.allowed) {
     return { ok: false, error: policy.reason };
   }
-  const html = buildPrintableBookHtml(book, options);
-
-  // Use a hidden in-page iframe so browser popup blockers NEVER block PDF printing
-  const iframe = document.createElement('iframe');
-  iframe.setAttribute('aria-hidden', 'true');
-  iframe.style.position = 'fixed';
-  iframe.style.right = '0';
-  iframe.style.bottom = '0';
-  iframe.style.width = '0';
-  iframe.style.height = '0';
-  iframe.style.border = '0';
-  iframe.style.visibility = 'hidden';
-  document.body.appendChild(iframe);
-
-  const iframeWindow = iframe.contentWindow;
-  const iframeDoc = iframeWindow?.document;
-  if (!iframeWindow || !iframeDoc) {
-    iframe.remove();
+  try {
+    const doc = buildClientPdfDocument(book, options);
+    const langTag = options.readingLanguage === 'pt-BR' ? 'pt-BR' : 'en';
+    const safeSlug = `${book.owner}-${book.repo}`.replace(/[^a-zA-Z0-9._-]+/g, '-');
+    doc.save(`${safeSlug}-${langTag}.pdf`);
+    return { ok: true };
+  } catch (err) {
     return {
       ok: false,
       error:
-        options.readingLanguage === 'pt-BR'
-          ? 'Não foi possível preparar a impressão local do PDF neste navegador.'
-          : 'Unable to prepare local PDF print preview in this browser.',
+        err instanceof Error
+          ? err.message
+          : options.readingLanguage === 'pt-BR'
+            ? 'Não foi possível gerar o PDF localmente.'
+            : 'Unable to generate PDF locally.',
     };
   }
-
-  let cleaned = false;
-  const cleanup = () => {
-    if (cleaned) return;
-    cleaned = true;
-    iframe.remove();
-  };
-
-  iframeWindow.addEventListener('afterprint', cleanup, { once: true });
-
-  iframeDoc.open();
-  iframeDoc.write(html);
-  iframeDoc.close();
-
-  window.setTimeout(() => {
-    try {
-      iframeWindow.focus();
-      iframeWindow.print();
-    } finally {
-      window.setTimeout(cleanup, 60_000);
-    }
-  }, 180);
-
-  return { ok: true };
 }

@@ -17,9 +17,6 @@ interface ContinuousBookReaderProps {
   notesEnabled: boolean;
   initialPageNumber?: number;
   marginInsightsByPageIndex: Map<number, PageMarginInsight>;
-  onToggleNotes: () => void;
-  onChangePerspective: (perspective: ReadingPerspective) => void;
-  onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
 }
 
 const PART_ORDER: EditorialBookPart[] = ['architecture', 'features', 'decisions', 'gotchas'];
@@ -65,9 +62,6 @@ export function ContinuousBookReader({
   notesEnabled,
   initialPageNumber = 1,
   marginInsightsByPageIndex,
-  onToggleNotes,
-  onChangePerspective,
-  onChangeReadingLanguage,
 }: ContinuousBookReaderProps) {
   const isPt = readingLanguage === 'pt-BR';
   const edition = book.editions[perspective];
@@ -169,8 +163,8 @@ export function ContinuousBookReader({
       setShowPdfGate(false);
       setPdfFeedback(
         isPt
-          ? 'Prévia de impressão PDF aberta localmente no navegador (zero arquivo no servidor).'
-          : 'Client-side PDF print preview opened locally (zero server storage).'
+          ? 'PDF baixado diretamente no seu dispositivo (zero envio ao servidor).'
+          : 'PDF downloaded directly to your device (zero server upload).'
       );
       window.setTimeout(() => setPdfFeedback(null), 3500);
     }
@@ -276,7 +270,7 @@ export function ContinuousBookReader({
                       : `pdf-page-${page.pageNumber}`
                   }
                   data-pdf-page={page.pageNumber}
-                  className="cb-dual-row"
+                  className={`cb-dual-row ${insight ? 'has-insight' : ''}`}
                 >
                   <article className="cb-dual-sheet">
                     <EditorialPageView
@@ -293,17 +287,15 @@ export function ContinuousBookReader({
                     />
                   </article>
 
-                  {notesEnabled && (
+                  {notesEnabled && insight && (
                     <aside
                       className="cb-dual-marginalia"
                       aria-label={isPt ? 'Nota de margem' : 'Margin note'}
                     >
-                      {insight && (
-                        <div className={`cb-margin-card cb-margin-${insight.lens}`}>
-                          <span className="cb-margin-badge">{insight.badge}</span>
-                          <p className="cb-margin-text">{insight.text}</p>
-                        </div>
-                      )}
+                      <div className={`cb-margin-card cb-margin-${insight.lens}`}>
+                        <span className="cb-margin-badge">{insight.badge}</span>
+                        <p className="cb-margin-text">{insight.text}</p>
+                      </div>
                     </aside>
                   )}
                 </div>
@@ -313,50 +305,18 @@ export function ContinuousBookReader({
         </main>
       </div>
 
-      {/* Proposal 07B — Mobile Floating Thumb Pill */}
+      {/* Modern bottom-right floating Sumário / Contents FAB */}
       {isMobile && (
-        <nav
-          className="mobile-reader-pill"
-          aria-label={isPt ? 'Controles de leitura mobile' : 'Mobile reading controls'}
+        <button
+          type="button"
+          className="mobile-toc-fab"
+          aria-label={uiCopy(readingLanguage).tableOfContents}
+          aria-expanded={showMobileToc}
+          onClick={() => setShowMobileToc((v) => !v)}
         >
-          <button
-            type="button"
-            className="mobile-reader-pill-btn"
-            onClick={() => setShowMobileToc((v) => !v)}
-          >
-            {uiCopy(readingLanguage).tableOfContents}
-          </button>
-          <button
-            type="button"
-            className="mobile-reader-pill-btn"
-            onClick={() =>
-              onChangePerspective(perspective === 'developer' ? 'product' : 'developer')
-            }
-          >
-            {perspective === 'developer' ? 'Dev' : isPt ? 'Produto' : 'Product'}
-          </button>
-          <button
-            type="button"
-            className={`mobile-reader-pill-btn ${notesEnabled ? 'is-active' : ''}`}
-            onClick={onToggleNotes}
-          >
-            {isPt ? 'Notas' : 'Notes'}
-          </button>
-          {onChangeReadingLanguage && (
-            <button
-              type="button"
-              className="mobile-reader-pill-btn"
-              aria-label={
-                readingLanguage === 'en'
-                  ? 'Switch reading language to PT-BR'
-                  : 'Trocar idioma de leitura para EN'
-              }
-              onClick={() => onChangeReadingLanguage(readingLanguage === 'en' ? 'pt-BR' : 'en')}
-            >
-              {readingLanguage === 'pt-BR' ? 'PT-BR' : 'EN'}
-            </button>
-          )}
-        </nav>
+          <span className="mobile-toc-fab-icon" aria-hidden="true">☰</span>
+          <span>{isPt ? 'Sumário' : 'Contents'}</span>
+        </button>
       )}
 
       {isMobile && showMobileToc && (

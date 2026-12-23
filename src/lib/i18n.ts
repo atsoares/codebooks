@@ -136,7 +136,7 @@ const PT_BR_CATALOG: MessageCatalog = {
   refreshFromGithub: 'Atualizar do GitHub',
   refreshingFromGithub: 'Atualizando…',
   exportMarkdown: 'Exportar .md',
-  myFootprint: 'Minha Pegada',
+  myFootprint: 'Minhas Contribuições',
   provenanceRedacted: '🔒 Edição Privada · Links Desativados',
   provenancePrivate: '🔒 Repo Privado · Zero Armazenamento',
   provenanceLive: 'Análise GitHub Ao Vivo Verificada',

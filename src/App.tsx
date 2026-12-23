@@ -643,6 +643,8 @@ export function App() {
           isRefreshingLive={isAnalyzing}
           shareFeedback={shareFeedback}
           activeShareToken={activeShareToken}
+          isAuthenticated={Boolean(authUser)}
+          oauthConfigured={oauthConfigured}
           canCustomizeAuthorEdition={Boolean(
             authUser &&
               (authUser.login.toLowerCase() === activeBook.owner.toLowerCase() ||
@@ -719,6 +721,8 @@ export function App() {
           perspective={perspective}
           readingLanguage={readingLanguage}
           shareFeedback={shareFeedback}
+          authUser={authUser}
+          oauthConfigured={oauthConfigured}
           onChangePerspective={setPerspective}
           onChangeReadingLanguage={setReadingLanguage}
           onOpenFootprint={() => setScreen('footprint')}
