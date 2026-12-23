@@ -10,6 +10,10 @@ import {
 interface SiteOverflowMenuProps {
   readingLanguage: ReadingLanguage;
   authUser?: AuthUserProfile | null;
+  activeNav?: 'explore' | 'collections' | 'my-shelf';
+  onNavigateExplore?: () => void;
+  onNavigateCollections?: () => void;
+  onNavigateMyShelf?: () => void;
   onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onShareLibrary?: () => void;
   onLogout?: () => void | Promise<void>;
@@ -24,6 +28,10 @@ interface SiteOverflowMenuProps {
 export function SiteOverflowMenu({
   readingLanguage,
   authUser,
+  activeNav,
+  onNavigateExplore,
+  onNavigateCollections,
+  onNavigateMyShelf,
   onChangeReadingLanguage,
   onShareLibrary,
   onLogout,
@@ -89,6 +97,51 @@ export function SiteOverflowMenu({
 
       {open && (
         <div className="cb-overflow-popover" role="menu">
+          {(onNavigateExplore || onNavigateCollections || onNavigateMyShelf) && (
+            <div className="cb-overflow-mobile-nav">
+              {authUser && onNavigateMyShelf && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`cb-overflow-item ${activeNav === 'my-shelf' ? 'is-strong' : ''}`}
+                  onClick={() => {
+                    setOpen(false);
+                    onNavigateMyShelf();
+                  }}
+                >
+                  <span>{isPt ? 'Minha Estante' : 'My Shelf'}</span>
+                </button>
+              )}
+              {onNavigateExplore && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`cb-overflow-item ${activeNav === 'explore' ? 'is-strong' : ''}`}
+                  onClick={() => {
+                    setOpen(false);
+                    onNavigateExplore();
+                  }}
+                >
+                  <span>{isPt ? 'Explorar' : 'Explore'}</span>
+                </button>
+              )}
+              {onNavigateCollections && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={`cb-overflow-item ${activeNav === 'collections' ? 'is-strong' : ''}`}
+                  onClick={() => {
+                    setOpen(false);
+                    onNavigateCollections();
+                  }}
+                >
+                  <span>{isPt ? 'Coleções' : 'Collections'}</span>
+                </button>
+              )}
+              <div className="cb-overflow-sep" role="separator" />
+            </div>
+          )}
+
           {!authUser && onRequestSignIn && (
             <>
               <button

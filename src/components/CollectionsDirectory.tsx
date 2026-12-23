@@ -215,6 +215,10 @@ export function CollectionsDirectory({
             <SiteOverflowMenu
               readingLanguage={readingLanguage}
               authUser={authUser}
+              activeNav="collections"
+              onNavigateExplore={onGoToExplore}
+              onNavigateCollections={() => onSelectCollectionSlug(null)}
+              onNavigateMyShelf={authUser ? onGoToMyShelf : undefined}
             />
           </nav>
         </div>
