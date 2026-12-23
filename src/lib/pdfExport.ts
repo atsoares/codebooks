@@ -95,8 +95,10 @@ function renderPrintablePageHtml(
   }
 
   if (page.codeSnippet) {
+    const snippetCode =
+      (lang ? page.codeSnippet.codeTranslations?.[lang] : undefined) ?? page.codeSnippet.code;
     parts.push(
-      `<pre class="pdf-code"><code>${escapeHtml(page.codeSnippet.code)}</code></pre>`
+      `<pre class="pdf-code"><code>${escapeHtml(snippetCode)}</code></pre>`
     );
   }
 

@@ -1,4 +1,8 @@
-import type { LibraryBookSummary, StoryBook } from '../types/storybook';
+import type {
+  LibraryBookSummary,
+  MyFootprintData,
+  StoryBook,
+} from '../types/storybook';
 
 export interface AnalyzeErrorResult {
   error: string;
@@ -213,6 +217,23 @@ export async function fetchRedactedSharedBook(token: string): Promise<StoryBook>
     throw new Error(data.error ?? 'Shared book link not found or expired.');
   }
   return data.book;
+}
+
+export async function fetchMyFootprint(
+  owner: string,
+  repo: string
+): Promise<MyFootprintData | null> {
+  try {
+    const res = await fetch(
+      `/api/books/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/footprint`,
+      { credentials: 'include' }
+    );
+    if (!res.ok) return null;
+    const data = (await res.json()) as { footprint?: MyFootprintData };
+    return data.footprint ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function revokePrivateRedactedShare(token: string): Promise<void> {

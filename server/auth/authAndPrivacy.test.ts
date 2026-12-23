@@ -7,8 +7,10 @@ import {
   redactPrivateBookForSharing,
 } from './redactedShareStore';
 import {
+  buildSessionCookieHeader,
   InMemorySessionStore,
   SESSION_COOKIE_NAME,
+  SESSION_TTL_SECONDS,
 } from './sessionStore';
 
 function createSpyRepos() {
@@ -271,5 +273,132 @@ describe('GitHub Auth, Private Zero-Storage, Public Profile Shelf & Redacted Sha
     expect(body.ephemeral).toBe(true);
     expect(spies.saveBook).not.toHaveBeenCalled();
     expect(spies.saveDiscoveries).not.toHaveBeenCalled();
+  });
+
+  it('persists GitHub login across restarts via AES-256-GCM HttpOnly cookie (Zero-DB, 7-day TTL) and rejects tampering/expiry/wrong secret', () => {
+    const secret = 'test-railway-session-secret-32-chars-minimum!';
+    const storeBeforeDeploy = new InMemorySessionStore(secret);
+    const created = storeBeforeDeploy.createSession(
+      {
+        login: 'atsoares',
+        name: 'Anderson Soares',
+        avatarUrl: 'https://avatars.githubusercontent.com/u/1',
+        profileUrl: 'https://github.com/atsoares',
+      },
+      'gho_super_secret_token_never_on_disk'
+    );
+
+    // Cookie token must be encrypted (never leak plaintext token or login) and fit well under 4KB
+    expect(created.sessionId.startsWith('v1.')).toBe(true);
+    expect(created.sessionId).not.toContain('gho_super_secret_token_never_on_disk');
+    expect(created.sessionId).not.toContain('atsoares');
+    expect(created.sessionId.length).toBeLessThan(1024);
+
+    // Simulate a fresh server instance after a Railway deploy (empty RAM, same SESSION_SECRET)
+    const storeAfterDeploy = new InMemorySessionStore(secret);
+    const restored = storeAfterDeploy.getSession(created.sessionId);
+    expect(restored).not.toBeNull();
+    expect(restored?.user.login).toBe('atsoares');
+    expect(restored?.accessToken).toBe('gho_super_secret_token_never_on_disk');
+
+    // Wrong SESSION_SECRET must fail GCM auth tag verification
+    const storeWrongSecret = new InMemorySessionStore('completely-different-secret-key!');
+    expect(storeWrongSecret.getSession(created.sessionId)).toBeNull();
+
+    // Tampered ciphertext must fail GCM auth tag verification
+    const parts = created.sessionId.split('.');
+    const tampered = `${parts[0]}.${parts[1]}.${parts[2]}.${parts[3]!.slice(0, -2)}AA`;
+    expect(storeAfterDeploy.getSession(tampered)).toBeNull();
+
+    // Expired session must be rejected
+    const expired = storeBeforeDeploy.createSession(
+      { login: 'expired', profileUrl: 'https://github.com/expired' },
+      'gho_old',
+      -1000
+    );
+    expect(storeAfterDeploy.getSession(expired.sessionId)).toBeNull();
+
+    // Logout revokes token in active process
+    storeAfterDeploy.deleteSession(created.sessionId);
+    expect(storeAfterDeploy.getSession(created.sessionId)).toBeNull();
+
+    // Cookie header uses HttpOnly, SameSite=Lax, 7-day Max-Age (604800s), and Secure in prod
+    const header = buildSessionCookieHeader(created.sessionId, SESSION_TTL_SECONDS, true);
+    expect(header).toContain('HttpOnly');
+    expect(header).toContain('SameSite=Lax');
+    expect(header).toContain('Max-Age=604800');
+    expect(header).toContain('Secure');
+  });
+
+  it('serves authenticated personal footprint excluding bots (and rejects unauthenticated 401)', async () => {
+    const sessionStore = new InMemorySessionStore('footprint-test-secret');
+    const sess = sessionStore.createSession(
+      { login: 'atsoares', profileUrl: 'https://github.com/atsoares' },
+      'gho_atsoares_token'
+    );
+
+    const mockFetch: typeof fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/commits?author=atsoares')) {
+        return new Response(
+          JSON.stringify([
+            {
+              sha: 'abcdef1234567',
+              html_url: 'https://github.com/atsoares/codebooks/commit/abcdef1',
+              commit: { message: 'feat(ux): add dark mode modal contrast', author: { date: '2026-03-20T10:00:00Z' } },
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/pulls?state=all')) {
+        return new Response(
+          JSON.stringify([
+            {
+              number: 42,
+              title: 'feat: AES-256-GCM session cookies',
+              state: 'closed',
+              merged_at: '2026-03-21T10:00:00Z',
+              created_at: '2026-03-21T09:00:00Z',
+              html_url: 'https://github.com/atsoares/codebooks/pull/42',
+              user: { login: 'atsoares' },
+            },
+            {
+              number: 43,
+              title: 'chore(deps): bump vite from 8.4.3 to 8.4.4',
+              state: 'open',
+              merged_at: null,
+              created_at: '2026-03-22T09:00:00Z',
+              html_url: 'https://github.com/atsoares/codebooks/pull/43',
+              user: { login: 'dependabot[bot]' },
+            },
+          ]),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/issues?creator=atsoares')) {
+        return new Response(JSON.stringify([]), { status: 200 });
+      }
+      return new Response('[]', { status: 200 });
+    });
+
+    const app = createApp({ ...createSpyRepos(), sessionStore, fetchImpl: mockFetch });
+
+    const unauth = await app.request('/api/books/atsoares/codebooks/footprint');
+    expect(unauth.status).toBe(401);
+
+    const authRes = await app.request('/api/books/atsoares/codebooks/footprint', {
+      headers: { Cookie: `${SESSION_COOKIE_NAME}=${sess.sessionId}` },
+    });
+    expect(authRes.status).toBe(200);
+    const data = (await authRes.json()) as {
+      footprint: { username: string; isIllustrative: boolean; items: Array<{ title: string }> };
+    };
+    expect(data.footprint.username).toBe('atsoares');
+    expect(data.footprint.isIllustrative).toBe(false);
+    expect(data.footprint.items.map((i) => i.title)).toEqual([
+      'feat: AES-256-GCM session cookies',
+      'feat(ux): add dark mode modal contrast',
+    ]);
   });
 });

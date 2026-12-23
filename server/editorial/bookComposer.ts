@@ -20,6 +20,12 @@ import {
   findCausalArcForDiscovery,
   type CausalArc,
 } from './causalGraph';
+import {
+  EDITORIAL_COPY,
+  toLocalizedText,
+  translateOutlineLineToPtBr,
+  translateSourceInvestigatedToPtBr,
+} from './editorialI18nCatalog';
 import { bilingualEditorial, translateEditorialStringToPtBr } from './ptBrEditorial';
 
 const lt = (text: string): LocalizedText => ({ default: text });
@@ -115,13 +121,13 @@ function mapCategoryToEditorialPart(category: string, title: string): EditorialB
 function editorialPartEyebrow(part: EditorialBookPart): LocalizedText {
   switch (part) {
     case 'architecture':
-      return bilingual('Part I · Architecture & Concepts', 'Parte I · Arquitetura & Conceitos');
+      return toLocalizedText(EDITORIAL_COPY.partArchitecture);
     case 'features':
-      return bilingual('Part II · Features & Evolution', 'Parte II · Features & Evolução');
+      return toLocalizedText(EDITORIAL_COPY.partFeatures);
     case 'decisions':
-      return bilingual('Part III · Decisions & Trade-Offs', 'Parte III · Decisões & Trade-Offs');
+      return toLocalizedText(EDITORIAL_COPY.partDecisions);
     case 'gotchas':
-      return bilingual('Part IV · Gotchas & Lessons Learned', 'Parte IV · Gotchas & Lições Aprendidas');
+      return toLocalizedText(EDITORIAL_COPY.partGotchas);
   }
 }
 
@@ -218,8 +224,9 @@ function composeChapterPages(
           `${discovery.whyItMatters} ${angle}`,
           `${translateEditorialStringToPtBr(discovery.whyItMatters)} ${translateEditorialStringToPtBr(angle)}`
         ),
-        whyItChanged: lt(
-          `Unknown / Limitation: ${discovery.evidenceLimitations[0] ?? 'Author motivations require reading full review threads.'}`
+        whyItChanged: bilingual(
+          `Unknown / Limitation: ${discovery.evidenceLimitations[0] ?? EDITORIAL_COPY.defaultReviewThreadsLimitation.en}`,
+          `Lacuna / Limitação: ${translateEditorialStringToPtBr(discovery.evidenceLimitations[0] ?? EDITORIAL_COPY.defaultReviewThreadsLimitation.en)}`
         ),
       },
       evidence: refs,
@@ -391,7 +398,7 @@ function composeChapterPages(
           ? [
               {
                 kind: 'note' as const,
-                title: bilingual('Scope & Verification Note', 'Nota de Escopo & Evidência'),
+                title: toLocalizedText(EDITORIAL_COPY.scopeAndEvidenceNote),
                 body: bilingual(
                   trimFit(discovery.evidenceLimitations[0], 220),
                   trimFit(translateEditorialStringToPtBr(discovery.evidenceLimitations[0]), 240)
@@ -402,12 +409,21 @@ function composeChapterPages(
       ],
       codeSnippet: isDev
         ? {
-            caption: bilingual('Evidence & Investigation Outline', 'Estrutura de Evidências & Investigação'),
+            caption: toLocalizedText(EDITORIAL_COPY.evidenceOutlineCaption),
             language: 'text',
             code: discovery.chapterPotential.outline
               .slice(0, 3)
               .map((line, i) => `${i + 1}. ${trimFit(line, 110)}`)
               .join('\n'),
+            codeTranslations: {
+              'pt-BR': discovery.chapterPotential.outline
+                .slice(0, 3)
+                .map(
+                  (line, i) =>
+                    `${i + 1}. ${trimFit(translateOutlineLineToPtBr(line, translateEditorialStringToPtBr), 120)}`
+                )
+                .join('\n'),
+            },
           }
         : undefined,
       evidence: refs,
@@ -464,7 +480,10 @@ function composeChapterPages(
             'How Structural Changes Unfolded Across the Same Subsystem',
             'Como Mudanças Estruturais se Desdobraram no Mesmo Subsistema'
           ),
-      lead: lt(trimFit(causalArc.summary, 165)),
+      lead: bilingual(
+        trimFit(causalArc.summary, 165),
+        trimFit(translateEditorialStringToPtBr(causalArc.summary), 175)
+      ),
       timelineEvents: causalArc.nodes.slice(0, 4).map((node) => {
         const outgoing = causalArc.edges.find((e) => e.fromId === node.id);
         const detailText = outgoing
@@ -491,15 +510,16 @@ function composeChapterPages(
         chapterId,
         chapterNumber,
         layout: 'discussion',
-        eyebrow: lt('Rejected Alternatives · Verbatim Closing Rationale'),
-        headline: lt('Why Alternative Proposals Were Closed Without Merging'),
-        lead: lt(
-          'Direct closing comments preserved from unmerged pull requests clarify documented trade-offs without speculating on private debates.'
-        ),
+        eyebrow: toLocalizedText(EDITORIAL_COPY.rejectedAlternativesEyebrow),
+        headline: toLocalizedText(EDITORIAL_COPY.rejectedAlternativesHeadline),
+        lead: toLocalizedText(EDITORIAL_COPY.rejectedAlternativesLead),
         discussions: relevantClosingComments.map((c) => ({
           author: c.author,
           originalQuote: trimFit(c.body, 200),
-          context: lt(`Closing comment on PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`),
+          context: bilingual(
+            `Closing comment on PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`,
+            `Comentário de fechamento no PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`
+          ),
           evidenceUrl: c.commentUrl,
           evidenceLabel: `PR #${c.parentNumber} closing note`,
           classification: 'verified_fact',
@@ -586,15 +606,16 @@ function composeChapterPages(
       chapterId,
       chapterNumber,
       layout: 'discussion',
-      eyebrow: lt('Rejected Alternatives · Verbatim Closing Rationale'),
-      headline: lt('Why Alternative Proposals Were Closed Without Merging'),
-      lead: lt(
-        'Direct closing comments preserved from unmerged pull requests clarify documented trade-offs without speculating on private debates.'
-      ),
+      eyebrow: toLocalizedText(EDITORIAL_COPY.rejectedAlternativesEyebrow),
+      headline: toLocalizedText(EDITORIAL_COPY.rejectedAlternativesHeadline),
+      lead: toLocalizedText(EDITORIAL_COPY.rejectedAlternativesLead),
       discussions: relevantClosingComments.map((c) => ({
         author: c.author,
         originalQuote: trimFit(c.body, 200),
-        context: lt(`Closing comment on PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`),
+        context: bilingual(
+          `Closing comment on PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`,
+          `Comentário de fechamento no PR #${c.parentNumber}: "${trimFit(c.parentTitle, 64)}" (${c.date}).`
+        ),
         evidenceUrl: c.commentUrl,
         evidenceLabel: `PR #${c.parentNumber} closing note`,
         classification: 'verified_fact',
@@ -833,7 +854,12 @@ export function composePerspectiveEdition(
     body: [
       bilingual(
         `Sources Investigated: ${trimFit((coverage?.sourcesInvestigated ?? ['Repository metadata', 'README']).join(', '), 195)}.`,
-        `Fontes Investigadas: ${trimFit((coverage?.sourcesInvestigated ?? ['Metadados do repositório', 'README']).join(', '), 195)}.`
+        `Fontes Investigadas: ${trimFit(
+          (coverage?.sourcesInvestigated ?? ['Repository metadata', 'README'])
+            .map(translateSourceInvestigatedToPtBr)
+            .join(', '),
+          210
+        )}.`
       ),
       bilingual(
         `Known Gaps & Boundaries: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 185)}`,
@@ -1032,15 +1058,23 @@ export function composePerspectiveEdition(
     ),
     body: [
       bilingual(
-        `Research Limitations: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Public REST archive sample only.', 180)}`,
-        `Limitações da Pesquisa: ${trimFit(catalog.understanding.researchLimitations[0] ?? 'Amostra pública via REST API.', 180)}`
+        `Research Limitations: ${trimFit(catalog.understanding.researchLimitations[0] ?? EDITORIAL_COPY.defaultRestSampleLimitation.en, 180)}`,
+        `Limitações da Pesquisa: ${trimFit(
+          translateEditorialStringToPtBr(
+            catalog.understanding.researchLimitations[0] ?? EDITORIAL_COPY.defaultRestSampleLimitation.en
+          ),
+          195
+        )}`
       ),
       bilingual(
         catalog.researchPriorities.length > 0
           ? `Recommended Next Investigations: ${trimFit(catalog.researchPriorities.slice(0, 2).join(' '), 180)}`
           : 'Inspect linked issues, PRs, and releases directly on GitHub for full thread context.',
         catalog.researchPriorities.length > 0
-          ? `Próximas Investigações Recomendadas: ${trimFit(catalog.researchPriorities.slice(0, 2).join(' '), 180)}`
+          ? `Próximas Investigações Recomendadas: ${trimFit(
+              catalog.researchPriorities.slice(0, 2).map(translateEditorialStringToPtBr).join(' '),
+              195
+            )}`
           : 'Inspecione as issues, PRs e releases vinculadas diretamente no GitHub para o contexto completo.'
       ),
     ],

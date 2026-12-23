@@ -76,10 +76,13 @@ export function ProjectBookCover({
         : null
     );
   };
-  const langAccent = coverLanguageColor(book.primaryLanguage, book.visual.coverAccent);
+  const customCoverColor = book.authorEdition?.coverColor;
+  const langAccent =
+    book.authorEdition?.coverAccent ||
+    coverLanguageColor(book.primaryLanguage, book.visual.coverAccent);
   const coverVars = {
-    '--book-cover': book.visual.coverColor,
-    '--book-spine': book.visual.spineColor,
+    '--book-cover': customCoverColor ?? book.visual.coverColor,
+    '--book-spine': customCoverColor ?? book.visual.spineColor,
     '--book-text': book.visual.textColor,
     '--book-accent': langAccent,
     '--lang-color': langAccent,
@@ -159,7 +162,9 @@ export function ProjectBookCover({
           <button
             ref={bookButtonRef}
             type="button"
-            className="coffee-table-book cb-cover-hardcover"
+            className={`coffee-table-book cb-cover-hardcover${customCoverColor ? ' is-author-custom' : ''}`}
+            data-finish={book.authorEdition?.finish ?? 'matte'}
+            data-font-style={book.authorEdition?.fontStyle ?? 'editorial-serif'}
             style={coverVars}
             onClick={handleTriggerOpen}
             aria-label={`Open ${resolveLocalizedText(book.title, readingLanguage)}`}
