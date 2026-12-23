@@ -666,7 +666,7 @@ export function StoryFlipBook({
                 aria-pressed={readingMode === 'pdf'}
                 onClick={() => setReadingMode('pdf')}
               >
-                E-Book
+                {readingLanguage === 'pt-BR' ? 'Leitura' : 'E-Book'}
               </button>
             </div>
           )}
