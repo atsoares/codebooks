@@ -11,7 +11,8 @@ import {
   type GitHubCollectionSummary,
 } from '../lib/storybookApi';
 import { CodebooksLogo } from './CodebooksLogo';
-import { ThemeToggle } from './ThemeToggle';
+import { SiteFooter } from './SiteFooter';
+import { SiteOverflowMenu } from './SiteOverflowMenu';
 
 interface CollectionsDirectoryProps {
   readingLanguage: ReadingLanguage;
@@ -183,24 +184,38 @@ export function CollectionsDirectory({
           </div>
 
           <nav className="cb-topbar-nav" aria-label="Collections controls">
-            <ThemeToggle compact />
             {authUser ? (
               <button
                 type="button"
-                className="cb-nav-btn"
+                className="cb-avatar-trigger cb-avatar-clean"
                 onClick={onGoToMyShelf}
               >
-                @{authUser.login}
+                {authUser.avatarUrl ? (
+                  <img
+                    src={authUser.avatarUrl}
+                    alt={`@${authUser.login}`}
+                    className="cb-avatar-img"
+                  />
+                ) : (
+                  <span className="cb-avatar-fallback" aria-hidden="true">
+                    {authUser.login.slice(0, 1).toUpperCase()}
+                  </span>
+                )}
+                <span className="cb-avatar-handle">@{authUser.login}</span>
               </button>
             ) : (
               <a
                 href="/api/auth/github/start"
-                className="cb-nav-cta"
+                className="cb-nav-cta cb-nav-cta-clean"
                 style={{ textDecoration: 'none' }}
               >
-                {isPt ? 'Entrar com GitHub' : 'Sign in with GitHub'}
+                {isPt ? 'Entrar' : 'Sign in'}
               </a>
             )}
+            <SiteOverflowMenu
+              readingLanguage={readingLanguage}
+              authUser={authUser}
+            />
           </nav>
         </div>
       </header>
@@ -497,6 +512,18 @@ export function CollectionsDirectory({
           </section>
         )}
       </main>
+      <div className="cb-container">
+        <SiteFooter
+          readingLanguage={readingLanguage}
+          authUser={authUser}
+          onNavigateExplore={onGoToExplore}
+          onNavigateMyShelf={onGoToMyShelf}
+          onNavigateCollections={(slug) => onSelectCollectionSlug(slug ?? null)}
+          onOpenCodebooksBook={() => {
+            void onAnalyzeRepo('https://github.com/atsoares/codebooks');
+          }}
+        />
+      </div>
     </div>
   );
 }
