@@ -19,7 +19,9 @@ import {
 } from '../lib/storybookApi';
 import { CodebooksLogo } from './CodebooksLogo';
 import { CoverArtwork } from './CoverArtwork';
+import { StripeSpineShelf } from './StripeSpineShelf';
 import { ThemeToggle } from './ThemeToggle';
+import { getStackBinding } from '../lib/bookBinding';
 
 type SortMode = 'recent' | 'chronological' | 'category' | 'custom';
 type CommandMode = 'repo' | 'profile';
@@ -175,6 +177,7 @@ export function DeveloperLibrary({
   const [commandMode, setCommandMode] = useState<CommandMode>('repo');
   const [commandInput, setCommandInput] = useState('');
   const [hideForks, setHideForks] = useState(false);
+  const [shelfDisplayMode, setShelfDisplayMode] = useState<'spines' | 'grid'>('spines');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [showLoginModal, setShowLoginModal] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
@@ -1006,92 +1009,127 @@ export function DeveloperLibrary({
                       : 'Hide Forks'}
                 </button>
               )}
+              <div className="cb-shelf-view-toggle" role="group" aria-label={isPt ? 'Formato da estante' : 'Shelf display mode'}>
+                <button
+                  type="button"
+                  className={`cb-sort-chip ${shelfDisplayMode === 'spines' ? 'is-active' : ''}`}
+                  aria-pressed={shelfDisplayMode === 'spines'}
+                  onClick={() => setShelfDisplayMode('spines')}
+                >
+                  {isPt ? 'Estante' : 'Spines'}
+                </button>
+                <button
+                  type="button"
+                  className={`cb-sort-chip ${shelfDisplayMode === 'grid' ? 'is-active' : ''}`}
+                  aria-pressed={shelfDisplayMode === 'grid'}
+                  onClick={() => setShelfDisplayMode('grid')}
+                >
+                  {isPt ? 'Grade' : 'Grid'}
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="cb-book-grid">
-            {sortedBooks.map((book) => {
-              const isSelected = activePreview?.id === book.id;
-              const langColor = getLanguageColor(book.primaryLanguage, book.visual.coverAccent);
-              const titleText = resolveLocalizedText(book.title, readingLanguage);
+          {shelfDisplayMode === 'spines' ? (
+            <StripeSpineShelf
+              books={sortedBooks}
+              readingLanguage={readingLanguage}
+              selectedBookId={hoveredId}
+              onFocusBook={(book) => setHoveredId(book.id)}
+              onOpenBookDetails={onSelectBook}
+            />
+          ) : (
+            <div className="cb-book-grid">
+              {sortedBooks.map((book) => {
+                const isSelected = activePreview?.id === book.id;
+                const binding = getStackBinding(book.primaryLanguage, `${book.owner}/${book.repo}`);
+                const titleText = resolveLocalizedText(book.title, readingLanguage);
 
-              return (
-                <button
-                  key={book.id}
-                  type="button"
-                  className={`cb-book-card${isSelected ? ' is-selected' : ''}`}
-                  style={{ '--lang-color': langColor } as CSSProperties}
-                  onMouseEnter={() => setHoveredId(book.id)}
-                  onFocus={() => setHoveredId(book.id)}
-                  onClick={() => onSelectBook(book)}
-                  aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
-                >
-                  <span className="cb-book-topbar" aria-hidden="true" />
-                  <span className="cb-book-spine-groove" aria-hidden="true" />
-                  <div className="cb-book-inner">
-                    <div className="cb-book-meta-row">
-                      <span className="cb-book-lang">{book.primaryLanguage}</span>
-                      {book.hasAuthorEdition ? (
-                        <span className="cb-book-badge cb-book-badge-author">
-                          {isPt ? 'AUTOR' : 'AUTHOR'}
+                return (
+                  <button
+                    key={book.id}
+                    type="button"
+                    className={`cb-book-card${isSelected ? ' is-selected' : ''}${binding.isLightCloth ? ' is-light-cloth' : ''}`}
+                    style={
+                      {
+                        '--lang-color': binding.ruleColor,
+                        '--cloth-bg': binding.clothColor,
+                        '--cloth-ink': binding.inkColor,
+                        '--cloth-muted': binding.mutedInkColor,
+                        '--cloth-rule': binding.ruleColor,
+                      } as CSSProperties
+                    }
+                    onMouseEnter={() => setHoveredId(book.id)}
+                    onFocus={() => setHoveredId(book.id)}
+                    onClick={() => onSelectBook(book)}
+                    aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
+                  >
+                    <span className="cb-book-spine-groove" aria-hidden="true" />
+                    <div className="cb-book-inner">
+                      <div className="cb-book-meta-row">
+                        <span className="cb-book-lang">{book.primaryLanguage}</span>
+                        {book.hasAuthorEdition ? (
+                          <span className="cb-book-badge cb-book-badge-author">
+                            {isPt ? 'AUTOR' : 'AUTHOR'}
+                          </span>
+                        ) : book.isPrivate ? (
+                          <span className="cb-book-badge cb-book-badge-private">PRIV</span>
+                        ) : book.isFork ? (
+                          <span className="cb-book-badge">FORK</span>
+                        ) : (
+                          <span className="cb-book-badge">{book.period}</span>
+                        )}
+                      </div>
+
+                      <div className="cb-book-artwork-wrap" aria-hidden="true">
+                        <CoverArtwork
+                          motif={book.visual.motif}
+                          accent={binding.ruleColor}
+                          className="cb-book-artwork"
+                        />
+                      </div>
+
+                      <h3 className="cb-book-title">{titleText}</h3>
+                      <p className="cb-book-repo">
+                        {book.owner}/{book.repo}
+                      </p>
+
+                      <div className="cb-book-footer">
+                        <span>{book.period}</span>
+                        <span className="cb-book-cta-hint">
+                          {book.isPrivate
+                            ? isPt
+                              ? 'Autorizar →'
+                              : 'Authorize →'
+                            : isPt
+                              ? 'Abrir →'
+                              : 'Open →'}
                         </span>
-                      ) : book.isPrivate ? (
-                        <span className="cb-book-badge cb-book-badge-private">PRIV</span>
-                      ) : book.isFork ? (
-                        <span className="cb-book-badge">FORK</span>
-                      ) : (
-                        <span className="cb-book-badge">{book.period}</span>
-                      )}
+                      </div>
                     </div>
+                  </button>
+                );
+              })}
 
-                    <div className="cb-book-artwork-wrap" aria-hidden="true">
-                      <CoverArtwork
-                        motif={book.visual.motif}
-                        accent={langColor}
-                        className="cb-book-artwork"
-                      />
-                    </div>
-
-                    <h3 className="cb-book-title">{titleText}</h3>
-                    <p className="cb-book-repo">
-                      {book.owner}/{book.repo}
-                    </p>
-
-                    <div className="cb-book-footer">
-                      <span>{book.period}</span>
-                      <span className="cb-book-cta-hint">
-                        {book.isPrivate
-                          ? isPt
-                            ? 'Autorizar →'
-                            : 'Authorize →'
-                          : isPt
-                            ? 'Abrir →'
-                            : 'Open →'}
-                      </span>
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-
-            <button
-              type="button"
-              className="cb-book-add-card"
-              onClick={() => commandInputRef.current?.focus()}
-            >
-              <span className="cb-book-add-plus" aria-hidden="true">
-                +
-              </span>
-              <strong>
-                {isPt ? 'Adicionar repositório' : 'Add your next repository'}
-              </strong>
-              <span>
-                {isPt
-                  ? 'Cole qualquer URL do GitHub acima ou entre para montar sua estante.'
-                  : 'Paste any GitHub URL above or sign in to fill your shelf.'}
-              </span>
-            </button>
-          </div>
+              <button
+                type="button"
+                className="cb-book-add-card"
+                onClick={() => commandInputRef.current?.focus()}
+              >
+                <span className="cb-book-add-plus" aria-hidden="true">
+                  +
+                </span>
+                <strong>
+                  {isPt ? 'Adicionar repositório' : 'Add your next repository'}
+                </strong>
+                <span>
+                  {isPt
+                    ? 'Cole qualquer URL do GitHub acima ou entre para montar sua estante.'
+                    : 'Paste any GitHub URL above or sign in to fill your shelf.'}
+                </span>
+              </button>
+            </div>
+          )}
 
           {/* Selected Book Quick Inspector & Shelf Curation Controls */}
           {activePreview && (

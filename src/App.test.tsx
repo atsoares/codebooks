@@ -76,7 +76,7 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
   it('navigates cleanly across Developer Library -> Book Cover -> Flipbook + Perspectives -> My Footprint', async () => {
     render(<App />);
 
-    // Screen 01: Developer Library with 3 distinct project books & Dark Gallery theme
+    // Screen 01: Developer Library with Stripe Press Spine Shelf
     expect(screen.getByText('A lifetime in repositories.')).toBeInTheDocument();
     const reactBookBtn = await screen.findByRole('button', {
       name: /Open The Evolution of React/i,
@@ -86,8 +86,17 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
       screen.getByRole('button', { name: /Open Sound, Open Source & Community/i })
     ).toBeInTheDocument();
 
-    // Screen 02: Project Book Cover (Proposal 01 — clean editorial cover; owner sees Customize Cover)
+    // Clicking an unselected spine pivots it to the front cover; clicking its "+ Open Book +" pill opens Details & Colophon
     fireEvent.click(reactBookBtn);
+    const openDetailsBtn = screen.queryByRole('button', { name: 'Open Book →' });
+    if (!openDetailsBtn) {
+      const reactOpenCoverBtn = await screen.findByRole('button', {
+        name: /Open The Evolution of React/i,
+      });
+      fireEvent.click(reactOpenCoverBtn);
+    }
+
+    // Screen 02: Book Details & Colophon (Stripe Press split view; owner sees Customize Cover)
     expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Colophon/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Customize Cover/i })).toBeInTheDocument();
