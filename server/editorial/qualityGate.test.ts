@@ -146,7 +146,7 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
 
     const catalog = runEditorialDiscovery(dataset);
     expect(catalog.understanding.researchCoverage?.latestEvidenceDate).toBe('2026-12-16');
-    expect(catalog.discoveries.some((d) => d.title.includes('System Architecture'))).toBe(true);
+    expect(catalog.discoveries.some((d) => d.title.includes('Dependencies & Module Boundaries'))).toBe(true);
 
     const book = generateStoryBookFromLiveGitHub(dataset);
     expect(book.latestEvidenceDate).toBe('2026-12-16');
@@ -372,7 +372,7 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     expect(catalog.discoveries.some((d) => d.title.includes('Release Milestones'))).toBe(false);
     // Longitudinal, Domain Rename (T02/T22), and Deliberate Deletion (T03/T21) discoveries must all be detected
     expect(
-      catalog.discoveries.some((d) => d.title.includes('Longitudinal Evolution Across Eras (2024–2026)'))
+      catalog.discoveries.some((d) => d.title.includes('Evolved (2024–2026)'))
     ).toBe(true);
     expect(
       catalog.discoveries.some((d) => d.title.includes('Domain & Concept Renames'))
@@ -527,12 +527,12 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     expect(catalog.discoveries.some((d) => d.title.includes('Domain & Concept Renames'))).toBe(false);
     // Formal proposals directory must be surfaced in System Architecture discovery
     const archDisc = catalog.discoveries.find((d) =>
-      d.title.includes('System Architecture, Dependencies & Module Map')
+      d.title.includes('Dependencies & Module Boundaries')
     );
     expect(archDisc?.evidence.some((e) => e.id === 'ev-proposals-dir')).toBe(true);
     // Verbatim anchor discussion quote must be surfaced in Collective Stewardship discovery
     const commDisc = catalog.discoveries.find((d) =>
-      d.title.includes('Collective Stewardship & High-Engagement Debates')
+      d.title.includes('Engineering Debates & Maintainer Decisions')
     );
     expect(commDisc?.evidence.some((e) => e.url.includes('#issuecomment-1'))).toBe(true);
 

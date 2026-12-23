@@ -118,7 +118,7 @@ describe('generateStoryBookFromLiveGitHub — Story Discovery & Multilingual Mod
     expect(rfcBook.bookLanguage).toBe('en');
     const rfcChapterTitles = rfcBook.editions.developer.chapters.map((c) => c.title.default);
     expect(rfcChapterTitles.length).toBeGreaterThanOrEqual(2);
-    expect(rfcChapterTitles.some((t) => t.includes('Problem Space'))).toBe(true);
+    expect(rfcChapterTitles.some((t) => t.includes('Core Mission'))).toBe(true);
 
     // 2. Tiny repo with zero PRs, zero issues, zero releases -> smaller honest book!
     const tinyBook = generateStoryBookFromLiveGitHub(

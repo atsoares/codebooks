@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "audit:trending": "tsx scripts/auditTrending.ts",
     "compare:llm": "tsx scripts/compareLlmBook.ts",
+    "eval:books": "tsx scripts/evalBooks.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
