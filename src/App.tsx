@@ -326,7 +326,6 @@ export function App() {
 
   const handleLoadMyGitHubShelf = async () => {
     cancelPendingBookRequest();
-    setIsAnalyzing(true);
     setAnalyzeFailure(null);
     try {
       const { user, books: myBooks } = await fetchMyGitHubRepos();
@@ -339,14 +338,11 @@ export function App() {
         error: 'Unable to load your GitHub repositories. Please sign in again.',
         code: 'API_ERROR',
       });
-    } finally {
-      setIsAnalyzing(false);
     }
   };
 
   const handleExploreProfileShelf = async (username: string) => {
     cancelPendingBookRequest();
-    setIsAnalyzing(true);
     setAnalyzeFailure(null);
     try {
       const { profile, books: profileBooks } = await fetchPublicProfileShelf(username);
@@ -359,8 +355,6 @@ export function App() {
         error: err instanceof Error ? err.message : `Unable to load @${username}'s public shelf.`,
         code: 'NOT_FOUND',
       });
-    } finally {
-      setIsAnalyzing(false);
     }
   };
 
