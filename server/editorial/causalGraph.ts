@@ -94,6 +94,9 @@ export function extractIssueReferences(text: string): ExtractedRef[] {
   return [...byNumber.entries()].map(([number, linkType]) => ({ number, linkType }));
 }
 
+const TRIVIAL_SUBSYSTEM_COMMIT_REGEX =
+  /^(?:chore|build|builld|ci|deps|style|lint|format|typo|bump|dependabot|renovate|tests?)(?:\([^)]+\))?:/i;
+
 function describeLink(
   linkType: CausalLinkType,
   from: CausalNode,
@@ -102,17 +105,17 @@ function describeLink(
 ): string {
   switch (linkType) {
     case 'explicit_fix':
-      return `${from.identifier} explicitly references fixing/closing ${to.identifier}.`;
+      return `${from.identifier} fixes/closes ${to.identifier}.`;
     case 'revert_chain':
       return `${from.identifier} reverts ${to.identifier}.`;
     case 'supersedes':
-      return `${from.identifier} supersedes or follows up on ${to.identifier}.`;
+      return `${from.identifier} supersedes ${to.identifier}.`;
     case 'explicit_reference':
-      return `${from.identifier} explicitly cites ${to.identifier}.`;
+      return `${from.identifier} references ${to.identifier}.`;
     case 'subsystem_sequence':
       return sharedSubsystem
-        ? `${from.identifier} followed ${to.identifier} in \`${sharedSubsystem}\` (chronological sequence, not proven direct causation).`
-        : `${from.identifier} and ${to.identifier} modified the same subsystem sequentially (chronological sequence, not proven direct causation).`;
+        ? `Evolution checkpoint in \`${sharedSubsystem}\` after ${to.identifier}.`
+        : `Evolution checkpoint following ${to.identifier}.`;
   }
 }
 
@@ -275,9 +278,13 @@ export function buildRepositoryCausalGraph(dataset: RawGitHubDataset): Repositor
     }
   }
 
-  // Pass 2: Subsystem temporal sequence among gitArchive structural commits (capped to avoid noise)
+  // Pass 2: Subsystem temporal sequence among substantive gitArchive structural commits (excluding chore/build/test noise)
   const nodesWithSubsystems = [...nodeById.values()]
-    .filter((n) => (n.subsystems?.length ?? 0) > 0)
+    .filter(
+      (n) =>
+        (n.subsystems?.length ?? 0) > 0 &&
+        !TRIVIAL_SUBSYSTEM_COMMIT_REGEX.test(n.title.trim())
+    )
     .sort((a, b) => a.date.localeCompare(b.date));
 
   const lastBySubsystem = new Map<string, CausalNode>();

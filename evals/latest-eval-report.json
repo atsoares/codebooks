@@ -1,0 +1,561 @@
+{
+  "evaluatedAt": "2026-12-23T12:31:16.480Z",
+  "language": "pt-BR",
+  "bookCount": 7,
+  "averageScore": 53.1,
+  "crossBookTitleSimilarity": 0.117,
+  "crossBookDiversityScore": 10,
+  "books": [
+    {
+      "repoFullName": "atsoares/holidayApi",
+      "language": "pt-BR",
+      "engineMode": "deterministic",
+      "totalScore": 77,
+      "maxScore": 100,
+      "grade": "B",
+      "dimensions": [
+        {
+          "id": "title_specificity",
+          "name": "Title Specificity & Book Identity",
+          "score": 15,
+          "maxScore": 20,
+          "why": "3/4 chapter titles are specific to atsoares/holidayApi.",
+          "findings": [
+            "Generic chapter title: \"O Espaço do Problema & Identidade Estrutural de holidayApi\""
+          ]
+        },
+        {
+          "id": "didactic_synthesis",
+          "name": "Didactic Synthesis & Conclusions",
+          "score": 8,
+          "maxScore": 20,
+          "why": "2/5 content pages combine mechanism, trade-off, and conclusion.",
+          "findings": []
+        },
+        {
+          "id": "zero_bureaucratic_noise",
+          "name": "Zero Bureaucratic Noise & Log-Dumps",
+          "score": 20,
+          "maxScore": 20,
+          "why": "No bureaucratic causal disclaimers or chore-commit dumps detected.",
+          "findings": []
+        },
+        {
+          "id": "architectural_concreteness",
+          "name": "Architectural Concreteness",
+          "score": 9,
+          "maxScore": 15,
+          "why": "Grounded in 10 distinct files/modules/PRs/symbols.",
+          "findings": []
+        },
+        {
+          "id": "language_purity",
+          "name": "Target Language Purity",
+          "score": 15,
+          "maxScore": 15,
+          "why": "Clean pt-BR editorial prose with zero engine-glue leakage.",
+          "findings": []
+        },
+        {
+          "id": "cross_book_diversity",
+          "name": "Cross-Book Structural Diversity",
+          "score": 10,
+          "maxScore": 10,
+          "why": "Average chapter-title token overlap across cohort is 12% (target < 25%).",
+          "findings": []
+        }
+      ],
+      "antiPatternsTriggered": [],
+      "goodPatternsObserved": [
+        "GOOD-01: Chapters have repository-specific, mental-model-first titles",
+        "GOOD-03: Zero bureaucratic log-dumps or trivial chore chains"
+      ]
+    },
+    {
+      "repoFullName": "basecamp/fizzy",
+      "language": "pt-BR",
+      "engineMode": "deterministic",
+      "totalScore": 42,
+      "maxScore": 100,
+      "grade": "F",
+      "dimensions": [
+        {
+          "id": "title_specificity",
+          "name": "Title Specificity & Book Identity",
+          "score": 10,
+          "maxScore": 20,
+          "why": "5/10 chapter titles are specific to basecamp/fizzy.",
+          "findings": [
+            "Generic chapter title: \"The Problem Space & Structural Identity of fizzy\"",
+            "Generic chapter title: \"Longitudinal Evolution Across Eras\"",
+            "Generic chapter title: \"System Architecture, Dependencies & Module Map\"",
+            "Generic chapter title: \"Release Milestones & Product Turning Points (fizzy@60c5be7 → fizzy@67b0ca3)\"",
+            "Generic chapter title: \"Collective Stewardship & High-Engagement Debates\""
+          ]
+        },
+        {
+          "id": "didactic_synthesis",
+          "name": "Didactic Synthesis & Conclusions",
+          "score": 10,
+          "maxScore": 20,
+          "why": "8/16 content pages combine mechanism, trade-off, and conclusion.",
+          "findings": [
+            "Page 13 (p-developer-ch-disc-006-causal-chain) is a raw chronological log without synthesis.",
+            "Page 17 (p-developer-ch-disc-007-causal-chain) is a raw chronological log without synthesis."
+          ]
+        },
+        {
+          "id": "zero_bureaucratic_noise",
+          "name": "Zero Bureaucratic Noise & Log-Dumps",
+          "score": 0,
+          "maxScore": 20,
+          "why": "Detected 7 bureaucratic noise/log-dump signal(s).",
+          "findings": [
+            "Page 13 (p-developer-ch-disc-006-causal-chain): Generic chronological subsystem sequence headline without architectural conclusion (x1)",
+            "Page 13 (p-developer-ch-disc-006-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 14 (p-developer-ch-disc-006-causal-implications): Repetitive causal-disclaimer glue (\"followed commit ... not proven direct causation\") (x1)",
+            "Page 17 (p-developer-ch-disc-007-causal-chain): Generic chronological subsystem sequence headline without architectural conclusion (x1)",
+            "Page 17 (p-developer-ch-disc-007-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 18 (p-developer-ch-disc-007-causal-implications): Repetitive causal-disclaimer glue (\"followed commit ... not proven direct causation\") (x1)",
+            "Page 25 (p-developer-ch-disc-002-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)"
+          ]
+        },
+        {
+          "id": "architectural_concreteness",
+          "name": "Architectural Concreteness",
+          "score": 12,
+          "maxScore": 15,
+          "why": "Grounded in 27 distinct files/modules/PRs/symbols.",
+          "findings": []
+        },
+        {
+          "id": "language_purity",
+          "name": "Target Language Purity",
+          "score": 0,
+          "maxScore": 15,
+          "why": "7 English engine-glue leak(s) detected in pt-BR.",
+          "findings": [
+            "Page 12 (p-developer-ch-disc-006-body) leaked English glue matching /\\bUnknown \\/ Limitation:/i",
+            "Page 13 (p-developer-ch-disc-006-causal-chain) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 14 (p-developer-ch-disc-006-causal-implications) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 14 (p-developer-ch-disc-006-causal-implications) leaked English glue matching /\\bchronological sequence, not proven direct causation\\b/i",
+            "Page 17 (p-developer-ch-disc-007-causal-chain) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 18 (p-developer-ch-disc-007-causal-implications) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 18 (p-developer-ch-disc-007-causal-implications) leaked English glue matching /\\bchronological sequence, not proven direct causation\\b/i"
+          ]
+        },
+        {
+          "id": "cross_book_diversity",
+          "name": "Cross-Book Structural Diversity",
+          "score": 10,
+          "maxScore": 10,
+          "why": "Average chapter-title token overlap across cohort is 12% (target < 25%).",
+          "findings": []
+        }
+      ],
+      "antiPatternsTriggered": [
+        "ANTI-02: Majority of chapter titles are interchangeable boilerplate",
+        "ANTI-01: Bureaucratic log-dump / chore sequence without architectural value",
+        "ANTI-03: 7 English engine-glue leak(s) in PT-BR edition"
+      ],
+      "goodPatternsObserved": []
+    },
+    {
+      "repoFullName": "emyann/repolore",
+      "language": "pt-BR",
+      "engineMode": "deterministic",
+      "totalScore": 41,
+      "maxScore": 100,
+      "grade": "F",
+      "dimensions": [
+        {
+          "id": "title_specificity",
+          "name": "Title Specificity & Book Identity",
+          "score": 0,
+          "maxScore": 20,
+          "why": "0/3 chapter titles are specific to emyann/repolore.",
+          "findings": [
+            "Generic chapter title: \"The Problem Space & Structural Identity of repolore\"",
+            "Generic chapter title: \"System Architecture, Dependencies & Module Map\"",
+            "Generic chapter title: \"Release Milestones & Product Turning Points (v0.3.3 → v0.4.7)\""
+          ]
+        },
+        {
+          "id": "didactic_synthesis",
+          "name": "Didactic Synthesis & Conclusions",
+          "score": 5,
+          "maxScore": 20,
+          "why": "1/4 content pages combine mechanism, trade-off, and conclusion.",
+          "findings": []
+        },
+        {
+          "id": "zero_bureaucratic_noise",
+          "name": "Zero Bureaucratic Noise & Log-Dumps",
+          "score": 20,
+          "maxScore": 20,
+          "why": "No bureaucratic causal disclaimers or chore-commit dumps detected.",
+          "findings": []
+        },
+        {
+          "id": "architectural_concreteness",
+          "name": "Architectural Concreteness",
+          "score": 6,
+          "maxScore": 15,
+          "why": "Grounded in 7 distinct files/modules/PRs/symbols.",
+          "findings": []
+        },
+        {
+          "id": "language_purity",
+          "name": "Target Language Purity",
+          "score": 0,
+          "maxScore": 15,
+          "why": "8 English engine-glue leak(s) detected in pt-BR.",
+          "findings": [
+            "Page 6 (p-developer-ch-disc-005-body) leaked English glue matching /\\bEvidence & Investigation Outline\\b/i",
+            "Page 6 (p-developer-ch-disc-005-body) leaked English glue matching /\\bWhat Remains Unknown:/i",
+            "Page 6 (p-developer-ch-disc-005-body) leaked English glue matching /\\bDirect Evidence:/i",
+            "Page 8 (p-developer-ch-disc-006-body) leaked English glue matching /\\bEvidence & Investigation Outline\\b/i",
+            "Page 8 (p-developer-ch-disc-006-body) leaked English glue matching /\\bWhat Remains Unknown:/i",
+            "Page 8 (p-developer-ch-disc-006-body) leaked English glue matching /\\bDirect Evidence:/i",
+            "Page 11 (p-developer-closing) leaked English glue matching /\\bResearch Limitations:/i",
+            "Page 11 (p-developer-closing) leaked English glue matching /\\bRecommended Next Investigations:/i"
+          ]
+        },
+        {
+          "id": "cross_book_diversity",
+          "name": "Cross-Book Structural Diversity",
+          "score": 10,
+          "maxScore": 10,
+          "why": "Average chapter-title token overlap across cohort is 12% (target < 25%).",
+          "findings": []
+        }
+      ],
+      "antiPatternsTriggered": [
+        "ANTI-02: Majority of chapter titles are interchangeable boilerplate",
+        "ANTI-03: 8 English engine-glue leak(s) in PT-BR edition"
+      ],
+      "goodPatternsObserved": [
+        "GOOD-03: Zero bureaucratic log-dumps or trivial chore chains"
+      ]
+    },
+    {
+      "repoFullName": "microsoft/vscode",
+      "language": "pt-BR",
+      "engineMode": "deterministic",
+      "totalScore": 42,
+      "maxScore": 100,
+      "grade": "F",
+      "dimensions": [
+        {
+          "id": "title_specificity",
+          "name": "Title Specificity & Book Identity",
+          "score": 11,
+          "maxScore": 20,
+          "why": "6/11 chapter titles are specific to microsoft/vscode.",
+          "findings": [
+            "Generic chapter title: \"O Espaço do Problema & Identidade Estrutural de vscode\"",
+            "Generic chapter title: \"Evolução Longitudinal Através das Eras\"",
+            "Generic chapter title: \"Arquitetura do Sistema, Dependências & Mapa de Módulos\"",
+            "Generic chapter title: \"Curadoria Coletiva & Debates de Alto Engajamento\"",
+            "Generic chapter title: \"Marcos de Release & Pontos de Virada do Produto (1.143.0 → 1.151.1)\""
+          ]
+        },
+        {
+          "id": "didactic_synthesis",
+          "name": "Didactic Synthesis & Conclusions",
+          "score": 9,
+          "maxScore": 20,
+          "why": "8/17 content pages combine mechanism, trade-off, and conclusion.",
+          "findings": [
+            "Page 13 (p-developer-ch-disc-007-causal-chain) is a raw chronological log without synthesis.",
+            "Page 17 (p-developer-ch-disc-008-causal-chain) is a raw chronological log without synthesis.",
+            "Page 27 (p-developer-ch-disc-006-causal-chain) is a raw chronological log without synthesis."
+          ]
+        },
+        {
+          "id": "zero_bureaucratic_noise",
+          "name": "Zero Bureaucratic Noise & Log-Dumps",
+          "score": 0,
+          "maxScore": 20,
+          "why": "Detected 9 bureaucratic noise/log-dump signal(s).",
+          "findings": [
+            "Page 13 (p-developer-ch-disc-007-causal-chain): Generic chronological subsystem sequence headline without architectural conclusion (x1)",
+            "Page 13 (p-developer-ch-disc-007-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 14 (p-developer-ch-disc-007-causal-implications): Repetitive causal-disclaimer glue (\"followed commit ... not proven direct causation\") (x1)",
+            "Page 17 (p-developer-ch-disc-008-causal-chain): Generic chronological subsystem sequence headline without architectural conclusion (x1)",
+            "Page 17 (p-developer-ch-disc-008-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 18 (p-developer-ch-disc-008-causal-implications): Repetitive causal-disclaimer glue (\"followed commit ... not proven direct causation\") (x1)",
+            "Page 27 (p-developer-ch-disc-006-causal-chain): Generic chronological subsystem sequence headline without architectural conclusion (x1)",
+            "Page 27 (p-developer-ch-disc-006-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 28 (p-developer-ch-disc-006-causal-implications): Repetitive causal-disclaimer glue (\"followed commit ... not proven direct causation\") (x1)"
+          ]
+        },
+        {
+          "id": "architectural_concreteness",
+          "name": "Architectural Concreteness",
+          "score": 12,
+          "maxScore": 15,
+          "why": "Grounded in 30 distinct files/modules/PRs/symbols.",
+          "findings": []
+        },
+        {
+          "id": "language_purity",
+          "name": "Target Language Purity",
+          "score": 0,
+          "maxScore": 15,
+          "why": "10 English engine-glue leak(s) detected in pt-BR.",
+          "findings": [
+            "Page 12 (p-developer-ch-disc-007-body) leaked English glue matching /\\bUnknown \\/ Limitation:/i",
+            "Page 13 (p-developer-ch-disc-007-causal-chain) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 14 (p-developer-ch-disc-007-causal-implications) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 14 (p-developer-ch-disc-007-causal-implications) leaked English glue matching /\\bchronological sequence, not proven direct causation\\b/i",
+            "Page 17 (p-developer-ch-disc-008-causal-chain) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 18 (p-developer-ch-disc-008-causal-implications) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 18 (p-developer-ch-disc-008-causal-implications) leaked English glue matching /\\bchronological sequence, not proven direct causation\\b/i",
+            "Page 27 (p-developer-ch-disc-006-causal-chain) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 28 (p-developer-ch-disc-006-causal-implications) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 28 (p-developer-ch-disc-006-causal-implications) leaked English glue matching /\\bchronological sequence, not proven direct causation\\b/i"
+          ]
+        },
+        {
+          "id": "cross_book_diversity",
+          "name": "Cross-Book Structural Diversity",
+          "score": 10,
+          "maxScore": 10,
+          "why": "Average chapter-title token overlap across cohort is 12% (target < 25%).",
+          "findings": []
+        }
+      ],
+      "antiPatternsTriggered": [
+        "ANTI-01: Bureaucratic log-dump / chore sequence without architectural value",
+        "ANTI-03: 10 English engine-glue leak(s) in PT-BR edition"
+      ],
+      "goodPatternsObserved": []
+    },
+    {
+      "repoFullName": "reactjs/rfcs",
+      "language": "pt-BR",
+      "engineMode": "deterministic",
+      "totalScore": 61,
+      "maxScore": 100,
+      "grade": "C",
+      "dimensions": [
+        {
+          "id": "title_specificity",
+          "name": "Title Specificity & Book Identity",
+          "score": 9,
+          "maxScore": 20,
+          "why": "4/9 chapter titles are specific to reactjs/rfcs.",
+          "findings": [
+            "Generic chapter title: \"The Problem Space & Structural Identity of rfcs\"",
+            "Generic chapter title: \"Paths Explored & Proposals That Never Shipped\"",
+            "Generic chapter title: \"Longitudinal Evolution Across Eras\"",
+            "Generic chapter title: \"System Architecture, Dependencies & Module Map\"",
+            "Generic chapter title: \"Collective Stewardship & High-Engagement Debates\""
+          ]
+        },
+        {
+          "id": "didactic_synthesis",
+          "name": "Didactic Synthesis & Conclusions",
+          "score": 11,
+          "maxScore": 20,
+          "why": "8/14 content pages combine mechanism, trade-off, and conclusion.",
+          "findings": []
+        },
+        {
+          "id": "zero_bureaucratic_noise",
+          "name": "Zero Bureaucratic Noise & Log-Dumps",
+          "score": 8,
+          "maxScore": 20,
+          "why": "Detected 3 bureaucratic noise/log-dump signal(s).",
+          "findings": [
+            "Page 11 (p-developer-ch-disc-006-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 19 (p-developer-ch-disc-004-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 23 (p-developer-ch-disc-005-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)"
+          ]
+        },
+        {
+          "id": "architectural_concreteness",
+          "name": "Architectural Concreteness",
+          "score": 12,
+          "maxScore": 15,
+          "why": "Grounded in 30 distinct files/modules/PRs/symbols.",
+          "findings": []
+        },
+        {
+          "id": "language_purity",
+          "name": "Target Language Purity",
+          "score": 11,
+          "maxScore": 15,
+          "why": "1 English engine-glue leak(s) detected in pt-BR.",
+          "findings": [
+            "Page 10 (p-developer-ch-disc-006-body) leaked English glue matching /\\bUnknown \\/ Limitation:/i"
+          ]
+        },
+        {
+          "id": "cross_book_diversity",
+          "name": "Cross-Book Structural Diversity",
+          "score": 10,
+          "maxScore": 10,
+          "why": "Average chapter-title token overlap across cohort is 12% (target < 25%).",
+          "findings": []
+        }
+      ],
+      "antiPatternsTriggered": [
+        "ANTI-02: Majority of chapter titles are interchangeable boilerplate",
+        "ANTI-01: Bureaucratic log-dump / chore sequence without architectural value",
+        "ANTI-03: 1 English engine-glue leak(s) in PT-BR edition"
+      ],
+      "goodPatternsObserved": []
+    },
+    {
+      "repoFullName": "YudiG12/lofi-lobby",
+      "language": "pt-BR",
+      "engineMode": "deterministic",
+      "totalScore": 31,
+      "maxScore": 100,
+      "grade": "F",
+      "dimensions": [
+        {
+          "id": "title_specificity",
+          "name": "Title Specificity & Book Identity",
+          "score": 0,
+          "maxScore": 20,
+          "why": "0/5 chapter titles are specific to YudiG12/lofi-lobby.",
+          "findings": [
+            "Generic chapter title: \"O Espaço do Problema & Identidade Estrutural de lofi-lobby\"",
+            "Generic chapter title: \"Arquitetura do Sistema, Dependências & Mapa de Módulos\"",
+            "Generic chapter title: \"Evolução Longitudinal Através das Eras\"",
+            "Generic chapter title: \"Curadoria Coletiva & Debates de Alto Engajamento\"",
+            "Generic chapter title: \"Caminhos Explorados & Propostas que Nunca Foram Lançadas\""
+          ]
+        },
+        {
+          "id": "didactic_synthesis",
+          "name": "Didactic Synthesis & Conclusions",
+          "score": 8,
+          "maxScore": 20,
+          "why": "3/8 content pages combine mechanism, trade-off, and conclusion.",
+          "findings": [
+            "Page 11 (p-developer-ch-disc-002-causal-chain) is a raw chronological log without synthesis."
+          ]
+        },
+        {
+          "id": "zero_bureaucratic_noise",
+          "name": "Zero Bureaucratic Noise & Log-Dumps",
+          "score": 1,
+          "maxScore": 20,
+          "why": "Detected 4 bureaucratic noise/log-dump signal(s).",
+          "findings": [
+            "Page 11 (p-developer-ch-disc-002-causal-chain): Generic chronological subsystem sequence headline without architectural conclusion (x1)",
+            "Page 11 (p-developer-ch-disc-002-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)",
+            "Page 12 (p-developer-ch-disc-002-causal-implications): Repetitive causal-disclaimer glue (\"followed commit ... not proven direct causation\") (x1)",
+            "Page 18 (p-developer-ch-disc-003-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)"
+          ]
+        },
+        {
+          "id": "architectural_concreteness",
+          "name": "Architectural Concreteness",
+          "score": 12,
+          "maxScore": 15,
+          "why": "Grounded in 15 distinct files/modules/PRs/symbols.",
+          "findings": []
+        },
+        {
+          "id": "language_purity",
+          "name": "Target Language Purity",
+          "score": 0,
+          "maxScore": 15,
+          "why": "4 English engine-glue leak(s) detected in pt-BR.",
+          "findings": [
+            "Page 11 (p-developer-ch-disc-002-causal-chain) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 12 (p-developer-ch-disc-002-causal-implications) leaked English glue matching /\\bfollowed commit\\b/i",
+            "Page 12 (p-developer-ch-disc-002-causal-implications) leaked English glue matching /\\bchronological sequence, not proven direct causation\\b/i",
+            "Page 17 (p-developer-ch-disc-003-body) leaked English glue matching /\\bUnknown \\/ Limitation:/i"
+          ]
+        },
+        {
+          "id": "cross_book_diversity",
+          "name": "Cross-Book Structural Diversity",
+          "score": 10,
+          "maxScore": 10,
+          "why": "Average chapter-title token overlap across cohort is 12% (target < 25%).",
+          "findings": []
+        }
+      ],
+      "antiPatternsTriggered": [
+        "ANTI-02: Majority of chapter titles are interchangeable boilerplate",
+        "ANTI-01: Bureaucratic log-dump / chore sequence without architectural value",
+        "ANTI-03: 4 English engine-glue leak(s) in PT-BR edition"
+      ],
+      "goodPatternsObserved": []
+    },
+    {
+      "repoFullName": "YudiG12/second-brain-mcp",
+      "language": "pt-BR",
+      "engineMode": "deterministic",
+      "totalScore": 78,
+      "maxScore": 100,
+      "grade": "B",
+      "dimensions": [
+        {
+          "id": "title_specificity",
+          "name": "Title Specificity & Book Identity",
+          "score": 12,
+          "maxScore": 20,
+          "why": "3/5 chapter titles are specific to YudiG12/second-brain-mcp.",
+          "findings": [
+            "Generic chapter title: \"O Espaço do Problema & Identidade Estrutural de second-brain-mcp\"",
+            "Generic chapter title: \"Arquitetura do Sistema, Dependências & Mapa de Módulos\""
+          ]
+        },
+        {
+          "id": "didactic_synthesis",
+          "name": "Didactic Synthesis & Conclusions",
+          "score": 13,
+          "maxScore": 20,
+          "why": "5/8 content pages combine mechanism, trade-off, and conclusion.",
+          "findings": []
+        },
+        {
+          "id": "zero_bureaucratic_noise",
+          "name": "Zero Bureaucratic Noise & Log-Dumps",
+          "score": 16,
+          "maxScore": 20,
+          "why": "Detected 1 bureaucratic noise/log-dump signal(s).",
+          "findings": [
+            "Page 13 (p-developer-ch-disc-004-causal-chain): Repetitive \"chronological sequence in <dir>\" dump (x1)"
+          ]
+        },
+        {
+          "id": "architectural_concreteness",
+          "name": "Architectural Concreteness",
+          "score": 12,
+          "maxScore": 15,
+          "why": "Grounded in 18 distinct files/modules/PRs/symbols.",
+          "findings": []
+        },
+        {
+          "id": "language_purity",
+          "name": "Target Language Purity",
+          "score": 15,
+          "maxScore": 15,
+          "why": "Clean pt-BR editorial prose with zero engine-glue leakage.",
+          "findings": []
+        },
+        {
+          "id": "cross_book_diversity",
+          "name": "Cross-Book Structural Diversity",
+          "score": 10,
+          "maxScore": 10,
+          "why": "Average chapter-title token overlap across cohort is 12% (target < 25%).",
+          "findings": []
+        }
+      ],
+      "antiPatternsTriggered": [],
+      "goodPatternsObserved": [
+        "GOOD-03: Zero bureaucratic log-dumps or trivial chore chains"
+      ]
+    }
+  ]
+}

@@ -853,7 +853,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
       discoveries.push({
         id: nextId(),
-        title: `Longitudinal Evolution Across Eras (${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)})`,
+        title: `How ${repo.name} Evolved (${firstDate.slice(0, 4)}–${lastDate.slice(0, 4)})`,
         category: 'feature_histories',
         status: longStatus,
         editorialHypothesis: `High-signal milestones sampled from ${firstDate} to ${lastDate} (${distinctMonths.size} distinct months) trace how ${repo.name} evolved from early foundations to its current architecture.`,
@@ -1522,7 +1522,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
     discoveries.push({
       id: nextId(),
-      title: `Paths Explored & Proposals That Never Shipped`,
+      title: `Rejected Proposals & Scope Boundaries in ${repo.name}`,
       category: 'technical_decisions',
       status,
       editorialHypothesis: hasClosingRationale
@@ -1612,7 +1612,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
   discoveries.push({
     id: nextId(),
-    title: `The Problem Space & Structural Identity of ${repo.name}`,
+    title: `${repo.name}: Core Mission & ${repo.language ?? 'Module'} Architecture`,
     category: 'origins',
     status: originStatus,
     editorialHypothesis: `Created in ${yearOf(repo.created_at)}, ${repo.full_name} frames a concrete engineering problem in its README and reflects that scope across its top-level module structure.`,
@@ -1742,7 +1742,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
     discoveries.push({
       id: nextId(),
-      title: `System Architecture, Dependencies & Module Map`,
+      title: `${manifest?.ecosystem ? `${manifest.ecosystem.toUpperCase()} ` : ''}Dependencies & Module Boundaries in ${repo.name}`,
       category: 'architectural_evolution',
       status: archStatus,
       editorialHypothesis: `Inspecting ${archEv.map((e) => e.identifier).join(', ')} shows how ${repo.name} partitions its ${manifest?.ecosystem ?? 'codebase'} modules, manages dependencies, and structures developer workflows.`,
@@ -1845,7 +1845,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
     discoveries.push({
       id: nextId(),
-      title: `Collective Stewardship & High-Engagement Debates`,
+      title: `Engineering Debates & Maintainer Decisions in ${repo.name}`,
       category: 'community_collaboration',
       status: commStatus,
       editorialHypothesis: leadIssueComments
@@ -2103,7 +2103,9 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     }
 
     const existingGenericArchIdx = discoveries.findIndex(
-      (d) => d.title.startsWith('System Architecture, Dependencies')
+      (d) =>
+        d.title.includes('Dependencies & Module Boundaries') ||
+        d.title.startsWith('System Architecture, Dependencies')
     );
 
     if (layerParts.length > 0 || stack.frameworks.length > 0 || stack.docker.hasDockerfile) {

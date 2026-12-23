@@ -435,10 +435,14 @@ function composeChapterPages(
   // Triggered only when a chapter has a verified cross-artifact causal arc (>= 2 nodes)
   // OR verbatim closing rationale comments on unmerged proposals. Always adds a balanced 2-page spread
   // so the next chapter's opening still lands cleanly on an odd LEFT page.
-  const isUnshippedChapter = discovery.title.includes('Proposals That Never Shipped');
+  const isUnshippedChapter =
+    discovery.title.includes('Rejected Proposals') ||
+    discovery.title.includes('Proposals That Never Shipped');
   const relevantClosingComments = isUnshippedChapter ? closingComments.slice(0, 3) : [];
 
-  if (causalArc && causalArc.nodes.length >= 2) {
+  // Only emit extra causal-chain spreads when verified direct cross-artifact links exist
+  // (never turn unproven chronological chore sequences into 2 filler pages).
+  if (causalArc && causalArc.hasDirectCausalLinks && causalArc.nodes.length >= 2) {
     const arcRefs: EvidenceReference[] = causalArc.nodes.slice(0, 4).map((node) => ({
       id: `ev-causal-${chapterId}-${node.id}`,
       kind:
@@ -486,13 +490,23 @@ function composeChapterPages(
       ),
       timelineEvents: causalArc.nodes.slice(0, 4).map((node) => {
         const outgoing = causalArc.edges.find((e) => e.fromId === node.id);
-        const detailText = outgoing
+        const ptNote = outgoing
+          ? outgoing.evidenceNote
+              .replace(/ fixes\/closes /g, ' corrige/fecha ')
+              .replace(/ reverts /g, ' reverte ')
+              .replace(/ supersedes /g, ' substitui ')
+              .replace(/ references /g, ' referencia ')
+          : '';
+        const detailEn = outgoing
           ? `${trimFit(node.title, 78)} — ${trimFit(outgoing.evidenceNote, 68)}`
+          : trimFit(node.title, 118);
+        const detailPt = outgoing
+          ? `${trimFit(node.title, 78)} — ${trimFit(ptNote, 68)}`
           : trimFit(node.title, 118);
         return {
           date: node.date || period,
           title: lt(trimFit(node.identifier, 48)),
-          detail: lt(detailText),
+          detail: bilingual(detailEn, detailPt),
           classification:
             outgoing?.verifiedDirect || causalArc.hasDirectCausalLinks
               ? 'verified_fact'

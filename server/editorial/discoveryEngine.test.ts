@@ -223,7 +223,7 @@ describe('Editorial Discovery & Planning Engines (Level 2 & Level 3)', () => {
     const redisTitles = redisCatalog.discoveries.map((d) => d.title);
 
     expect(vscodeTitles.some((t) => t.includes('Extensibility'))).toBe(true);
-    expect(vscodeTitles.some((t) => t.includes('Never Shipped'))).toBe(true);
+    expect(vscodeTitles.some((t) => t.includes('Rejected Proposals'))).toBe(true);
 
     expect(redisTitles.some((t) => t.includes('Performance, Memory & Concurrency'))).toBe(true);
     expect(redisTitles.some((t) => t.includes('Extensibility'))).toBe(false);
