@@ -521,9 +521,9 @@ export function ProjectBookCover({
             <div className="cb-colophon-col">
               <h3>{isPt ? '[ TIPOGRAFIA ]' : '[ TYPEFACES ]'}</h3>
               <ul>
-                <li>– Playfair Display ({isPt ? 'Títulos' : 'Display'})</li>
-                <li>– Newsreader ({isPt ? 'Texto Editorial' : 'Editorial Body'})</li>
-                <li>– JetBrains Mono ({isPt ? 'Evidências & SHAs' : 'Evidence & SHAs'})</li>
+                <li>– Inter ({isPt ? 'Site & Marca' : 'Site & Brand'})</li>
+                <li>– Newsreader ({isPt ? 'Livros & Leitura' : 'Books & Reading'})</li>
+                <li>– JetBrains Mono ({isPt ? 'Código & Evidências' : 'Code & Evidence'})</li>
               </ul>
             </div>
 
