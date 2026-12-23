@@ -120,7 +120,10 @@ export function EditorialPageView({
       {/* Main editorial body varying by page layout */}
       <div className="ed-sheet-body">
         {page.layout === 'opening' && (
-          <div className="ed-opening-layout">
+          <div className="ed-opening-layout ed-3d-title-page">
+            <div className="ed-3d-title-mark" aria-hidden="true">
+              &lt;/&gt;
+            </div>
             <h1 className="ed-opening-title">
               {resolveLocalizedText(page.headline, readingLanguage)}
             </h1>
@@ -130,54 +133,19 @@ export function EditorialPageView({
               </p>
             )}
             <hr className="ed-editorial-rule" />
-            {page.architectureFlow && page.architectureFlow.length >= 2 && (
-              <div
-                className="ed-arch-flow"
-                aria-label={readingLanguage === 'pt-BR' ? 'Diagrama de camadas' : 'Architecture layer flow'}
-              >
-                {page.architectureFlow.map((node, idx) => (
-                  <div key={`${node}-${idx}`} className="ed-arch-flow-step">
-                    <span className="ed-arch-node">{node}</span>
-                    {idx < page.architectureFlow!.length - 1 && (
-                      <span className="ed-arch-arrow" aria-hidden="true">
-                        →
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-            {page.body?.map((para, i) => (
+            {page.body?.slice(0, 2).map((para, i) => (
               <p key={i} className="ed-body-para">
                 {resolveLocalizedText(para, readingLanguage)}
               </p>
             ))}
-            {page.editorialCallouts && page.editorialCallouts.length > 0 && (
-              <div className="ed-callout-stack">
-                {page.editorialCallouts.map((callout, idx) => (
-                  <aside
-                    key={idx}
-                    className={`ed-callout-box ed-callout-${callout.kind}`}
-                  >
-                    <div className="ed-callout-head">
-                      <span className="ed-callout-tag">
-                        {callout.kind === 'tip'
-                          ? 'TIP'
-                          : callout.kind === 'warning'
-                            ? 'WARNING'
-                            : 'NOTE'}
-                      </span>
-                      <span className="ed-callout-title">
-                        {resolveLocalizedText(callout.title, readingLanguage)}
-                      </span>
-                    </div>
-                    <p className="ed-callout-body">
-                      {resolveLocalizedText(callout.body, readingLanguage)}
-                    </p>
-                  </aside>
-                ))}
-              </div>
-            )}
+            <div className="ed-3d-imprint-footer">
+              <span className="ed-3d-imprint-brand">codebooks</span>
+              {page.evidence[0]?.label && (
+                <span className="ed-3d-imprint-url">
+                  codebooks.dev/{page.evidence[0].label.replace(/^https?:\/\/github\.com\//i, '')}
+                </span>
+              )}
+            </div>
           </div>
         )}
 
@@ -357,20 +325,43 @@ export function EditorialPageView({
         )}
 
         {page.layout === 'chapter-opening' && (
-          <div className="ed-chapter-opening">
-            <span className="ed-chapter-numeral">{page.chapterNumber ?? '01'}</span>
-            <hr className="ed-editorial-rule" />
-            <h2 className="ed-chapter-title">
-              {resolveLocalizedText(page.headline, readingLanguage)}
-            </h2>
-            {page.lead && (
-              <p className="ed-chapter-lead">
-                {renderHighlightedLead(
-                  resolveLocalizedText(page.lead, readingLanguage),
-                  marginInsight
-                )}
-              </p>
-            )}
+          <div className="ed-chapter-opening ed-3d-chapter-balanced">
+            <div className="ed-ink-sketch-box" aria-hidden="true">
+              <div className="ed-ink-sketch-nodes">
+                {(page.architectureFlow && page.architectureFlow.length >= 2
+                  ? page.architectureFlow.slice(0, 3)
+                  : page.evidence.length > 0
+                    ? page.evidence.slice(0, 3).map((e) => e.label.slice(0, 22))
+                    : ['Repository', 'Architecture', 'Decisions']
+                ).map((node, i, arr) => (
+                  <span key={`${node}-${i}`} className="ed-ink-sketch-step">
+                    <span className="ed-ink-node">{node}</span>
+                    {i < arr.length - 1 && <span className="ed-ink-arrow">→</span>}
+                  </span>
+                ))}
+              </div>
+              <span className="ed-ink-caption">
+                {readingLanguage === 'pt-BR'
+                  ? `Fig. ${page.chapterNumber ?? '01'} — Esboço editorial no papel`
+                  : `Fig. ${page.chapterNumber ?? '01'} — Architectural ink sketch`}
+              </span>
+            </div>
+
+            <div className="ed-3d-chapter-head-group">
+              <span className="ed-chapter-numeral">{page.chapterNumber ?? '01'}</span>
+              <hr className="ed-editorial-rule" />
+              <h2 className="ed-chapter-title">
+                {resolveLocalizedText(page.headline, readingLanguage)}
+              </h2>
+              {page.lead && (
+                <p className="ed-chapter-lead">
+                  {renderHighlightedLead(
+                    resolveLocalizedText(page.lead, readingLanguage),
+                    marginInsight
+                  )}
+                </p>
+              )}
+            </div>
           </div>
         )}
 
@@ -584,43 +575,26 @@ export function EditorialPageView({
               </p>
             ))}
             {page.editorialCallouts && page.editorialCallouts.length > 0 && (
-              <div className="ed-callout-stack">
-                {page.editorialCallouts.map((callout, idx) => (
-                  <aside
-                    key={idx}
-                    className={`ed-callout-box ed-callout-${callout.kind}`}
-                  >
-                    <div className="ed-callout-head">
-                      <span className="ed-callout-tag">
-                        {callout.kind === 'tip'
-                          ? 'TIP'
-                          : callout.kind === 'warning'
-                            ? 'WARNING'
-                            : 'NOTE'}
-                      </span>
-                      <span className="ed-callout-title">
-                        {resolveLocalizedText(callout.title, readingLanguage)}
-                      </span>
-                    </div>
-                    <p className="ed-callout-body">
-                      {resolveLocalizedText(callout.body, readingLanguage)}
-                    </p>
-                  </aside>
-                ))}
-              </div>
+              <blockquote className="ed-3d-editorial-note">
+                &ldquo;{resolveLocalizedText(page.editorialCallouts[0]!.body, readingLanguage)}&rdquo;
+              </blockquote>
             )}
-            {page.codeSnippet && (
-              <figure className="ed-code-figure">
-                <figcaption className="ed-code-caption">
-                  {resolveLocalizedText(page.codeSnippet.caption, readingLanguage)}
-                </figcaption>
-                <pre className="ed-code-block">
-                  <code>
-                    {page.codeSnippet.codeTranslations?.[readingLanguage] ?? page.codeSnippet.code}
-                  </code>
-                </pre>
-              </figure>
-            )}
+            {page.codeSnippet &&
+              !/evidence & investigation outline|estrutura de evidências/i.test(
+                resolveLocalizedText(page.codeSnippet.caption, readingLanguage)
+              ) && (
+                <figure className="ed-code-figure">
+                  <figcaption className="ed-code-caption">
+                    {resolveLocalizedText(page.codeSnippet.caption, readingLanguage)}
+                  </figcaption>
+                  <pre className="ed-code-block">
+                    <code>
+                      {page.codeSnippet.codeTranslations?.[readingLanguage] ??
+                        page.codeSnippet.code}
+                    </code>
+                  </pre>
+                </figure>
+              )}
           </div>
         )}
       </div>

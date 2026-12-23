@@ -322,6 +322,8 @@ export interface StoryBook {
   authorEdition?: AuthorEditionConfig;
   editorialEngine?: {
     mode: 'deterministic' | 'llm_editorial';
+    engineVersion?: number;
+    narrativeArc?: string;
     model?: string;
     generatedAt?: string;
     fallbackReason?: string;

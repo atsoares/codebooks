@@ -5219,3 +5219,149 @@ body,
     font-size: 0.75rem !important;
   }
 }
+
+
+/* ==========================================================================
+   3D BOOK PROPOSTA A + B (ARTBOARD 24)
+   Endpaper Rim · Clean `codebooks` Title Page · Ink-on-Paper Sketch · No Clutter
+   ========================================================================== */
+
+/* Subtle </> Endpaper Pattern peeking inside the hardcover rim */
+.story-book-shell {
+  background-image:
+    repeating-linear-gradient(
+      45deg,
+      rgba(255, 255, 255, 0.06) 0px,
+      rgba(255, 255, 255, 0.06) 1.5px,
+      transparent 1.5px,
+      transparent 9px
+    ),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(0, 0, 0, 0.14) 0px,
+      rgba(0, 0, 0, 0.14) 1.5px,
+      transparent 1.5px,
+      transparent 9px
+    );
+}
+
+/* Proposta A: Clean Title Page with `codebooks` brand (Inter) */
+.ed-3d-title-page {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+}
+
+.ed-3d-title-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 26px;
+  border: 1.5px solid #262420;
+  border-radius: 3px;
+  font-family: var(--cb-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #262420;
+  margin-bottom: 0.75rem;
+}
+
+.ed-3d-imprint-footer {
+  margin-top: auto;
+  padding-top: 1.25rem;
+  border-top: 1px solid rgba(38, 36, 32, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ed-3d-imprint-brand {
+  font-family: var(--cb-font-sans) !important;
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #181714;
+}
+
+.ed-3d-imprint-url {
+  font-family: var(--cb-font-mono);
+  font-size: 0.68rem;
+  color: #6e695e;
+}
+
+/* Proposta B: Balanced Chapter Opening with Ink-on-Paper Architectural Sketch */
+.ed-3d-chapter-balanced {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: 100%;
+  gap: 1.25rem;
+}
+
+.ed-ink-sketch-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem;
+  padding: 1.15rem 0.85rem;
+  border: 1px solid #ddd5c4;
+  border-radius: 4px;
+  background-color: #f4efe3;
+}
+
+.ed-ink-sketch-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.ed-ink-sketch-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ed-ink-node {
+  padding: 4px 8px;
+  border: 1px solid #3c3831;
+  border-radius: 3px;
+  font-family: var(--cb-font-mono);
+  font-size: 0.68rem;
+  color: #262420;
+  background: rgba(251, 247, 238, 0.7);
+}
+
+.ed-ink-arrow {
+  font-family: var(--cb-font-mono);
+  font-size: 0.72rem;
+  color: #6e695e;
+}
+
+.ed-ink-caption {
+  font-family: var(--cb-font-serif);
+  font-style: italic;
+  font-size: 0.74rem;
+  color: #6e695e;
+}
+
+.ed-3d-chapter-head-group {
+  margin-top: auto;
+}
+
+/* Proposta B: Single Calm Editorial Pull-Note replacing stacked green/yellow TIP/WARNING boxes */
+.ed-3d-editorial-note {
+  margin: 0.85rem 0 0;
+  padding: 0.65rem 0.9rem;
+  border-left: 2.5px solid #314a68;
+  background: #f3eee2;
+  font-family: var(--cb-font-serif);
+  font-style: italic;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: #36322b;
+}

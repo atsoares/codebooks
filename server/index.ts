@@ -35,6 +35,7 @@ import {
   enhanceBookWithOneShotLlm,
   getDefaultLlmBudgetStatus,
 } from './editorial/llmEditorialWriter';
+import { CURRENT_EDITORIAL_ENGINE_VERSION } from './editorial/narrativeArcs';
 import { DiscoveryEntityStore } from './editorial/discoveryStore';
 import {
   deriveVisualIdentity,
@@ -1064,7 +1065,12 @@ export function createApp(options?: CreateAppOptions) {
     book: StoryBook
   ): Promise<StoryBook> => {
     if (book.isPrivate || book.isRedactedShare) return book;
-    if (book.editorialEngine?.mode === 'llm_editorial') return book;
+    if (
+      book.editorialEngine?.mode === 'llm_editorial' &&
+      (book.editorialEngine.engineVersion ?? 1) >= CURRENT_EDITORIAL_ENGINE_VERSION
+    ) {
+      return book;
+    }
 
     const llmBudget = getDefaultLlmBudgetStatus();
     if (!llmBudget.configured || llmBudget.dailyUsed >= llmBudget.dailyLimit) {
