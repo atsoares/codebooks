@@ -264,9 +264,13 @@ export function App() {
       if (route.kind === 'library') {
         setActiveCollectionSlug(null);
         setScreen('library');
-        // GitHub-style logged-in home: if user already has an active session on '/', open /my-shelf seamlessly
-        void fetchMyGitHubRepos()
-          .then(({ user, books: myBooks }) => {
+        // Check session status cleanly first so logged-out visitors never trigger a 401 on /api/auth/repos
+        void fetchAuthMe()
+          .then(async (auth) => {
+            setOauthConfigured(auth.oauthConfigured);
+            setAuthUser(auth.user);
+            if (!auth.authenticated || !auth.user) return;
+            const { user, books: myBooks } = await fetchMyGitHubRepos();
             setAuthUser(user);
             setViewingProfile(null);
             setShelfSource('my-github');

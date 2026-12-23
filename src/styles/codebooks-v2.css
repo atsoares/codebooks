@@ -5193,3 +5193,29 @@ body,
 .cb-ebook-timeline-title {
   font-family: var(--cb-font-serif) !important;
 }
+
+
+/* Mobile Header 390px Polish: Prevent right-edge clipping of nav switch pills */
+@media (max-width: 520px) {
+  .cb-topbar-inner {
+    padding-left: 0.75rem !important;
+    padding-right: 0.75rem !important;
+    gap: 0.5rem !important;
+    flex-wrap: wrap;
+  }
+
+  .cb-topbar-left {
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 0.5rem !important;
+  }
+
+  .cb-topbar-switch {
+    max-width: 100%;
+  }
+
+  .cb-topbar-switch-btn {
+    padding: 0.34rem 0.62rem !important;
+    font-size: 0.75rem !important;
+  }
+}
