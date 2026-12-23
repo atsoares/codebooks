@@ -6205,6 +6205,62 @@ button:hover > .cb-logo .cb-logo-slash {
     gap: 0.45rem !important;
     min-width: 0;
   }
+
+  /* Tight symmetrical avatar circle next to ⋮ on mobile */
+  .cb-avatar-clean {
+    padding: 2px !important;
+    width: 32px;
+    height: 32px;
+    justify-content: center;
+  }
+
+  .cb-avatar-clean .cb-avatar-handle {
+    display: none;
+  }
+
+  /* Pin Share icon cleanly at top-right of profile card on mobile */
+  .cb-profile-banner {
+    position: relative !important;
+    padding: 1.15rem !important;
+    gap: 0 !important;
+  }
+
+  .cb-profile-banner-left {
+    padding-right: 2.5rem;
+  }
+
+  .cb-profile-banner-actions {
+    position: absolute;
+    top: 0.95rem;
+    right: 0.95rem;
+    margin: 0 !important;
+  }
+
+  /* Discreet single-row horizontal filter strip on mobile */
+  .cb-sort-controls {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    scrollbar-width: none !important;
+    -webkit-overflow-scrolling: touch;
+    gap: 0.35rem !important;
+    width: 100%;
+    padding: 0.1rem 0 0.25rem;
+  }
+
+  .cb-sort-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cb-sort-controls .cb-sort-chip {
+    flex-shrink: 0;
+    height: 26px !important;
+    padding: 0 0.62rem !important;
+    font-size: 0.72rem !important;
+    white-space: nowrap;
+    border-color: transparent !important;
+    background: rgba(128, 128, 128, 0.09);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
