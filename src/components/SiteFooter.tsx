@@ -56,12 +56,6 @@ export function SiteFooter({
                 ? 'Transforme qualquer repositório GitHub em um livro editorial interativo baseado em evidências.'
                 : 'Turn any GitHub repository into an interactive, evidence-backed editorial book.'}
             </p>
-            <div className="cb-site-footer-pills">
-              <span className="cb-site-footer-pill">
-                {isPt ? 'Zero-disk em repos privados' : 'Zero-disk for private repos'}
-              </span>
-              <span className="cb-site-footer-pill">MIT</span>
-            </div>
           </div>
 
           {/* Right 3 Columns */}
