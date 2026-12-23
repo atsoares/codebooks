@@ -77,7 +77,11 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     render(<App />);
 
     // Screen 01: Developer Library with Stripe Press Spine Shelf
-    expect(screen.getByText('A lifetime in repositories.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', {
+        name: /GitHub repositories, published as engineering books/i,
+      })
+    ).toBeInTheDocument();
     const reactBookBtn = await screen.findByRole('button', {
       name: /Open The Evolution of React/i,
     });
@@ -151,6 +155,10 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
 
     // Return to Developer Library
     fireEvent.click(screen.getByRole('button', { name: 'Developer Library' }));
-    expect(await screen.findByText('A lifetime in repositories.')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', {
+        name: /GitHub repositories, published as engineering books/i,
+      })
+    ).toBeInTheDocument();
   });
 });
