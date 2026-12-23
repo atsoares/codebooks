@@ -46,6 +46,18 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
             { status: 200, headers: { 'Content-Type': 'application/json' } }
           );
         }
+        if (url === '/api/auth/me') {
+          return new Response(
+            JSON.stringify({
+              oauthConfigured: true,
+              user: {
+                login: sampleBooks[0]!.owner,
+                profileUrl: `https://github.com/${sampleBooks[0]!.owner}`,
+              },
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } }
+          );
+        }
         if (url === '/api/books/reactjs/rfcs') {
           return new Response(JSON.stringify({ book: sampleBooks[0] }), {
             status: 200,
@@ -74,11 +86,11 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
       screen.getByRole('button', { name: /Open Sound, Open Source & Community/i })
     ).toBeInTheDocument();
 
-    // Screen 02: Project Book Cover (Proposal 01 — clean editorial cover; Author Studio hidden for non-owners)
+    // Screen 02: Project Book Cover (Proposal 01 — clean editorial cover; owner sees Customize Cover)
     fireEvent.click(reactBookBtn);
     expect(await screen.findByRole('button', { name: 'Open Book →' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Colophon & Engine/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Customize Cover/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Customize Cover/i })).toBeInTheDocument();
 
     // Screen 03: Flipbook Reading Experience + Click TOC Chapter + Dual Post-Its (no top perspective tabs)
     fireEvent.click(screen.getByRole('button', { name: 'Open Book →' }));

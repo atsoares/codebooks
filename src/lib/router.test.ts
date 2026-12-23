@@ -5,6 +5,13 @@ describe('Codebooks SPA URL Router', () => {
   it('parses and builds canonical paths for library, profile, cover, reader, footprint, and share', () => {
     expect(parseAppRoute('/')).toEqual({ kind: 'library' });
     expect(parseAppRoute('/u/atsoares')).toEqual({ kind: 'profile', username: 'atsoares' });
+    expect(parseAppRoute('/collections/backend-apis')).toEqual({
+      kind: 'collection',
+      slug: 'backend-apis',
+    });
+    expect(buildRoutePath({ kind: 'collection', slug: 'made-in-brazil' })).toBe(
+      '/collections/made-in-brazil'
+    );
     expect(parseAppRoute('/book/basecamp/fizzy')).toEqual({
       kind: 'cover',
       owner: 'basecamp',

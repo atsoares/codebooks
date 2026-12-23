@@ -123,7 +123,7 @@ export function MyFootprintView({
               {uiCopy(readingLanguage).shareBook}
             </button>
             <button type="button" className="cb-nav-cta" onClick={onShareFootprint}>
-              {isPt ? 'Compartilhar Minha Pegada' : 'Share My Footprint'}
+              {isPt ? 'Compartilhar Contribuições' : 'Share My Footprint'}
             </button>
           </div>
         </div>
@@ -134,7 +134,7 @@ export function MyFootprintView({
       <main className="footprint-sheet">
         <div className="footprint-header">
           <p className="colophon-eyebrow">
-            {isPt ? 'MINHA PEGADA' : 'MY FOOTPRINT'} · {book.owner.toUpperCase()} /{' '}
+            {isPt ? 'MINHAS CONTRIBUIÇÕES' : 'MY FOOTPRINT'} · {book.owner.toUpperCase()} /{' '}
             {book.repo.toUpperCase()}
           </p>
           <h1 className="footprint-title">
@@ -258,7 +258,7 @@ export function MyFootprintView({
                 <strong>
                   {book.owner}/{book.repo}
                 </strong>
-                . Minha Pegada coloca o seu trabalho em contexto ao lado de cada pessoa que ajudou
+                . Minhas Contribuições coloca o seu trabalho em contexto ao lado de cada pessoa que ajudou
                 a construir este projeto.
               </>
             ) : (

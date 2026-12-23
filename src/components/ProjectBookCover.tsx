@@ -19,6 +19,8 @@ interface ProjectBookCoverProps {
   isRefreshingLive: boolean;
   shareFeedback: string | null;
   activeShareToken?: string | null;
+  isAuthenticated?: boolean;
+  oauthConfigured?: boolean;
   /** True ONLY when the authenticated user is the repo owner or a listed contributor/co-author. */
   canCustomizeAuthorEdition?: boolean;
   onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
@@ -54,6 +56,8 @@ export function ProjectBookCover({
   isRefreshingLive,
   shareFeedback,
   activeShareToken = null,
+  isAuthenticated = false,
+  oauthConfigured = false,
   canCustomizeAuthorEdition = false,
   onChangeReadingLanguage,
   onApplyAuthorPreview,
@@ -255,6 +259,32 @@ export function ProjectBookCover({
             </div>
           </dl>
 
+          {onChangeReadingLanguage && (
+            <div className="cb-cover-edition-bar" role="group" aria-label={isPt ? 'Idioma da edição' : 'Edition language'}>
+              <span className="cb-cover-edition-label">
+                {isPt ? 'Idioma de leitura:' : 'Reading edition:'}
+              </span>
+              <div className="cb-cover-edition-pills">
+                <button
+                  type="button"
+                  className={`cb-cover-edition-pill ${readingLanguage === 'pt-BR' ? 'is-active' : ''}`}
+                  aria-pressed={readingLanguage === 'pt-BR'}
+                  onClick={() => onChangeReadingLanguage('pt-BR')}
+                >
+                  Português (PT-BR)
+                </button>
+                <button
+                  type="button"
+                  className={`cb-cover-edition-pill ${readingLanguage === 'en' ? 'is-active' : ''}`}
+                  aria-pressed={readingLanguage === 'en'}
+                  onClick={() => onChangeReadingLanguage('en')}
+                >
+                  English (EN)
+                </button>
+              </div>
+            </div>
+          )}
+
           <div className="colophon-actions">
             <button type="button" className="cb-nav-cta cb-cover-open-btn" onClick={handleTriggerOpen}>
               {copy.openBook} →
@@ -318,6 +348,26 @@ export function ProjectBookCover({
                 </button>
               </div>
             </div>
+          )}
+
+          {!isAuthenticated && oauthConfigured && !book.isRedactedShare && (
+            <p className="cb-cover-contrib-hint">
+              {isPt ? (
+                <>
+                  Contribuiu para este projeto?{' '}
+                  <a href="/api/auth/github/start" className="cb-cover-dossier-link">
+                    Entre com GitHub para ver suas contribuições nesta e em outras histórias →
+                  </a>
+                </>
+              ) : (
+                <>
+                  Contributed to this repository?{' '}
+                  <a href="/api/auth/github/start" className="cb-cover-dossier-link">
+                    Sign in with GitHub to see your contributions across stories →
+                  </a>
+                </>
+              )}
+            </p>
           )}
 
           <p className="colophon-quiet-hint cb-cover-quiet-hint">

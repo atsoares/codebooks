@@ -87,6 +87,7 @@ export function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [viewingProfile, setViewingProfile] = useState<AuthUserProfile | null>(null);
   const [shelfSource, setShelfSource] = useState<'local' | 'my-github' | 'public-profile'>('local');
+  const [activeCollectionSlug, setActiveCollectionSlug] = useState<string | null>(null);
   const [pendingPrivateRepo, setPendingPrivateRepo] = useState<LibraryBookSummary | null>(null);
   const [showPrivateShareModal, setShowPrivateShareModal] = useState(false);
   const [activeShareToken, setActiveShareToken] = useState<string | null>(null);
@@ -169,6 +170,9 @@ export function App() {
       if (shelfSource === 'public-profile' && viewingProfile) {
         syncBrowserUrl({ kind: 'profile', username: viewingProfile.login });
         document.title = `Codebooks — @${viewingProfile.login}`;
+      } else if (activeCollectionSlug) {
+        syncBrowserUrl({ kind: 'collection', slug: activeCollectionSlug });
+        document.title = `Codebooks — ${activeCollectionSlug}`;
       } else {
         syncBrowserUrl({ kind: 'library' });
         document.title = 'Codebooks — The Developer Library';
@@ -187,7 +191,7 @@ export function App() {
       syncBrowserUrl({ kind: 'footprint', owner: activeBook.owner, repo: activeBook.repo });
       document.title = `My Footprint · ${bookTitle} — Codebooks`;
     }
-  }, [isRouteHydrated, screen, activeBook, shelfSource, viewingProfile]);
+  }, [isRouteHydrated, screen, activeBook, shelfSource, viewingProfile, activeCollectionSlug]);
 
   // Support clean SPA routes (/book/:owner/:repo, /book/:owner/:repo/read, /u/:user, /share/:token)
   // AND browser Back/Forward navigation via popstate
@@ -212,6 +216,15 @@ export function App() {
 
       const route = parseAppRoute(window.location.pathname, window.location.search);
       if (route.kind === 'library') {
+        setActiveCollectionSlug(null);
+        setScreen('library');
+        setIsRouteHydrated(true);
+        return;
+      }
+      if (route.kind === 'collection') {
+        setViewingProfile(null);
+        setShelfSource('local');
+        setActiveCollectionSlug(route.slug);
         setScreen('library');
         setIsRouteHydrated(true);
         return;
@@ -630,6 +643,8 @@ export function App() {
           isRefreshingLive={isAnalyzing}
           shareFeedback={shareFeedback}
           activeShareToken={activeShareToken}
+          isAuthenticated={Boolean(authUser)}
+          oauthConfigured={oauthConfigured}
           canCustomizeAuthorEdition={Boolean(
             authUser &&
               (authUser.login.toLowerCase() === activeBook.owner.toLowerCase() ||
@@ -706,6 +721,8 @@ export function App() {
           perspective={perspective}
           readingLanguage={readingLanguage}
           shareFeedback={shareFeedback}
+          authUser={authUser}
+          oauthConfigured={oauthConfigured}
           onChangePerspective={setPerspective}
           onChangeReadingLanguage={setReadingLanguage}
           onOpenFootprint={() => setScreen('footprint')}
@@ -757,6 +774,8 @@ export function App() {
         onRecheckAuth={refreshAuthStatus}
         viewingProfile={viewingProfile}
         shelfSource={shelfSource}
+        activeCollectionSlug={activeCollectionSlug}
+        onSelectCollectionSlug={setActiveCollectionSlug}
         onChangeTheme={setLibraryTheme}
         onChangeReadingLanguage={setReadingLanguage}
         onSelectBook={(b) => void handleSelectBook(b)}
