@@ -185,6 +185,7 @@ export function DeveloperLibrary({
   const [showUserMenu, setShowUserMenu] = useState(false);
   const userMenuRef = useRef<HTMLDivElement | null>(null);
   const [trendingRepos, setTrendingRepos] = useState<TrendingRepoItem[]>([]);
+  const [selectedTrendingId, setSelectedTrendingId] = useState<string | null>(null);
   const [showAllTrending, setShowAllTrending] = useState(false);
   const [collections, setCollections] = useState<GitHubCollectionSummary[]>([]);
   const [activeCollection, setActiveCollection] = useState<GitHubCollectionDetail | null>(null);
@@ -738,53 +739,37 @@ export function DeveloperLibrary({
             </div>
 
             {!showAllTrending ? (
-              <div className="cb-book-grid">
-                {trendingRepos.slice(0, 4).map((item) => {
-                  const langColor = getLanguageColor(item.language);
-                  return (
-                    <button
-                      key={item.fullName}
-                      type="button"
-                      className="cb-book-card"
-                      style={{ '--lang-color': langColor } as CSSProperties}
-                      disabled={isAnalyzing}
-                      onClick={() => void onAnalyzeRepo(item.url)}
-                      aria-label={`Read trending book ${item.title} (${item.fullName})`}
-                    >
-                      <span className="cb-book-topbar" aria-hidden="true" />
-                      <span className="cb-book-spine-groove" aria-hidden="true" />
-                      <div className="cb-book-inner">
-                        <div className="cb-book-meta-row">
-                          <span className="cb-book-lang">{item.language}</span>
-                          <span className="cb-book-badge">★ {formatStarCount(item.stars)}</span>
-                        </div>
-
-                        <div className="cb-book-artwork-wrap" aria-hidden="true">
-                          <CoverArtwork
-                            motif={item.motif}
-                            accent={langColor}
-                            className="cb-book-artwork"
-                          />
-                        </div>
-
-                        <h3 className="cb-book-title">{item.title}</h3>
-                        <p className="cb-book-repo">{item.fullName}</p>
-
-                        <div className="cb-book-footer">
-                          <span>
-                            {item.starsToday
-                              ? `+${formatStarCount(item.starsToday)} ${isPt ? 'hoje' : 'today'}`
-                              : `#${String(item.rank).padStart(2, '0')} Trending`}
-                          </span>
-                          <span className="cb-book-cta-hint">
-                            {isPt ? 'Ler →' : 'Read →'}
-                          </span>
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
+              <StripeSpineShelf
+                books={trendingRepos.slice(0, 12).map((item) => ({
+                  id: `trending:${item.fullName}`,
+                  owner: item.owner,
+                  repo: item.repo,
+                  repoUrl: item.url,
+                  primaryLanguage: item.language || 'Code',
+                  period: item.stars > 0 ? `★ ${formatStarCount(item.stars)}` : `#${item.rank}`,
+                  updatedAt: '',
+                  userRelationship: { default: 'Trending on GitHub' },
+                  provenance: 'live_github',
+                  title: { default: item.title },
+                  subtitle: { default: item.description },
+                  description: { default: item.description },
+                  visual: {
+                    coverColor: '#252C38',
+                    coverAccent: '#4A5B73',
+                    spineColor: '#1E2530',
+                    textColor: '#F4F1EA',
+                    accentInk: '#9BB2D1',
+                    motif: item.motif,
+                    spineHeight: 384,
+                    spineWidth: 54,
+                    category: 'developer-tools',
+                  },
+                }))}
+                readingLanguage={readingLanguage}
+                selectedBookId={selectedTrendingId}
+                onFocusBook={(b) => setSelectedTrendingId(b.id)}
+                onOpenBookDetails={(b) => void onAnalyzeRepo(b.repoUrl)}
+              />
             ) : (
               <div className="cb-trending-table" role="list">
                 {trendingRepos.map((item) => {
