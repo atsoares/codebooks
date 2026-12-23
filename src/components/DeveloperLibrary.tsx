@@ -506,11 +506,6 @@ export function DeveloperLibrary({
         {/* Hero & Onboarding URL Command Bar — shown on main Home view */}
         {!isDedicatedShelf && (
         <section className="cb-hero cb-hero-centered" aria-label="Transform any repository into a book">
-          <p className="cb-hero-eyebrow">
-            <span className="cb-hero-dot" aria-hidden="true" />
-            {isPt ? 'Uma trajetória em repositórios.' : 'A lifetime in repositories.'}
-          </p>
-
           <h1 className="cb-hero-title">
             {isPt ? (
               <>
