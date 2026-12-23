@@ -11,6 +11,7 @@ import {
   computeLockedSpreadMetrics,
   getStackBinding,
 } from '../lib/bookBinding';
+import { paginatePagesFor3DBook } from '../lib/bookPaginator';
 import { downloadStoryBookMarkdown } from '../lib/exportBookMarkdown';
 import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import {
@@ -173,13 +174,16 @@ export function StoryFlipBook({
   const [pageMetrics, setPageMetrics] = useState(() => computeSpreadMetrics());
 
   const evenPages = useMemo<Array<StoryPage | null>>(() => {
-    const list: Array<StoryPage | null> =
-      edition.pages.length > 0 ? [...edition.pages] : [null, null];
+    const paginated =
+      edition.pages.length > 0
+        ? paginatePagesFor3DBook(edition.pages, readingLanguage)
+        : [];
+    const list: Array<StoryPage | null> = paginated.length > 0 ? [...paginated] : [null, null];
     if (list.length % 2 !== 0) {
       list.push(null);
     }
     return list;
-  }, [edition.pages]);
+  }, [edition.pages, readingLanguage]);
 
   const totalSpreads = Math.max(1, evenPages.length / 2);
 

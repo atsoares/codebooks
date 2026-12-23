@@ -325,43 +325,25 @@ export function EditorialPageView({
         )}
 
         {page.layout === 'chapter-opening' && (
-          <div className="ed-chapter-opening ed-3d-chapter-balanced">
-            <div className="ed-ink-sketch-box" aria-hidden="true">
-              <div className="ed-ink-sketch-nodes">
-                {(page.architectureFlow && page.architectureFlow.length >= 2
-                  ? page.architectureFlow.slice(0, 3)
-                  : page.evidence.length > 0
-                    ? page.evidence.slice(0, 3).map((e) => e.label.slice(0, 22))
-                    : ['Repository', 'Architecture', 'Decisions']
-                ).map((node, i, arr) => (
-                  <span key={`${node}-${i}`} className="ed-ink-sketch-step">
-                    <span className="ed-ink-node">{node}</span>
-                    {i < arr.length - 1 && <span className="ed-ink-arrow">→</span>}
-                  </span>
-                ))}
-              </div>
-              <span className="ed-ink-caption">
-                {readingLanguage === 'pt-BR'
-                  ? `Fig. ${page.chapterNumber ?? '01'} — Esboço editorial no papel`
-                  : `Fig. ${page.chapterNumber ?? '01'} — Architectural ink sketch`}
-              </span>
-            </div>
-
-            <div className="ed-3d-chapter-head-group">
-              <span className="ed-chapter-numeral">{page.chapterNumber ?? '01'}</span>
-              <hr className="ed-editorial-rule" />
-              <h2 className="ed-chapter-title">
-                {resolveLocalizedText(page.headline, readingLanguage)}
-              </h2>
-              {page.lead && (
-                <p className="ed-chapter-lead">
-                  {renderHighlightedLead(
-                    resolveLocalizedText(page.lead, readingLanguage),
-                    marginInsight
-                  )}
-                </p>
-              )}
-            </div>
+          <div className="ed-chapter-opening ed-3d-chapter-flow">
+            <span className="ed-chapter-numeral">{page.chapterNumber ?? '01'}</span>
+            <h2 className="ed-chapter-title">
+              {resolveLocalizedText(page.headline, readingLanguage)}
+            </h2>
+            {page.lead && (
+              <p className="ed-chapter-lead">
+                {renderHighlightedLead(
+                  resolveLocalizedText(page.lead, readingLanguage),
+                  marginInsight
+                )}
+              </p>
+            )}
+            <hr className="ed-editorial-rule" />
+            {page.body?.map((para, i) => (
+              <p key={i} className="ed-body-para">
+                {resolveLocalizedText(para, readingLanguage)}
+              </p>
+            ))}
           </div>
         )}
 
@@ -541,9 +523,11 @@ export function EditorialPageView({
           page.layout === 'technical' ||
           page.layout === 'closing') && (
           <div className={`ed-${page.layout}-layout`}>
-            <h2 className="ed-page-heading">
-              {resolveLocalizedText(page.headline, readingLanguage)}
-            </h2>
+            {resolveLocalizedText(page.headline, readingLanguage).trim() && (
+              <h2 className="ed-page-heading">
+                {resolveLocalizedText(page.headline, readingLanguage)}
+              </h2>
+            )}
             {page.lead && (
               <p className="ed-page-lead">
                 {renderHighlightedLead(
