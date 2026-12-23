@@ -109,6 +109,7 @@ interface DeveloperLibraryProps {
   shelfSource: 'local' | 'my-github' | 'public-profile';
   activeCollectionSlug?: string | null;
   onSelectCollectionSlug?: (slug: string | null) => void;
+  onOpenCollections?: (slug?: string | null) => void;
   onChangeTheme: (theme: LibraryThemeId) => void;
   onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
   onSelectBook: (book: LibraryBookSummary) => void;
@@ -148,6 +149,7 @@ export function DeveloperLibrary({
   shelfSource,
   activeCollectionSlug = null,
   onSelectCollectionSlug,
+  onOpenCollections,
   onChangeReadingLanguage,
   onSelectBook,
   onAnalyzeRepo,
@@ -186,7 +188,6 @@ export function DeveloperLibrary({
   const [showAllTrending, setShowAllTrending] = useState(false);
   const [collections, setCollections] = useState<GitHubCollectionSummary[]>([]);
   const [activeCollection, setActiveCollection] = useState<GitHubCollectionDetail | null>(null);
-  const [loadingCollectionSlug, setLoadingCollectionSlug] = useState<string | null>(null);
   const [mostReadBooks, setMostReadBooks] = useState<MostReadBookItem[]>([]);
   const [isLiveMostRead, setIsLiveMostRead] = useState(false);
   const commandInputRef = useRef<HTMLInputElement | null>(null);
@@ -211,36 +212,15 @@ export function DeveloperLibrary({
     };
   }, []);
 
-  const handleOpenCollection = async (slug: string) => {
-    if (activeCollection?.slug === slug) {
-      setActiveCollection(null);
-      onSelectCollectionSlug?.(null);
-      return;
-    }
-    setLoadingCollectionSlug(slug);
-    onSelectCollectionSlug?.(slug);
-    try {
-      const detail = await fetchCollectionDetail(slug);
-      if (detail) setActiveCollection(detail);
-    } finally {
-      setLoadingCollectionSlug(null);
-    }
-  };
-
   useEffect(() => {
     if (!activeCollectionSlug) return;
     if (activeCollection?.slug === activeCollectionSlug) return;
     let cancelled = false;
-    setLoadingCollectionSlug(activeCollectionSlug);
-    void fetchCollectionDetail(activeCollectionSlug)
-      .then((detail) => {
-        if (!cancelled && detail) {
-          setActiveCollection(detail);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingCollectionSlug(null);
-      });
+    void fetchCollectionDetail(activeCollectionSlug).then((detail) => {
+      if (!cancelled && detail) {
+        setActiveCollection(detail);
+      }
+    });
     return () => {
       cancelled = true;
     };
@@ -384,12 +364,12 @@ export function DeveloperLibrary({
               <CodebooksLogo size="md" variant="dark" showDotDev />
             </button>
 
-            {authUser && (
-              <div
-                className="cb-topbar-switch"
-                role="tablist"
-                aria-label={isPt ? 'Alternar visualização' : 'Switch view'}
-              >
+            <div
+              className="cb-topbar-switch"
+              role="tablist"
+              aria-label={isPt ? 'Alternar visualização' : 'Switch view'}
+            >
+              {authUser && (
                 <button
                   type="button"
                   role="tab"
@@ -400,17 +380,28 @@ export function DeveloperLibrary({
                 >
                   {isPt ? 'Minha Estante' : 'My Shelf'}
                 </button>
+              )}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={shelfSource === 'local'}
+                className={`cb-topbar-switch-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
+                onClick={onResetToDefaultLibrary}
+              >
+                {isPt ? 'Explorar' : 'Explore'}
+              </button>
+              {onOpenCollections && (
                 <button
                   type="button"
                   role="tab"
-                  aria-selected={shelfSource === 'local'}
-                  className={`cb-topbar-switch-btn ${shelfSource === 'local' ? 'is-active' : ''}`}
-                  onClick={onResetToDefaultLibrary}
+                  aria-selected={false}
+                  className="cb-topbar-switch-btn"
+                  onClick={() => onOpenCollections(null)}
                 >
-                  {isPt ? 'Explorar' : 'Explore'}
+                  {isPt ? 'Coleções' : 'Collections'}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
 
           <nav className="cb-topbar-nav" aria-label="Library controls">
@@ -841,46 +832,72 @@ export function DeveloperLibrary({
               </div>
             )}
 
-            {/* Curated GitHub Collections (Made in Brazil, Agentic & MCP, Systems) */}
+            {/* Curated Gateway to Dedicated /collections Page (Separated: Career Roadmaps vs GitHub Collections) */}
             {collections.length > 0 && (
               <div className="cb-collections-block">
-                <p className="cb-section-kicker" style={{ marginBottom: '0.75rem' }}>
-                  {isPt ? 'COLEÇÕES CURADAS DO GITHUB' : 'CURATED GITHUB COLLECTIONS'}
-                </p>
-                <div className="cb-collections-grid">
-                  {collections.map((col) => {
-                    const isOpen = activeCollection?.slug === col.slug;
-                    return (
-                      <button
-                        key={col.slug}
-                        type="button"
-                        className={`cb-collection-card ${isOpen ? 'is-active' : ''}`}
-                        style={{ '--col-accent': col.accentColor } as CSSProperties}
-                        onClick={() => void handleOpenCollection(col.slug)}
-                      >
-                        <span className="cb-collection-kicker">{col.kicker}</span>
-                        <h3 className="cb-collection-title">
-                          {isPt ? col.titlePt : col.title}
-                        </h3>
-                        <p className="cb-collection-desc">
-                          {isPt ? col.descriptionPt : col.description}
-                        </p>
-                        <span className="cb-collection-action">
-                          {loadingCollectionSlug === col.slug
-                            ? isPt
-                              ? 'Carregando…'
-                              : 'Loading…'
-                            : isOpen
-                              ? isPt
-                                ? 'Fechar coleção ↑'
-                                : 'Hide collection ↑'
-                              : isPt
-                                ? 'Explorar coleção →'
-                                : 'Explore collection →'}
-                        </span>
-                      </button>
-                    );
-                  })}
+                <div className="cb-section-header" style={{ marginBottom: '0.85rem' }}>
+                  <div>
+                    <p className="cb-section-kicker">
+                      {isPt ? 'TRILHAS & CURADORIAS' : 'ROADMAPS & CURATION'}
+                    </p>
+                    <h3 className="cb-section-title" style={{ fontSize: '1.2rem' }}>
+                      {isPt ? 'Explore por Carreira ou Coleções do GitHub' : 'Explore by Career Track or GitHub Collections'}
+                    </h3>
+                  </div>
+                  {onOpenCollections && (
+                    <button
+                      type="button"
+                      className="cb-nav-btn"
+                      onClick={() => onOpenCollections(null)}
+                    >
+                      {isPt ? 'Ver todas as Coleções →' : 'Browse all Collections →'}
+                    </button>
+                  )}
+                </div>
+                <div className="cb-collections-gateway-grid">
+                  <button
+                    type="button"
+                    className="cb-collection-card"
+                    style={{ '--col-accent': '#314A68' } as CSSProperties}
+                    onClick={() => onOpenCollections?.('ai-systems-infra')}
+                  >
+                    <span className="cb-collection-kicker">
+                      {isPt ? 'JORNADAS & CARREIRAS TECH · 2026–2027' : 'TECH CAREER ROADMAPS · 2026–2027'}
+                    </span>
+                    <h3 className="cb-collection-title">
+                      {isPt ? 'Trilhas de Estudo por Carreira' : 'Career Study Roadmaps'}
+                    </h3>
+                    <p className="cb-collection-desc">
+                      {isPt
+                        ? 'Infraestrutura de IA, Segurança & Governança, Produto Agêntico, Robótica, Backend, Frontend, DevOps e Dados.'
+                        : 'AI Systems & Infra, AI Security, Agentic Product, Physical AI & Robotics, Backend, Frontend, DevOps, and Data.'}
+                    </p>
+                    <span className="cb-collection-action">
+                      {collections.filter((c) => c.kind === 'career').length}{' '}
+                      {isPt ? 'trilhas vivas →' : 'living tracks →'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    className="cb-collection-card"
+                    style={{ '--col-accent': '#4E5B4C' } as CSSProperties}
+                    onClick={() => onOpenCollections?.('made-in-brazil')}
+                  >
+                    <span className="cb-collection-kicker">GITHUB.COM/COLLECTIONS</span>
+                    <h3 className="cb-collection-title">
+                      {isPt ? 'GitHub Collections (Oficial)' : 'Official GitHub Collections'}
+                    </h3>
+                    <p className="cb-collection-desc">
+                      {isPt
+                        ? 'Made in Brazil, Game Engines, Clean Code Linters, Machine Learning, DevOps Tools, Web Accessibility e dezenas de temas.'
+                        : 'Made in Brazil, Game Engines, Clean Code Linters, Machine Learning, DevOps Tools, Web Accessibility, and dozens more.'}
+                    </p>
+                    <span className="cb-collection-action">
+                      {collections.filter((c) => c.kind === 'github').length}{' '}
+                      {isPt ? 'coleções oficiais →' : 'official collections →'}
+                    </span>
+                  </button>
                 </div>
 
                 {activeCollection && (

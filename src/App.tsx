@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpenCloseStage, type BookOriginRect } from './components/BookOpenCloseStage';
+import { CollectionsDirectory } from './components/CollectionsDirectory';
 import { DeveloperLibrary } from './components/DeveloperLibrary';
 import { MyFootprintView } from './components/MyFootprintView';
 import { ProjectBookCover } from './components/ProjectBookCover';
@@ -38,7 +39,14 @@ import type {
   StoryPage,
 } from './types/storybook';
 
-type ScreenState = 'library' | 'cover' | 'opening' | 'reader' | 'closing' | 'footprint';
+type ScreenState =
+  | 'library'
+  | 'collections'
+  | 'cover'
+  | 'opening'
+  | 'reader'
+  | 'closing'
+  | 'footprint';
 
 function loadSavedLibraryTheme(): LibraryThemeId {
   try {
@@ -166,7 +174,15 @@ export function App() {
   // Guarded by isRouteHydrated so F5/refresh NEVER wipes the initial URL back to '/'
   useEffect(() => {
     if (!isRouteHydrated || screen === 'opening' || screen === 'closing') return;
-    if (screen === 'library') {
+    if (screen === 'collections') {
+      if (activeCollectionSlug) {
+        syncBrowserUrl({ kind: 'collection', slug: activeCollectionSlug });
+        document.title = `Codebooks — ${activeCollectionSlug}`;
+      } else {
+        syncBrowserUrl({ kind: 'collections' });
+        document.title = 'Codebooks — Collections & Career Roadmaps';
+      }
+    } else if (screen === 'library') {
       if (shelfSource === 'my-github' && authUser) {
         syncBrowserUrl({ kind: 'my-shelf' });
         document.title = `Codebooks — @${authUser.login}`;
@@ -262,11 +278,17 @@ export function App() {
           .finally(() => setIsRouteHydrated(true));
         return;
       }
+      if (route.kind === 'collections') {
+        setViewingProfile(null);
+        setActiveCollectionSlug(null);
+        setScreen('collections');
+        setIsRouteHydrated(true);
+        return;
+      }
       if (route.kind === 'collection') {
         setViewingProfile(null);
-        setShelfSource('local');
         setActiveCollectionSlug(route.slug);
-        setScreen('library');
+        setScreen('collections');
         setIsRouteHydrated(true);
         return;
       }
@@ -794,6 +816,31 @@ export function App() {
     );
   }
 
+  if (screen === 'collections') {
+    return (
+      <>
+        <CollectionsDirectory
+          readingLanguage={readingLanguage}
+          activeSlug={activeCollectionSlug}
+          authUser={authUser}
+          isAnalyzing={isAnalyzing}
+          onSelectCollectionSlug={setActiveCollectionSlug}
+          onAnalyzeRepo={(url) => handleAnalyzeRepo(url, false)}
+          onGoToMyShelf={() => {
+            setScreen('library');
+            void handleLoadMyGitHubShelf();
+          }}
+          onGoToExplore={() => {
+            setActiveCollectionSlug(null);
+            setScreen('library');
+            handleResetToDefaultLibrary();
+          }}
+        />
+        {privateModals}
+      </>
+    );
+  }
+
   return (
     <>
       <DeveloperLibrary
@@ -810,7 +857,16 @@ export function App() {
         viewingProfile={viewingProfile}
         shelfSource={shelfSource}
         activeCollectionSlug={activeCollectionSlug}
-        onSelectCollectionSlug={setActiveCollectionSlug}
+        onSelectCollectionSlug={(slug) => {
+          setActiveCollectionSlug(slug);
+          if (slug) {
+            setScreen('collections');
+          }
+        }}
+        onOpenCollections={(slug) => {
+          setActiveCollectionSlug(slug ?? null);
+          setScreen('collections');
+        }}
         onChangeTheme={setLibraryTheme}
         onChangeReadingLanguage={setReadingLanguage}
         onSelectBook={(b) => void handleSelectBook(b)}

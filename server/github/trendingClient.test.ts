@@ -89,14 +89,27 @@ describe('trendingClient & Home showcase endpoints', () => {
 
     const colsRes = await app.request('/api/collections');
     expect(colsRes.status).toBe(200);
-    const colsJson = (await colsRes.json()) as { collections: Array<{ slug: string }> };
-    expect(colsJson.collections.map((c) => c.slug)).toEqual([
-      'backend-apis',
-      'system-design-infra',
-      'ai-agentic-engineering',
-      'frontend-ui-architecture',
-      'made-in-brazil',
-    ]);
+    const colsJson = (await colsRes.json()) as {
+      collections: Array<{ slug: string; kind: string }>;
+    };
+    const careerSlugs = colsJson.collections
+      .filter((c) => c.kind === 'career')
+      .map((c) => c.slug);
+    const githubSlugs = colsJson.collections
+      .filter((c) => c.kind === 'github')
+      .map((c) => c.slug);
+
+    expect(careerSlugs).toContain('ai-systems-infra');
+    expect(careerSlugs).toContain('ai-security-governance');
+    expect(careerSlugs).toContain('agentic-product-ux');
+    expect(careerSlugs).toContain('physical-ai-robotics');
+    expect(careerSlugs).toContain('backend-apis');
+    expect(careerSlugs).toContain('frontend-ui-architecture');
+
+    expect(githubSlugs).toContain('made-in-brazil');
+    expect(githubSlugs).toContain('game-engines');
+    expect(githubSlugs).toContain('choosing-projects');
+    expect(githubSlugs.length).toBeGreaterThanOrEqual(40);
 
     const brRes = await app.request('/api/collections/made-in-brazil');
     expect(brRes.status).toBe(200);
@@ -104,15 +117,23 @@ describe('trendingClient & Home showcase endpoints', () => {
     expect(brJson.collection.slug).toBe('made-in-brazil');
     expect(brJson.collection.items.length).toBeGreaterThanOrEqual(3);
 
+    const aiTrackRes = await app.request('/api/collections/ai-systems-infra');
+    expect(aiTrackRes.status).toBe(200);
+    const aiTrackJson = (await aiTrackRes.json()) as {
+      collection: { slug: string; kind: string; items: Array<{ fullName: string }> };
+    };
+    expect(aiTrackJson.collection.kind).toBe('career');
+    expect(aiTrackJson.collection.items.some((i) => i.fullName === 'vllm-project/vllm')).toBe(true);
+
     const sitemapRes = await app.request('/sitemap.xml');
     expect(sitemapRes.status).toBe(200);
     const sitemapXml = await sitemapRes.text();
     for (const slug of [
+      'ai-systems-infra',
       'backend-apis',
-      'system-design-infra',
-      'ai-agentic-engineering',
       'frontend-ui-architecture',
       'made-in-brazil',
+      'game-engines',
     ]) {
       expect(sitemapXml).toContain(`/collections/${slug}</loc>`);
     }
