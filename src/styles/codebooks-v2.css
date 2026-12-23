@@ -3046,46 +3046,124 @@ body,
 
 /* Centered Book-Generation Modal Popup */
 .cb-generating-modal {
-  max-width: 460px;
-  padding: 2rem 1.75rem;
-}
-
-.cb-generating-modal-head {
-  display: flex;
-  justify-content: center;
-}
-
-.cb-generating-steps {
+  width: min(340px, 92vw) !important;
+  max-width: 340px;
+  padding: 2.1rem 1.75rem 1.85rem;
   display: flex;
   flex-direction: column;
+  align-items: center;
+  text-align: center;
   gap: 0.65rem;
-  padding: 0.9rem 1rem;
-  border-radius: 10px;
-  background: var(--cb-surface-elevated);
-  border: 1px solid var(--cb-hairline);
+  border-radius: 16px !important;
 }
 
-.cb-generating-step {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-family: var(--cb-font-mono);
-  font-size: 0.78rem;
+.cb-book-loader {
+  position: relative;
+  width: 72px;
+  height: 50px;
+  margin-bottom: 0.6rem;
+  perspective: 260px;
+}
+
+.cb-book-loader-cover {
+  position: absolute;
+  top: 2px;
+  width: 34px;
+  height: 46px;
+  border-radius: 3px 6px 6px 3px;
+  border: 2px solid var(--cb-blue);
+  background: rgba(59, 130, 246, 0.12);
+}
+
+.cb-book-loader-left {
+  left: 2px;
+  border-radius: 6px 2px 2px 6px;
+}
+
+.cb-book-loader-right {
+  right: 2px;
+  border-radius: 2px 6px 6px 2px;
+}
+
+.cb-book-loader-page {
+  position: absolute;
+  top: 4px;
+  left: 36px;
+  width: 31px;
+  height: 42px;
+  border-radius: 1px 4px 4px 1px;
+  background: var(--cb-surface);
+  border: 1.5px solid var(--cb-amber);
+  transform-origin: left center;
+  animation: cbBookPageFlip 1.5s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+}
+
+.cb-book-loader-page-2 {
+  animation-delay: 0.35s;
+}
+
+.cb-book-loader-page-3 {
+  animation-delay: 0.7s;
+}
+
+@keyframes cbBookPageFlip {
+  0% {
+    transform: rotateY(0deg);
+    opacity: 0.95;
+  }
+  50% {
+    transform: rotateY(-180deg);
+    opacity: 0.95;
+  }
+  100% {
+    transform: rotateY(-180deg);
+    opacity: 0;
+  }
+}
+
+.cb-generating-title {
+  margin: 0;
+  font-family: var(--cb-font-serif);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: var(--cb-text);
+}
+
+.cb-generating-sub {
+  margin: 0;
+  font-family: var(--cb-font-sans);
+  font-size: 0.84rem;
+  line-height: 1.45;
   color: var(--cb-text-muted);
 }
 
-.cb-generating-dot {
-  width: 7px;
-  height: 7px;
+.cb-generating-bar {
+  width: 100%;
+  height: 3px;
+  margin-top: 0.65rem;
   border-radius: 999px;
-  background: var(--cb-blue);
-  flex-shrink: 0;
-  animation: cbPulseDot 1.6s ease-in-out infinite;
+  background: var(--cb-hairline-strong);
+  overflow: hidden;
 }
 
-@keyframes cbPulseDot {
-  0%, 100% { opacity: 0.35; transform: scale(0.85); }
-  50% { opacity: 1; transform: scale(1.15); }
+.cb-generating-bar-fill {
+  width: 42%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--cb-blue), var(--cb-amber));
+  animation: cbIndeterminateBar 1.4s ease-in-out infinite;
+}
+
+@keyframes cbIndeterminateBar {
+  0% { transform: translateX(-110%); }
+  100% { transform: translateX(260%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cb-book-loader-page,
+  .cb-generating-bar-fill {
+    animation: none;
+  }
 }
 
 .story-book-shell .ed-margin-tooltip {
