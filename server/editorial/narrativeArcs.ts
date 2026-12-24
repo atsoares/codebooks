@@ -2,13 +2,14 @@ import { bilingual } from '../../src/lib/i18n';
 import type { LocalizedText } from '../../src/types/storybook';
 import type { RepositoryArchetypeId } from './repositoryArchetype';
 
-export const CURRENT_EDITORIAL_ENGINE_VERSION = 4;
+export const CURRENT_EDITORIAL_ENGINE_VERSION = 5;
 
 export type NarrativeArcId =
   | 'aosa_architecture'
   | 'ddia_tradeoffs'
   | 'crafting_journey'
-  | 'philosophy_design';
+  | 'philosophy_design'
+  | 'field_guide';
 
 export interface NarrativeArcSpec {
   id: NarrativeArcId;
@@ -105,6 +106,22 @@ const NARRATIVE_ARCS: Record<NarrativeArcId, NarrativeArcSpec> = {
       );
     },
   },
+  field_guide: {
+    id: 'field_guide',
+    labelEn: 'Curated Field Guide & Ecosystem Almanac',
+    labelPt: 'Guia de Campo & Almanaque do Ecossistema',
+    promptDirective: [
+      'NARRATIVE ARC (Curated Field Guide & Ecosystem Almanac): This repository is a curated list, awesome-list, or reference collection — NOT a traditional compiled software codebase. NEVER invent fake API layers or backend architecture.',
+      'Organize chapters as a practical Field Guide to the ecosystem: (1) Open each chapter with 1–2 accessible sentences explaining what problem this category of tools/resources solves for practitioners; (2) Synthesize the standout curated items, plugins, templates, or workflows actually listed in the README with clear guidance on when to choose each; (3) Highlight recent community additions from commits/PRs when present in the dossier.',
+    ].join(' '),
+    buildAccessibleOpening: ({ repoName }) => {
+      const cleanName = repoName.replace(/^awesome[-_]/i, '').replace(/[-_]+/g, ' ');
+      return bilingual(
+        `Rather than a single application, ${repoName} acts as a curated field guide to the ${cleanName} ecosystem — gathering high-signal tools, workflows, and community references into one navigable map.`,
+        `Em vez de uma aplicação isolada, ${repoName} funciona como um guia de campo curado para o ecossistema ${cleanName} — reunindo ferramentas, fluxos de trabalho e referências da comunidade em um mapa navegável.`
+      );
+    },
+  },
 };
 
 /**
@@ -122,6 +139,7 @@ export function selectNarrativeArc(archetypeId?: RepositoryArchetypeId | null): 
     case 'active_fork':
       return NARRATIVE_ARCS.crafting_journey;
     case 'curated_collection':
+      return NARRATIVE_ARCS.field_guide;
     case 'passive_fork':
       return NARRATIVE_ARCS.philosophy_design;
     case 'solo_service':

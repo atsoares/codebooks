@@ -1929,6 +1929,125 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       doesNotProve: 'Full text contents inside binary documents.',
     }));
 
+    // Field Guide / Awesome-List README parser: extracts real curated sections & links from README.md
+    if (dataset.readme && dataset.readme.length > 80) {
+      const lines = dataset.readme.split(/\r?\n/);
+      const sections: Array<{
+        heading: string;
+        items: Array<{ label: string; url: string; note: string }>;
+      }> = [];
+      let currentHeading = '';
+      let currentItems: Array<{ label: string; url: string; note: string }> = [];
+
+      const flushSection = () => {
+        if (currentHeading && currentItems.length >= 2) {
+          sections.push({ heading: currentHeading, items: currentItems });
+        }
+        currentItems = [];
+      };
+
+      for (const rawLine of lines) {
+        const headingMatch = rawLine.match(/^#{2,3}\s+(.+)$/);
+        if (headingMatch) {
+          flushSection();
+          const cleanedHeading = headingMatch[1]!
+            .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+            .replace(/[`*_~]/g, '')
+            .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '')
+            .trim();
+          if (
+            cleanedHeading.length >= 3 &&
+            !/^(contents?|table of contents|contributing|license|acknowledgments?)$/i.test(
+              cleanedHeading
+            )
+          ) {
+            currentHeading = cleanedHeading;
+          } else {
+            currentHeading = '';
+          }
+          continue;
+        }
+        if (!currentHeading) continue;
+        const linkMatch = rawLine.match(
+          /^\s*[-*]\s+\[([^\]]{2,80})\]\((https?:\/\/[^)\s]+)\)(?:\s*[-–—:]\s*(.+))?/
+        );
+        if (linkMatch) {
+          const label = linkMatch[1]!.trim();
+          const url = linkMatch[2]!.trim();
+          const note = (linkMatch[3] ?? '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').trim();
+          currentItems.push({ label, url, note });
+        }
+      }
+      flushSection();
+
+      const topSections = sections
+        .sort((a, b) => b.items.length - a.items.length)
+        .slice(0, 4);
+
+      for (const sec of topSections) {
+        const secScores = buildScorecard({
+          historicalSignificance: 3,
+          technicalOrProductDepth: 4,
+          evidenceStrength: 5,
+          narrativePotential: 4,
+          readerValue: 5,
+          originality: 4,
+          researchPotential: 3,
+        });
+        const secStatus = deriveLifecycleStatus(secScores);
+        const topLinks = sec.items.slice(0, 6);
+        const secEv: DiscoveryEvidenceItem[] = topLinks.map((item, idx) => ({
+          id: `ev-awesome-${sec.heading.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${idx}`,
+          sourceType: 'doc',
+          identifier: item.label,
+          url: item.url,
+          summary: item.note ? `${item.label} — ${item.note.slice(0, 140)}` : item.label,
+          role: 'direct',
+          proves: `Curated entry listed under "${sec.heading}" in ${repo.name} README.md.`,
+          doesNotProve: 'Long-term maintenance status of the external linked project.',
+        }));
+        const sampleNames = topLinks
+          .slice(0, 4)
+          .map((i) => i.label)
+          .join(', ');
+        discoveries.push({
+          id: nextId(),
+          title: `${sec.heading}: Curated Field Guide`,
+          category: 'architectural_evolution',
+          status: secStatus,
+          editorialHypothesis: `Under "${sec.heading}", ${repo.name} curates ${sec.items.length} vetted resource(s) — including ${sampleNames} — helping readers navigate this pillar of the ecosystem without trial-and-error.`,
+          discoverySummary: `Parsed ${sec.items.length} curated links under "${sec.heading}" directly from ${repo.name}/README.md.`,
+          whyItMatters: `Curated field-guide sections compress dozens of community recommendations into one structured reference for "${sec.heading}".`,
+          evidence: secEv,
+          evidenceLimitations: [
+            'Summaries are extracted directly from the curated README entries; external linked repositories were not cloned individually.',
+          ],
+          scores: secScores,
+          perspectiveRelevance: {
+            developer: {
+              relevant: true,
+              angle: `Direct map of ${sec.items.length} curated tools/resources for ${sec.heading} (${sampleNames}).`,
+              score: 5,
+            },
+            product: {
+              relevant: true,
+              angle: `Ecosystem overview of what practitioners rely on for ${sec.heading}.`,
+              score: 4,
+            },
+          },
+          researchGaps: [],
+          recommendedResearch: [],
+          chapterPotential: {
+            format: 'technical-deep-dive',
+            placement: derivePlacement(secScores, secStatus),
+            outline: topLinks.slice(0, 4).map((i) => (i.note ? `${i.label}: ${i.note.slice(0, 90)}` : i.label)),
+            readerTakeaway: `Standout resources for ${sec.heading} inside ${repo.name}: ${sampleNames}.`,
+          },
+          relatedDiscoveryIds: [],
+        });
+      }
+    }
+
     if (catalogEv.length > 0) {
       const catScores = buildScorecard({
         historicalSignificance: 3,

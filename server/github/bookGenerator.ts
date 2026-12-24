@@ -210,23 +210,76 @@ export function deriveVisualIdentity(
 function buildEditorialTitle(
   owner: string,
   repo: string,
-  description: string | null
-): { title: string; subtitle: string } {
+  description: string | null,
+  archetypeId?: string
+): { title: string; titlePt: string; subtitle: string } {
   const key = `${owner}/${repo}`.toLowerCase();
   const known = KNOWN_VISUALS[key];
   if (known?.title && known?.subtitle) {
-    return { title: known.title, subtitle: known.subtitle };
+    return { title: known.title, titlePt: known.title, subtitle: known.subtitle };
   }
 
   const prettyName = repo
     .replace(/[-_]+/g, ' ')
     .replace(/\b\w/g, (c) => c.toUpperCase());
+  const cleanSubject = repo
+    .replace(/^awesome[-_]+/i, '')
+    .replace(/[-_]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+
+  let titleEn = `Inside ${prettyName}`;
+  let titlePt = `Por Dentro de ${prettyName}`;
+
+  switch (archetypeId) {
+    case 'curated_collection':
+      titleEn = `${cleanSubject} Field Guide`;
+      titlePt = `Guia de Campo: ${cleanSubject}`;
+      break;
+    case 'systems_engine':
+      titleEn = `${prettyName} Internals`;
+      titlePt = `Por Dentro de ${prettyName}`;
+      break;
+    case 'ai_agent_harness':
+      titleEn = `Inside ${prettyName}`;
+      titlePt = `Arquitetura de ${prettyName}`;
+      break;
+    case 'skills_or_plugin_registry':
+      titleEn = `${prettyName}: Ecosystem & Extensions`;
+      titlePt = `${prettyName}: Ecossistema & Extensões`;
+      break;
+    case 'benchmark_hub':
+      titleEn = `Benchmarking ${prettyName}`;
+      titlePt = `Benchmarks em ${prettyName}`;
+      break;
+    case 'constrained_system':
+      titleEn = `Engineering ${prettyName}`;
+      titlePt = `Engenharia de ${prettyName}`;
+      break;
+    case 'solo_service':
+      titleEn = `Designing ${prettyName}`;
+      titlePt = `Projetando ${prettyName}`;
+      break;
+    case 'collaborative_product':
+      titleEn = `Building ${prettyName}`;
+      titlePt = `Construindo ${prettyName}`;
+      break;
+    case 'active_fork':
+    case 'passive_fork':
+      titleEn = `${prettyName}: Edition Notes`;
+      titlePt = `${prettyName}: Notas de Edição`;
+      break;
+    default:
+      titleEn = `Inside ${prettyName}`;
+      titlePt = `Por Dentro de ${prettyName}`;
+      break;
+  }
 
   return {
-    title: `The Story of ${prettyName}`,
+    title: titleEn,
+    titlePt,
     subtitle:
       description?.trim() ||
-      `Decisions, milestones and collaborative work inside ${owner}/${repo}.`,
+      `Architecture, trade-offs, and verified history of ${owner}/${repo}.`,
   };
 }
 
@@ -239,8 +292,10 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
   const { repo, languages, pulls, issues, commits, releases, contributors, limitations, authorEdition } = dataset;
   const owner = repo.owner.login;
   const repoName = repo.name;
-  const baseEditorial = buildEditorialTitle(owner, repoName, repo.description);
+  const archetype = classifyRepositoryArchetype(dataset);
+  const baseEditorial = buildEditorialTitle(owner, repoName, repo.description, archetype.id);
   const title = authorEdition?.title ?? baseEditorial.title;
+  const titlePt = authorEdition?.title ?? baseEditorial.titlePt;
   const subtitle = authorEdition?.subtitle ?? baseEditorial.subtitle;
   const baseVisual = deriveVisualIdentity(owner, repoName, repo.language);
   const visual: BookVisualIdentity = {
@@ -325,7 +380,6 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
     })),
   };
 
-  const archetype = classifyRepositoryArchetype(dataset);
   const narrativeArc = selectNarrativeArc(archetype.id);
   const topModules = (dataset.topLevelEntries ?? [])
     .filter((e) => e.type === 'dir' && !e.name.startsWith('.'))
@@ -351,10 +405,10 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
   developerEdition.pages = injectLayer1(developerEdition.pages);
   productEdition.pages = injectLayer1(productEdition.pages);
 
-  const ptTitle = translateEditorialStringToPtBr(title);
+  const ptTitle = titlePt;
   const ptSubtitle = repo.description?.trim()
     ? translateEditorialStringToPtBr(subtitle)
-    : `Decisões, marcos e trabalho colaborativo em ${owner}/${repoName}.`;
+    : `Arquitetura, trade-offs e histórico verificado de ${owner}/${repoName}.`;
 
   return {
     id: `${owner.toLowerCase()}-${repoName.toLowerCase()}`,

@@ -83,11 +83,12 @@ function buildFixtureDataset(params: {
 }
 
 describe('Editorial Engine v4 — 4 Narrative Arcs & Didactic Eval', () => {
-  it('maps distinct repository archetypes to all 4 narrative arcs', () => {
+  it('maps distinct repository archetypes to all 5 narrative arcs', () => {
     expect(selectNarrativeArc('collaborative_product').id).toBe('aosa_architecture');
     expect(selectNarrativeArc('ai_agent_harness').id).toBe('ddia_tradeoffs');
     expect(selectNarrativeArc('skills_or_plugin_registry').id).toBe('crafting_journey');
-    expect(selectNarrativeArc('curated_collection').id).toBe('philosophy_design');
+    expect(selectNarrativeArc('passive_fork').id).toBe('philosophy_design');
+    expect(selectNarrativeArc('curated_collection').id).toBe('field_guide');
   });
 
   it('stamps engineVersion=4, injects Layer-1 accessible intuition, and achieves zero ANTI-01/03 flags across 4 distinct repos', () => {
@@ -139,10 +140,40 @@ describe('Editorial Engine v4 — 4 Narrative Arcs & Didactic Eval', () => {
       const report = evals[i]!;
       expect(book.editorialEngine?.engineVersion).toBe(CURRENT_EDITORIAL_ENGINE_VERSION);
       expect(book.editorialEngine?.narrativeArc).toBeTruthy();
+      expect(book.title.default).not.toMatch(/^The Story of /i);
       expect(report.antiPatternsTriggered.filter((a) => a.startsWith('ANTI-01'))).toHaveLength(0);
       expect(report.antiPatternsTriggered.filter((a) => a.startsWith('ANTI-03'))).toHaveLength(0);
     }
 
     expect(cohort.averageScore).toBeGreaterThanOrEqual(72);
+  });
+
+  it('generates a Field Guide book with README curated sections for awesome-obsidian without "The Story of"', () => {
+    const obsidianDataset = buildFixtureDataset({
+      owner: 'thebigby10',
+      repo: 'awesome-obsidian',
+      language: 'Markdown',
+      description: 'Curated list of essential Obsidian plugins, themes, CSS snippets, and CLI workflows.',
+      readme: [
+        '# Awesome Obsidian',
+        'A curated guide to Obsidian plugins, themes, CSS snippets, and developer vaults.',
+        '## Essential Plugins',
+        '- [Dataview](https://github.com/blacksmithgu/obsidian-dataview) - Query your vault like a database.',
+        '- [Templater](https://github.com/SilentVoid13/Templater) - Programmable note templates.',
+        '- [Excalidraw](https://github.com/zsviczian/obsidian-excalidraw-plugin) - Visual diagrams inside Obsidian.',
+        '## Themes & CSS Snippets',
+        '- [Minimal](https://github.com/kepano/obsidian-minimal) - Distraction-free theme by Steph Ango.',
+        '- [Things](https://github.com/colineckert/obsidian-things) - Clean task-friendly styling.',
+      ].join('\n'),
+      dirs: ['snippets'],
+      topics: ['obsidian', 'awesome', 'pkm'],
+    });
+
+    const book = generateStoryBookFromLiveGitHub(obsidianDataset);
+    expect(book.title.default).toBe('Obsidian Field Guide');
+    expect(book.title.translations?.['pt-BR']).toBe('Guia de Campo: Obsidian');
+    expect(book.editorialEngine?.narrativeArc).toBe('field_guide');
+    const allChapterTitles = book.editions.developer.chapters.map((c) => c.title.default).join(' | ');
+    expect(allChapterTitles).toMatch(/Essential Plugins|Themes & CSS Snippets/i);
   });
 });
