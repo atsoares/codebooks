@@ -27,6 +27,11 @@ npm test
 npm run build
 ```
 
+## Pull Request Hygiene
+
+- Never open a Pull Request with an empty `.github/pull_request_template.md` body.
+- Always create or update PRs via `gh pr create --body-file ...` (or `gh pr edit`) with: (1) concrete architectural/code changes grouped by layer, (2) before-vs-after benchmark or eval evidence when touching the editorial engine, (3) exact verification outputs (`typecheck`, `test`, `build`), and (4) risk tier + rollback notes.
+
 ## Key Directories
 
 - `server/editorial/` — Deterministic editorial engine (`planningEngine`, `qualityGate`, `livingBookEngine`, `causalGraph`, `bookComposer`, `ptBrEditorial`).
