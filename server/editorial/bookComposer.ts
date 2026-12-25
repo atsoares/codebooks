@@ -23,7 +23,6 @@ import {
 import {
   EDITORIAL_COPY,
   toLocalizedText,
-  translateOutlineLineToPtBr,
   translateSourceInvestigatedToPtBr,
 } from './editorialI18nCatalog';
 import { bilingualEditorial, translateEditorialStringToPtBr } from './ptBrEditorial';
@@ -131,6 +130,40 @@ function editorialPartEyebrow(part: EditorialBookPart): LocalizedText {
   }
 }
 
+const KNOWLEDGE_UNIT_OPENING_ANCHORS: Record<
+  'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'Q6' | 'Q7',
+  { en: string; pt: string }
+> = {
+  Q1: {
+    en: 'How external requests, routes, or agent tool calls enter the system and dispatch to core handlers.',
+    pt: 'Como requisições externas, rotas HTTP ou chamadas de tools entram no sistema e chegam aos handlers centrais.',
+  },
+  Q2: {
+    en: 'Which internal modules participate in the primary execution flows, in what order, and how they hand off control.',
+    pt: 'Quais módulos internos participam dos fluxos principais de execução, em que ordem e como transferem o controle.',
+  },
+  Q3: {
+    en: 'Which explicit validation schemas, runtime guards, and boundary invariants protect system integrity.',
+    pt: 'Quais contratos de validação, schemas explícitos e guardas protegem a integridade das fronteiras do sistema.',
+  },
+  Q4: {
+    en: 'How data shapes are typed and transformed as they move across subsystem boundaries.',
+    pt: 'Como os dados são tipados e transformados conforme atravessam as fronteiras entre subsistemas.',
+  },
+  Q5: {
+    en: 'Which architectural boundaries, invariants, and evolution decisions are explicitly verifiable in docs and ADRs.',
+    pt: 'Quais fronteiras arquiteturais, invariantes e decisões de evolução são explicitamente verificáveis em docs e ADRs.',
+  },
+  Q6: {
+    en: 'What behaviors, edge cases, and security or correctness invariants the automated test suite explicitly verifies.',
+    pt: 'Quais comportamentos, casos de borda e invariantes de segurança ou corretude a suíte de testes comprova.',
+  },
+  Q7: {
+    en: 'Which environment variables, platform bindings, and runtime behaviors cannot be proven by static analysis alone.',
+    pt: 'Quais variáveis de ambiente, bindings de plataforma e comportamentos de runtime não podem ser provados apenas por análise estática.',
+  },
+};
+
 function composeChapterPages(
   discovery: DiscoveryItem,
   chapterId: string,
@@ -147,9 +180,13 @@ function composeChapterPages(
   const angle = discovery.perspectiveRelevance[perspective].angle;
   const pages: StoryPage[] = [];
 
-  // 1. Calm Editorial Chapter Opening (engine scores stay in Colophon Dossier, not on reading pages)
+  // 1. Calm Editorial Chapter Opening — uses a distinct Mental-Model Question Anchor for
+  // Stage 4 Knowledge Units so the opening frames the question without duplicating body prose.
   const part = mapCategoryToEditorialPart(discovery.category, discovery.title);
   const partLabel = editorialPartEyebrow(part);
+  const kuAnchor = discovery.knowledgeUnitMeta
+    ? KNOWLEDGE_UNIT_OPENING_ANCHORS[discovery.knowledgeUnitMeta.benchmarkQuestion]
+    : null;
   pages.push({
     id: `p-${perspective}-${chapterId}-open`,
     pageNumber: 0,
@@ -161,7 +198,9 @@ function composeChapterPages(
       `${partLabel.translations?.['pt-BR'] ?? partLabel.default} · Capítulo ${chapterNumber}`
     ),
     headline: bilingualEditorial(discovery.title),
-    lead: bilingualEditorial(discovery.editorialHypothesis),
+    lead: kuAnchor
+      ? bilingual(kuAnchor.en, kuAnchor.pt)
+      : bilingualEditorial(discovery.editorialHypothesis),
     evidence: refs.slice(0, 2),
     classification: 'evidence_interpretation',
   });
@@ -342,6 +381,76 @@ function composeChapterPages(
       evidence: refs,
       classification: 'evidence_interpretation',
     });
+  } else if (discovery.mechanismDossier) {
+    // Mechanism-First Chapter Page: teaches HOW the software actually works (80% code/architecture, 20% citations)
+    const mech = discovery.mechanismDossier;
+    const confidenceBadgeEn =
+      mech.confidence === 'verified_call_flow'
+        ? 'Behavioral AST · Verified Call Flow'
+        : mech.confidence === 'documented_architecture'
+          ? 'Documented Architecture · Verified Invariants'
+          : 'Static AST · Verified Modules & Contracts';
+    const confidenceBadgePt =
+      mech.confidence === 'verified_call_flow'
+        ? 'AST Comportamental · Fluxo de Chamadas Verificado'
+        : mech.confidence === 'documented_architecture'
+          ? 'Arquitetura Documentada · Invariantes Verificados'
+          : 'AST Estático · Módulos & Contratos Verificados';
+
+    const detailBody = mech.detailsEn.slice(0, 5).map((enLine, idx) =>
+      bilingual(enLine, mech.detailsPt[idx] ?? translateEditorialStringToPtBr(enLine))
+    );
+
+    if (mech.externalDeps.length > 0 || mech.pairedTests.length > 0) {
+      const metaPartsEn: string[] = [];
+      const metaPartsPt: string[] = [];
+      if (mech.externalDeps.length > 0) {
+        metaPartsEn.push(`Verified dependencies imported here: ${mech.externalDeps.slice(0, 6).join(', ')}.`);
+        metaPartsPt.push(`Dependências verificadas importadas aqui: ${mech.externalDeps.slice(0, 6).join(', ')}.`);
+      }
+      if (mech.pairedTests.length > 0) {
+        metaPartsEn.push(`Paired automated tests: ${mech.pairedTests.slice(0, 3).join(', ')}.`);
+        metaPartsPt.push(`Testes automatizados pareados: ${mech.pairedTests.slice(0, 3).join(', ')}.`);
+      }
+      detailBody.push(bilingual(metaPartsEn.join(' '), metaPartsPt.join(' ')));
+    }
+
+    pages.push({
+      id: `p-${perspective}-${chapterId}-body`,
+      pageNumber: 0,
+      chapterId,
+      chapterNumber,
+      layout: isDev ? 'technical' : 'narrative',
+      eyebrow: bilingual(confidenceBadgeEn, confidenceBadgePt),
+      headline: bilingual(
+        trimFit(discovery.title, 140),
+        trimFit(translateEditorialStringToPtBr(discovery.title), 150)
+      ),
+      lead: bilingual(
+        trimFit(discovery.whyItMatters, 240),
+        trimFit(translateEditorialStringToPtBr(discovery.whyItMatters), 260)
+      ),
+      architectureFlow:
+        mech.verifiedFlowSteps.length >= 2 ? mech.verifiedFlowSteps.slice(0, 6) : undefined,
+      body: detailBody,
+      editorialCallouts: [
+        ...(mech.runtimeLimitations[0]
+          ? [
+              {
+                kind: 'note' as const,
+                title: bilingual('Epistemic Boundary & Runtime Limits', 'Fronteira Epistêmica & Limites de Runtime'),
+                body: bilingual(
+                  trimFit(mech.runtimeLimitations.join(' '), 240),
+                  trimFit(translateEditorialStringToPtBr(mech.runtimeLimitations.join(' ')), 260)
+                ),
+              },
+            ]
+          : []),
+      ],
+      evidence: refs,
+      classification:
+        mech.confidence === 'verified_call_flow' ? 'verified_fact' : 'evidence_interpretation',
+    });
   } else {
     // architectural-investigation | technical-deep-dive | engineering-case-study | historical-narrative
     pages.push({
@@ -407,25 +516,6 @@ function composeChapterPages(
             ]
           : []),
       ],
-      codeSnippet: isDev
-        ? {
-            caption: toLocalizedText(EDITORIAL_COPY.evidenceOutlineCaption),
-            language: 'text',
-            code: discovery.chapterPotential.outline
-              .slice(0, 3)
-              .map((line, i) => `${i + 1}. ${trimFit(line, 110)}`)
-              .join('\n'),
-            codeTranslations: {
-              'pt-BR': discovery.chapterPotential.outline
-                .slice(0, 3)
-                .map(
-                  (line, i) =>
-                    `${i + 1}. ${trimFit(translateOutlineLineToPtBr(line, translateEditorialStringToPtBr), 120)}`
-                )
-                .join('\n'),
-            },
-          }
-        : undefined,
       evidence: refs,
       classification: 'evidence_interpretation',
     });
@@ -547,69 +637,6 @@ function composeChapterPages(
           classification: 'verified_fact' as const,
         })),
         classification: 'verified_fact',
-      });
-    } else {
-      pages.push({
-        id: `p-${perspective}-${chapterId}-causal-implications`,
-        pageNumber: 0,
-        chapterId,
-        chapterNumber,
-        layout: 'decision',
-        eyebrow: isDev
-          ? bilingual('Causal Trace · Engineering Consequences', 'Rastro Causal · Consequências de Engenharia')
-          : bilingual('Causal Trace · Product Impact', 'Rastro Causal · Impacto de Produto'),
-        headline: bilingual(
-          'What the Connected Evidence Proves — and What Stays Open',
-          'O Que as Evidências Conectadas Provam — e o Que Segue em Aberto'
-        ),
-        decision: {
-          question: bilingual(
-            causalArc.hasDirectCausalLinks
-              ? `What do ${causalArc.edges.length} linked cross-artifact transitions establish in ${discovery.title}?`
-              : `What does the sequential subsystem trail reveal about ${discovery.title}?`,
-            causalArc.hasDirectCausalLinks
-              ? `O que ${causalArc.edges.length} transições conectadas estabelecem em ${translateEditorialStringToPtBr(discovery.title)}?`
-              : `O que a trilha sequencial de subsistema revela sobre ${translateEditorialStringToPtBr(discovery.title)}?`
-          ),
-          context: lt(
-            trimFit(
-              causalArc.edges
-                .slice(0, 2)
-                .map((e) => e.evidenceNote)
-                .join(' '),
-              175
-            )
-          ),
-          alternatives: [
-            bilingual(
-              trimFit(
-                `Verified Scope: ${causalArc.hasDirectCausalLinks ? 'Explicit GitHub #NNN/fix/revert/supersedes references link these artifacts directly.' : 'Artifacts share the same subsystem chronologically; direct causation is not assumed.'}`,
-                125
-              ),
-              trimFit(
-                `Escopo Verificado: ${causalArc.hasDirectCausalLinks ? 'Referências explícitas #NNN/fix/revert conectam estes artefatos diretamente.' : 'Artefatos compartilham o mesmo subsistema cronologicamente; causalidade direta não é presumida.'}`,
-                125
-              )
-            ),
-            bilingual(
-              trimFit(
-                `Open Gap: ${discovery.researchGaps[0] ?? 'Full code review threads remain outside the sampled summary.'}`,
-                115
-              ),
-              trimFit(
-                `Lacuna em Aberto: ${translateEditorialStringToPtBr(discovery.researchGaps[0] ?? 'Threads completas de revisão permanecem fora da amostra.')}`,
-                115
-              )
-            ),
-          ],
-          outcome: bilingual(
-            trimFit(discovery.whyItMatters, 130),
-            trimFit(translateEditorialStringToPtBr(discovery.whyItMatters), 130)
-          ),
-          classification: 'evidence_interpretation',
-        },
-        evidence: arcRefs.slice(0, 3),
-        classification: 'evidence_interpretation',
       });
     }
   } else if (relevantClosingComments.length > 0) {

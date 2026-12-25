@@ -228,7 +228,10 @@ function mapGitHubRepoToShelfSummary(repo: RawGitHubRepo, isOwnerShelf: boolean)
     owner,
     repo: repo.name,
     repoUrl: repo.private ? '' : repo.html_url,
-    title: { default: `The Story of ${prettyName}` },
+    title: {
+      default: `Inside ${prettyName}`,
+      translations: { 'pt-BR': `Por Dentro de ${prettyName}` },
+    },
     subtitle: {
       default:
         repo.description?.trim() ||
@@ -1065,7 +1068,11 @@ export function createApp(options?: CreateAppOptions) {
     book: StoryBook
   ): Promise<StoryBook> => {
     if (book.isPrivate || book.isRedactedShare) return book;
+    const hasLegacyTitle =
+      /^(The Story of|A Hist[óo]ria de)\s+/i.test(book.title.default) ||
+      /^(The Story of|A Hist[óo]ria de)\s+/i.test(book.title.translations?.['pt-BR'] ?? '');
     if (
+      !hasLegacyTitle &&
       book.editorialEngine?.mode === 'llm_editorial' &&
       (book.editorialEngine.engineVersion ?? 1) >= CURRENT_EDITORIAL_ENGINE_VERSION
     ) {

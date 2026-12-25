@@ -179,9 +179,11 @@ describe('causalGraph — T15 cross-artifact chains & T07 closing rationale', ()
     expect(causalChainPage).toBeDefined();
     expect(causalChainPage!.timelineEvents?.length).toBeGreaterThanOrEqual(2);
 
-    // Chapter owning the causal arc should span 4 pages (opening + body + causal chain + implications/closing)
+    // Chapter owning the causal arc should span 3 non-filler pages (opening + body + causal chain,
+    // without the redundant causal-implications filler page)
     const causalChapterPages = devPages.filter((p) => p.chapterId === causalChainPage!.chapterId);
-    expect(causalChapterPages.length).toBe(4);
+    expect(causalChapterPages.length).toBe(3);
+    expect(devPages.some((p) => p.id.endsWith('-causal-implications'))).toBe(false);
 
     // Verbatim closing rationale page generated for unmerged PR #60
     const closingPage = devPages.find((p) => p.id.endsWith('-closing-rationale'));

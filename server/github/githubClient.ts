@@ -156,6 +156,8 @@ export interface RawGitHubDataset {
   proposalEntries?: RawGitHubContentEntry[];
   manifestSummary?: RepoManifestSummary | null;
   architectureDoc?: RepoDocExcerpt | null;
+  /** Additional architecture/design/ADR docs discovered dynamically across docs/ or repository tree. */
+  architectureDocs?: RepoDocExcerpt[];
   changelogDoc?: RepoDocExcerpt | null;
   /** Top non-bot review/discussion comments from anchor PRs/issues (P1.1). */
   anchorDiscussions?: RepoDiscussionExcerpt[];
@@ -1049,6 +1051,8 @@ export async function fetchLiveGitHubDataset(
 
   // Universal Stack & Source Inspector (pom.xml/build.gradle, Docker, recursive tree, key source files)
   let stackInspection: RepositoryStackInspection | null = null;
+  let resolvedArchitectureDoc: RepoDocExcerpt | null = architectureDoc;
+  const architectureDocs: RepoDocExcerpt[] = [];
   try {
     const [dockerfileRawObj, composeRawObj, recursiveTreeObj] = await Promise.all([
       dockerfileEntry
@@ -1098,54 +1102,250 @@ export async function fetchLiveGitHubDataset(
         ? parseBuildGradle(manifestDecoded).javaVersion
         : undefined;
 
-    // For focused / solo / low-PR repositories, inspect up to 4 key source files in memory
-    // (Controller, Service, Client, Config) to power concrete, evidence-backed engineering insights.
+    // Universal Entrypoint-First Adaptive Source, Architecture Doc & Paired Test Ingestion (100% RAM-only).
+    // Stage A: Discover real entrypoints (from package.json/wrangler/conventions) + architecture docs.
+    // Stage B: Follow relative imports adaptively from entrypoints & orchestrators (no fixed hop cap).
+    // Stage C: Fetch paired test files for the discovered core modules to extract verified invariants.
     const sourceSnippets: Record<string, string> = {};
-    if (mergedPulls.length < 5 && treePaths.length > 0) {
-      const candidateFiles = treePaths
+    if (treePaths.length > 0) {
+      const treeSet = new Set(treePaths);
+
+      // 1) Dynamic architecture/design docs (prioritize real architecture docs over CONTRIBUTING.md)
+      const archDocCandidates = treePaths
         .filter((p) => {
           const lower = p.toLowerCase();
-          const isTestPath =
-            (!lower.includes('src/main/') &&
-              (lower.includes('src/test/') || lower.includes('/tests/') || lower.includes('__tests__'))) ||
-            /\.(test|spec)\.|Tests?\.java$/i.test(p);
+          if (!lower.endsWith('.md')) return false;
+          if (/contributing\.md$|code_of_conduct\.md$|license\.md$|changelog\.md$/i.test(lower)) return false;
           return (
-            !isTestPath &&
-            (/\.(java|kt|ts|tsx|js|py|go|rs|rb)$/i.test(p) ||
-              /application\.(properties|ya?ml)$/i.test(p))
+            /(^|\/)(architecture|design|overview|system|engine|pipeline|spec)[^/]*\.md$/i.test(lower) ||
+            /(^|\/)docs\/(architecture|design)\/[^/]+\.md$/i.test(lower)
           );
         })
         .sort((a, b) => {
-          const score = (f: string) =>
-            /(controller|router|handler)/i.test(f)
-              ? 0
-              : /(client|gateway|adapter|http)/i.test(f)
-                ? 1
-                : /(service|usecase)/i.test(f)
-                  ? 2
-                  : /application\.(properties|ya?ml)/i.test(f)
-                    ? 3
-                    : 4;
-          return score(a) - score(b);
+          const rank = (p: string) =>
+            /(^|\/)architecture\.md$/i.test(p) ? 0 : /(^|\/)docs\/architecture\//i.test(p) ? 1 : 2;
+          return rank(a) - rank(b) || a.length - b.length;
         })
-        .slice(0, 4);
+        .slice(0, 3);
 
-      const fetchedSnippets = await Promise.all(
-        candidateFiles.map((filePath) =>
-          fetchOptional<{ content?: string; encoding?: string } | null>(
-            `${base}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}`,
-            null,
-            limitations,
-            `Source (${filePath})`,
-            fetchOpts
-          ).then((raw) => ({ filePath, text: decodeBase64Content(raw) }))
-        )
+      // Optional Cloudflare wrangler config (to discover Worker entrypoint dynamically)
+      const wranglerPath = treePaths.find((p) => /^wrangler\.(toml|jsonc|json)$/i.test(p));
+
+      const SOURCE_EXT_REGEX = /\.(ts|tsx|js|jsx|mjs|py|go|rs|java|kt|rb|cs)$/i;
+      const SKIP_PATH_REGEX =
+        /(^|\/)(node_modules|dist|build|coverage|\.git|\.github|vendor|target|__pycache__|migrations|fixtures|mocks|examples?|samples?)\//i;
+      const TEST_FILE_REGEX = /\.(test|spec)\.[a-z]+$|Tests?\.java$|_test\.(go|py|rs)$|(^|\/)test_[^/]+\.py$/i;
+
+      const eligibleSources = treePaths.filter(
+        (p) => SOURCE_EXT_REGEX.test(p) && !SKIP_PATH_REGEX.test(p) && !TEST_FILE_REGEX.test(p)
       );
-      for (const item of fetchedSnippets) {
-        if (item.text) {
-          sourceSnippets[item.filePath] = item.text.slice(0, 6000);
+      const eligibleTests = treePaths.filter(
+        (p) => SOURCE_EXT_REGEX.test(p) && !SKIP_PATH_REGEX.test(p) && TEST_FILE_REGEX.test(p)
+      );
+
+      // Helper to resolve relative JS/TS/Python imports against treeSet
+      const extractRelativeImports = (fromFile: string, text: string): string[] => {
+        const found: string[] = [];
+        const fromParts = fromFile.split('/').slice(0, -1);
+        const rx = /(?:import|export)\s+(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]|require\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+        for (const m of text.matchAll(rx)) {
+          const spec = m[1] ?? m[2];
+          if (!spec) continue;
+          const parts = [...fromParts];
+          for (const seg of spec.split('/')) {
+            if (seg === '.' || seg === '') continue;
+            if (seg === '..') parts.pop();
+            else parts.push(seg);
+          }
+          const basePath = parts.join('/').replace(/\.(js|mjs|cjs)$/i, '');
+          const candidates = [
+            basePath,
+            `${basePath}.ts`,
+            `${basePath}.tsx`,
+            `${basePath}.js`,
+            `${basePath}.jsx`,
+            `${basePath}/index.ts`,
+            `${basePath}/index.tsx`,
+            `${basePath}/index.js`,
+          ];
+          const resolved = candidates.find((c) => treeSet.has(c) && !TEST_FILE_REGEX.test(c));
+          if (resolved && !found.includes(resolved)) found.push(resolved);
+        }
+        return found;
+      };
+
+      const fetchFileText = (filePath: string, maxChars: number) =>
+        fetchOptional<{ content?: string; encoding?: string } | null>(
+          `${base}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}`,
+          null,
+          limitations,
+          `Source (${filePath})`,
+          fetchOpts
+        ).then((raw) => ({ filePath, text: decodeBase64Content(raw, maxChars) }));
+
+      // Stage A: Discover real entrypoints from manifest/wrangler + standard conventions
+      const entrypointSet = new Set<string>();
+      if (manifestDecoded && manifestEntry?.name.toLowerCase() === 'package.json') {
+        try {
+          const pkg = JSON.parse(manifestDecoded) as {
+            main?: string;
+            module?: string;
+            scripts?: Record<string, string>;
+          };
+          for (const field of [pkg.main, pkg.module]) {
+            if (typeof field === 'string') {
+              const norm = field.replace(/^\.\//, '');
+              if (treeSet.has(norm)) entrypointSet.add(norm);
+            }
+          }
+          for (const [scriptName, cmd] of Object.entries(pkg.scripts ?? {})) {
+            // Prioritize runtime dev/start/server scripts over auxiliary scripts/ CLI tools
+            if (!/^(dev|start|serve|dev:server|dev:api|preview|worker)/i.test(scriptName)) continue;
+            for (const m of cmd.matchAll(/\b([a-zA-Z0-9_/-]+\.(?:ts|tsx|js|mjs))\b/g)) {
+              const cand = m[1].replace(/^\.\//, '');
+              if (treeSet.has(cand) && !TEST_FILE_REGEX.test(cand) && !/^scripts\//i.test(cand)) {
+                entrypointSet.add(cand);
+              }
+            }
+          }
+        } catch {
+          // ignore malformed package.json
         }
       }
+
+      const [wranglerFetched, fetchedArchDocs] = await Promise.all([
+        wranglerPath ? fetchFileText(wranglerPath, 6000) : Promise.resolve(null),
+        Promise.all(
+          archDocCandidates.map((filePath) =>
+            fetchOptional<{ content?: string; encoding?: string } | null>(
+              `${base}/contents/${filePath.split('/').map(encodeURIComponent).join('/')}`,
+              null,
+              limitations,
+              `Architecture doc (${filePath})`,
+              fetchOpts
+            ).then((raw) => ({ filePath, text: decodeBase64Content(raw, 8000) }))
+          )
+        ),
+      ]);
+
+      if (wranglerFetched?.text) {
+        const mainMatch = wranglerFetched.text.match(/["']?main["']?\s*[:=]\s*["']([^"']+)["']/);
+        if (mainMatch) {
+          const norm = mainMatch[1].replace(/^\.\//, '');
+          if (treeSet.has(norm)) entrypointSet.add(norm);
+        }
+      }
+
+      // Add conventional runtime entrypoints (depth <= 2)
+      for (const p of eligibleSources) {
+        const depth = p.split('/').length;
+        const baseName = (p.split('/').pop() ?? '').toLowerCase();
+        if (
+          depth <= 2 &&
+          /^(index|main|server|worker|app|cli|lib)\.(ts|tsx|js|py|go|rs)$/i.test(baseName)
+        ) {
+          entrypointSet.add(p);
+        }
+      }
+
+      const initialEntrypoints = Array.from(entrypointSet).slice(0, 4);
+      const entryFetches = await Promise.all(
+        initialEntrypoints.map((p) => fetchFileText(p, 45_000))
+      );
+      for (const item of entryFetches) {
+        if (item.text) sourceSnippets[item.filePath] = item.text;
+      }
+
+      // Stage B: Adaptive import-graph expansion from entrypoints & orchestrators (up to 18 total source files)
+      const MAX_SOURCE_FILES = 18;
+      const scoreImportedFile = (p: string): number => {
+        const baseName = (p.split('/').pop() ?? '').toLowerCase();
+        if (/(generator|engine|orchestrat|pipeline|planner|composer|gate|client|router|handler|worker|index|mcp|search|eval|auth|session|guard|writer|indexer)/i.test(baseName)) {
+          return 0;
+        }
+        if (/(types|schema|model|store|cache|config|archive|graph)/i.test(baseName)) return 1;
+        return 2;
+      };
+
+      // Wave 1: Direct imports from entrypoints
+      const wave1Queue: string[] = [];
+      for (const ep of initialEntrypoints) {
+        const text = sourceSnippets[ep];
+        if (!text) continue;
+        for (const imp of extractRelativeImports(ep, text)) {
+          if (!sourceSnippets[imp] && !wave1Queue.includes(imp)) wave1Queue.push(imp);
+        }
+      }
+      wave1Queue.sort((a, b) => scoreImportedFile(a) - scoreImportedFile(b) || a.length - b.length);
+      const wave1Pick = wave1Queue.slice(0, Math.min(10, MAX_SOURCE_FILES - Object.keys(sourceSnippets).length));
+      const wave1Fetches = await Promise.all(wave1Pick.map((p) => fetchFileText(p, 24_000)));
+      for (const item of wave1Fetches) {
+        if (item.text) sourceSnippets[item.filePath] = item.text;
+      }
+
+      // Wave 2: Follow imports from Wave 1 orchestrators (e.g. bookGenerator -> discoveryEngine, planningEngine, bookComposer, qualityGate)
+      const wave2Queue: string[] = [];
+      for (const p of wave1Pick) {
+        const text = sourceSnippets[p];
+        if (!text) continue;
+        for (const imp of extractRelativeImports(p, text)) {
+          if (!sourceSnippets[imp] && !wave2Queue.includes(imp)) wave2Queue.push(imp);
+        }
+      }
+      wave2Queue.sort((a, b) => scoreImportedFile(a) - scoreImportedFile(b) || a.length - b.length);
+      const remainingSlots = MAX_SOURCE_FILES - Object.keys(sourceSnippets).length;
+      const wave2Pick = wave2Queue.slice(0, Math.max(0, remainingSlots));
+
+      // Fill any leftover slots (e.g. non-TS/JS repos) with top-scored eligible sources
+      const extraSlots = remainingSlots - wave2Pick.length;
+      const fallbackPick =
+        extraSlots > 0
+          ? eligibleSources
+              .filter((p) => !sourceSnippets[p] && !wave2Pick.includes(p))
+              .sort((a, b) => scoreImportedFile(a) - scoreImportedFile(b) || a.length - b.length)
+              .slice(0, extraSlots)
+          : [];
+
+      // Stage C: Paired test files for the discovered core modules (to extract verified invariants & rules)
+      const coreModuleBases = Object.keys(sourceSnippets)
+        .concat(wave2Pick)
+        .map((p) => (p.split('/').pop() ?? '').replace(/\.[a-z]+$/i, '').toLowerCase())
+        .filter((b) => b.length >= 3);
+      const pairedTests = eligibleTests
+        .filter((tp) => {
+          const lower = tp.toLowerCase();
+          return (
+            coreModuleBases.some((b) => lower.includes(`${b}.test.`) || lower.includes(`${b}.spec.`) || lower.includes(`${b}_test.`) || lower.includes(`test_${b}.`)) ||
+            /(privacy|auth|security|eval|quality|guard|search|sync)/i.test(lower)
+          );
+        })
+        .slice(0, 6);
+
+      const [wave2AndFallbackFetches, testFetches] = await Promise.all([
+        Promise.all([...wave2Pick, ...fallbackPick].map((p) => fetchFileText(p, 22_000))),
+        Promise.all(pairedTests.map((p) => fetchFileText(p, 12_000))),
+      ]);
+      for (const item of [...wave2AndFallbackFetches, ...testFetches]) {
+        if (item.text) sourceSnippets[item.filePath] = item.text;
+      }
+
+      for (const doc of fetchedArchDocs) {
+        if (doc.text) {
+          architectureDocs.push({
+            path: doc.filePath,
+            url: blobUrl(doc.filePath),
+            excerpt: doc.text,
+          });
+        }
+      }
+    }
+
+    // Upgrade architectureDoc if root only found CONTRIBUTING.md (or nothing) and docs/ARCHITECTURE.md exists!
+    if (
+      architectureDocs.length > 0 &&
+      (!resolvedArchitectureDoc || /contributing\.md$/i.test(resolvedArchitectureDoc.path))
+    ) {
+      resolvedArchitectureDoc = architectureDocs[0];
     }
 
     stackInspection = buildStackInspection({
@@ -1213,7 +1413,8 @@ export async function fetchLiveGitHubDataset(
     docsEntries,
     proposalEntries,
     manifestSummary,
-    architectureDoc,
+    architectureDoc: resolvedArchitectureDoc,
+    architectureDocs,
     changelogDoc,
     anchorDiscussions,
     closedUnmergedComments,

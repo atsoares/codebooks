@@ -1,0 +1,32 @@
+# Obsidian Ecosystem
+obsidianmd/obsidian-skills
+kepano/obsidian-skills
+obsidianmd/obsidian-releases
+kepano/defuddle
+kepano/kepano-obsidian
+kepano/obsidian-minimal
+obsidianmd/obsidian-clipper
+obsidianmd/obsidian-sample-plugin
+obsidianmd/jsoncanvas
+kepano/flexoki
+
+# T3 Ecosystem
+pingdotgg/t3code
+t3-oss/create-t3-app
+t3dotgg/stripe-recommendations
+t3-oss/create-t3-turbo
+pingdotgg/uploadthing
+t3-oss/t3-env
+t3dotgg/tstack
+
+# Agentic Engineering Top 10
+anthropics/claude-code
+affaan-m/everything-claude-code
+obra/superpowers
+anthropics/skills
+addyosmani/agent-skills
+modelcontextprotocol/servers
+microsoft/playwright-mcp
+All-Hands-AI/OpenHands
+cline/cline
+confident-ai/deepeval

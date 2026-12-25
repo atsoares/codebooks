@@ -9,8 +9,17 @@ export type RepositoryArchetypeId =
   | 'skills_or_plugin_registry'
   | 'ai_agent_harness'
   | 'systems_engine'
+  | 'starter_template'
+  | 'open_spec_or_theme'
   | 'solo_service'
   | 'collaborative_product';
+
+export interface SecondaryArchetypeLens {
+  id: RepositoryArchetypeId;
+  labelEn: string;
+  labelPt: string;
+  signals: string[];
+}
 
 export interface RepositoryArchetypeProfile {
   id: RepositoryArchetypeId;
@@ -22,6 +31,8 @@ export interface RepositoryArchetypeProfile {
   signals: string[];
   /** Secondary hints that could inspire future archetypes (e.g. awesome-list, cli, docs). */
   secondaryTraits: string[];
+  /** Optional second orthogonal archetype when a repo genuinely blends two domains (Hybrid). */
+  secondaryLens?: SecondaryArchetypeLens;
 }
 
 const BENCHMARK_DIR_REGEX =
@@ -32,7 +43,11 @@ const STUDY_ASSET_EXT_REGEX = /\.(pdf|epub|mobi|djvu|azw3)$/i;
 const CODE_FILE_EXT_REGEX = /\.(ts|tsx|js|jsx|py|java|kt|go|rs|rb|cs|php|c|cpp|h|swift|scala)$/i;
 const COLLECTION_NAME_REGEX = /(awesome|books?|collection|reading[-_]?list|resources|library|study|cheatsheets?)/i;
 const SKILLS_REGISTRY_PATH_REGEX = /(^|\/)(skills|plugins|prompts|templates)\/[^/]+\//i;
-const AI_AGENT_SIGNAL_REGEX = /\b(mcp|model context protocol|coding agent|agent loop|computer-use|llm|claude code|codex|cursor|tool[-_ ]calling|playwright|mitmproxy|langchain|anthropic|openai)\b/i;
+const AI_AGENT_SIGNAL_REGEX = /\b(mcp|model context protocol|coding agent|agent loop|agentic|computer-use|llm|claude code|codex|cursor|tool[-_ ]calling|mitmproxy|langchain|langgraph|anthropic|openai|deepeval)\b/i;
+const AGENT_FRAMEWORK_REGEX = /Anthropic|OpenAI|MCP|LangChain|LangGraph|mitmproxy|Playwright MCP/i;
+const AGENT_MODULE_PATH_REGEX = /(^|\/)(agent|agents|mcp|prompts|harness|workflows?|openhands|evaluation|evals)\b/i;
+const STARTER_NAME_REGEX = /^(create-|starter|template|boilerplate)|[-_](starter|template|boilerplate|sample-plugin)$/i;
+const SPEC_THEME_TEXT_REGEX = /\b(open\s+spec|open\s+file\s+format|specification|json\s*schema|color\s+scheme|color\s+palette|minimal\s+theme|obsidian\s+theme|design\s+tokens?|canvas\s+format)\b/i;
 const SYSTEMS_LANG_REGEX = /^(rust|c\+\+|c|zig|go)$/i;
 const SYSTEMS_PATH_REGEX = /(^|\/)(crates|src\/runtime|src\/storage|src\/engine|src\/compiler|benchmarks?|benches|kernel|fs|proto)\//i;
 
@@ -140,23 +155,68 @@ export function classifyRepositoryArchetype(
     };
   }
 
-  // 3.5. Skills / Plugin / Prompt Registry (Archetype #10 — checked before generic curated_collection)
+  // Shared path & file-type metrics for specialized archetypes and hybrid lens detection
   const allPaths = [
     ...treePaths,
     ...(topLevelEntries ?? []).filter((e) => e.type === 'file').map((e) => e.name),
   ];
   const uniquePaths = Array.from(new Set(allPaths));
+  const codeFiles = uniquePaths.filter((p) => CODE_FILE_EXT_REGEX.test(p));
+  const mdFiles = uniquePaths.filter((p) => /\.md$/i.test(p));
+  const cssFiles = uniquePaths.filter((p) => /\.(css|scss|less)$/i.test(p));
   const skillMdFiles = uniquePaths.filter((p) => /(^|\/)SKILL\.md$/i.test(p));
   const skillBuckets = new Set(
     uniquePaths
       .filter((p) => SKILLS_REGISTRY_PATH_REGEX.test(p))
       .map((p) => p.split('/').slice(0, 2).join('/'))
   );
-  if (
+  const nameLower = repo.name.toLowerCase();
+  const descLower = (repo.description ?? '').toLowerCase();
+  const topicsLower = (repo.topics ?? []).map((t) => t.toLowerCase());
+  const metadataText = `${repo.name} ${repo.description ?? ''}`;
+  const agentText = `${metadataText} ${readmeLower.slice(0, 1500)}`;
+
+  const hasAgentFrameworks = (stackInspection?.frameworks ?? []).some((f) =>
+    AGENT_FRAMEWORK_REGEX.test(f)
+  );
+  const hasAgentPaths = uniquePaths.some((p) => AGENT_MODULE_PATH_REGEX.test(p));
+  const hasPlaywrightMcp =
+    /playwright/i.test(metadataText) && /\bmcp\b/i.test(metadataText);
+  const hasStrongAgentSignal =
+    hasPlaywrightMcp ||
+    (hasAgentFrameworks && (hasAgentPaths || AI_AGENT_SIGNAL_REGEX.test(metadataText))) ||
+    (hasAgentPaths && AI_AGENT_SIGNAL_REGEX.test(metadataText)) ||
+    (/\b(coding agent|agent harness|model context protocol|mcp server|llm evaluation|claude code)\b/i.test(
+      metadataText
+    ) &&
+      codeFiles.length >= 6);
+
+  const isSkillNamedRepo = /(^|[-_])(skills?|plugins?|prompts?|tstack)$/i.test(repo.name);
+  const hasSkillRegistrySignal =
     skillMdFiles.length >= 3 ||
-    (skillBuckets.size >= 4 && /(skills?|plugins?|prompts?)/i.test(repo.name))
-  ) {
+    (skillBuckets.size >= 4 && /(skills?|plugins?|prompts?)/i.test(repo.name)) ||
+    (isSkillNamedRepo && (skillMdFiles.length >= 1 || skillBuckets.size >= 2 || mdFiles.length >= 5));
+
+  // Distinguish dedicated Skills/Plugin Registry vs Coding Agent Runtime that happens to bundle SKILL.md files.
+  // A repo with heavy runtime code + strong agent signals is primarily `ai_agent_harness` with a
+  // `skills_or_plugin_registry` secondaryLens (Hybrid!), rather than a static skill registry.
+  const isCodeDominatedAgentRuntime =
+    hasStrongAgentSignal &&
+    !isSkillNamedRepo &&
+    codeFiles.length >= 20 &&
+    codeFiles.length > skillMdFiles.length * 3;
+
+  // 3.5. Skills / Plugin / Prompt Registry (Archetype #10)
+  if (hasSkillRegistrySignal && !isCodeDominatedAgentRuntime) {
     signals.push(`skill_manifests=${skillMdFiles.length}`, `registry_entries=${skillBuckets.size}`);
+    const secondaryLens: SecondaryArchetypeLens | undefined = AI_AGENT_SIGNAL_REGEX.test(agentText)
+      ? {
+          id: 'ai_agent_harness',
+          labelEn: 'AI Agent Harness & MCP Runtime',
+          labelPt: 'Harness de Agentes IA & Runtime MCP',
+          signals: ['agentic_workflow_targets'],
+        }
+      : undefined;
     return {
       id: 'skills_or_plugin_registry',
       labelEn: 'Agent Skills & Plugin Registry',
@@ -164,12 +224,67 @@ export function classifyRepositoryArchetype(
       confidence: 0.93,
       signals,
       secondaryTraits,
+      secondaryLens,
+    };
+  }
+
+  // 3.55. Open Specification, Theme & Design Tokens (Archetype #11 — checked before curated_collection)
+  const hasSpecOrThemeMeta =
+    SPEC_THEME_TEXT_REGEX.test(`${metadataText} ${readmeLower.slice(0, 600)}`) ||
+    topicsLower.some((t) => /^(specification|spec|theme|color-scheme|design-tokens|palette)$/.test(t));
+  const hasSpecOrThemeArtifact =
+    uniquePaths.some((p) => /(spec|schema)\.json$|theme\.css$|styles\.css$/i.test(p)) ||
+    cssFiles.length >= 2;
+  if (codeFiles.length <= 5 && hasSpecOrThemeMeta && (hasSpecOrThemeArtifact || mdFiles.length >= 2)) {
+    signals.push(`code_files=${codeFiles.length}`, 'spec_or_theme_metadata');
+    if (hasSpecOrThemeArtifact) signals.push('spec_or_theme_artifact');
+    return {
+      id: 'open_spec_or_theme',
+      labelEn: 'Open Specification, Theme & Design Tokens',
+      labelPt: 'Especificação Aberta, Tema & Design Tokens',
+      confidence: 0.9,
+      signals,
+      secondaryTraits,
+    };
+  }
+
+  // 3.58. Starter / Scaffolding Template (Archetype #12)
+  const hasStarterName = STARTER_NAME_REGEX.test(repo.name);
+  const hasStarterTopic = topicsLower.some((t) =>
+    /^(template|starter|boilerplate|scaffolding)$/.test(t)
+  );
+  const hasTemplatesDir = uniquePaths.some((p) => /(^|\/)(templates?|scaffolds?|starters?)\//i.test(p));
+  const hasStarterDesc = /\b(starter|scaffold|boilerplate|sample plugin|vault template|monorepo template|template for)\b/i.test(
+    descLower
+  );
+  if (
+    hasStarterName ||
+    (hasStarterDesc && (hasTemplatesDir || hasStarterTopic || /obsidian|vault|t3/i.test(nameLower)))
+  ) {
+    if (hasStarterName) signals.push(`starter_name=${repo.name}`);
+    if (hasTemplatesDir) signals.push('templates_dir');
+    if (hasStarterDesc) signals.push('starter_description');
+    const secondaryLens: SecondaryArchetypeLens | undefined = hasStrongAgentSignal
+      ? {
+          id: 'ai_agent_harness',
+          labelEn: 'AI Agent Harness & MCP Runtime',
+          labelPt: 'Harness de Agentes IA & Runtime MCP',
+          signals: ['agent_starter_signals'],
+        }
+      : undefined;
+    return {
+      id: 'starter_template',
+      labelEn: 'Starter & Scaffolding Template',
+      labelPt: 'Template & Scaffolding de Projeto',
+      confidence: 0.9,
+      signals,
+      secondaryTraits,
+      secondaryLens,
     };
   }
 
   // 3.6. Curated Study Library / PDF Collection / Awesome List (Archetype #7)
   const studyAssetFiles = uniquePaths.filter((p) => STUDY_ASSET_EXT_REGEX.test(p));
-  const codeFiles = uniquePaths.filter((p) => CODE_FILE_EXT_REGEX.test(p));
   const isPdfCollection =
     studyAssetFiles.length >= 3 &&
     studyAssetFiles.length >= codeFiles.length;
@@ -199,20 +314,22 @@ export function classifyRepositoryArchetype(
   }
 
   // 3.7. AI Agent Harness / MCP / Coding Agent Runtime (Archetype #8)
-  const agentText = `${repo.name} ${repo.description ?? ''} ${readmeLower.slice(0, 1500)}`;
-  const hasAgentFrameworks = (stackInspection?.frameworks ?? []).some((f) =>
-    /Anthropic|OpenAI|MCP|Playwright|mitmproxy/i.test(f)
-  );
-  const hasAgentPaths = uniquePaths.some((p) =>
-    /(^|\/)(agent|agents|mcp|tools|prompts|harness|workflows?)\b/i.test(p)
-  );
-  if (
-    (hasAgentFrameworks && (hasAgentPaths || AI_AGENT_SIGNAL_REGEX.test(agentText))) ||
-    (hasAgentPaths && AI_AGENT_SIGNAL_REGEX.test(agentText))
-  ) {
+  if (hasStrongAgentSignal) {
     if (hasAgentFrameworks) signals.push('agent_or_mcp_frameworks');
     if (hasAgentPaths) signals.push('agent_module_topology');
     signals.push('ai_agent_harness_signals');
+    const secondaryLens: SecondaryArchetypeLens | undefined =
+      skillMdFiles.length >= 2 || skillBuckets.size >= 2
+        ? {
+            id: 'skills_or_plugin_registry',
+            labelEn: 'Agent Skills & Plugin Registry',
+            labelPt: 'Catálogo de Skills & Plugins',
+            signals: [
+              `embedded_skill_manifests=${skillMdFiles.length}`,
+              `registry_entries=${skillBuckets.size}`,
+            ],
+          }
+        : undefined;
     return {
       id: 'ai_agent_harness',
       labelEn: 'AI Agent Harness & MCP Runtime',
@@ -220,6 +337,7 @@ export function classifyRepositoryArchetype(
       confidence: 0.9,
       signals,
       secondaryTraits,
+      secondaryLens,
     };
   }
 

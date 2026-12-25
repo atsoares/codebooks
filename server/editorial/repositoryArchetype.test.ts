@@ -338,6 +338,112 @@ describe('Universal Repository Archetype Classifier & Solo Service Deep-Dive', (
     expect(classifyRepositoryArchetype(systemsRepo).id).toBe('systems_engine');
   });
 
+  it('supports hybrid ai_agent_harness + skills_or_plugin_registry, avoids Playwright false positives, and classifies starter_template and open_spec_or_theme', () => {
+    const base = buildHolidayApiDataset();
+
+    // 1. Code-dominated coding agent with embedded SKILL.md files -> Hybrid (ai_agent_harness + skills_or_plugin_registry)
+    const hybridAgentPaths = [
+      ...Array.from({ length: 24 }, (_, i) => `src/agent/module_${i}.ts`),
+      'src/mcp/client.ts',
+      '.agents/skills/review/SKILL.md',
+      '.agents/skills/deploy/SKILL.md',
+      '.agents/skills/testing/SKILL.md',
+    ];
+    const hybridAgent: RawGitHubDataset = {
+      ...base,
+      repo: {
+        ...base.repo,
+        name: 'open-coder',
+        language: 'TypeScript',
+        description: 'Autonomous coding agent runtime with MCP support',
+      },
+      stackInspection: buildStackInspection({
+        treePaths: hybridAgentPaths,
+        readme: 'Autonomous coding agent harness powered by MCP and Anthropic.',
+        manifestDependencies: ['@anthropic-ai/sdk'],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+    const hybridProfile = classifyRepositoryArchetype(hybridAgent);
+    expect(hybridProfile.id).toBe('ai_agent_harness');
+    expect(hybridProfile.secondaryLens?.id).toBe('skills_or_plugin_registry');
+    const hybridCatalog = runEditorialDiscovery(hybridAgent);
+    expect(
+      hybridCatalog.discoveries.some((d) => d.title.includes('Skills & Plugin Registry Architecture'))
+    ).toBe(true);
+
+    // 2. Web upload SDK using Playwright for E2E tests must NOT trigger ai_agent_harness
+    const uploadSdk: RawGitHubDataset = {
+      ...base,
+      repo: {
+        ...base.repo,
+        name: 'uploadthing',
+        language: 'TypeScript',
+        description: 'File uploads for modern TypeScript developers',
+      },
+      stackInspection: buildStackInspection({
+        treePaths: ['packages/uploadthing/src/index.ts', 'tooling/eslint/index.js', 'tests/e2e.spec.ts'],
+        readme: 'Type-safe file uploads for React and Next.js.',
+        manifestDependencies: ['playwright', 'zod'],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+    expect(classifyRepositoryArchetype(uploadSdk).id).not.toBe('ai_agent_harness');
+
+    // 3. Starter / Scaffolding Template
+    const starterRepo: RawGitHubDataset = {
+      ...base,
+      repo: {
+        ...base.repo,
+        name: 'create-t3-app',
+        language: 'TypeScript',
+        description: 'The best way to start a full-stack, typesafe Next.js app',
+      },
+      stackInspection: buildStackInspection({
+        treePaths: ['cli/template/base/package.json', 'cli/src/index.ts', 'tsconfig.json'],
+        readme: 'Interactive CLI to scaffold a full-stack TypeScript app.',
+        manifestDependencies: ['zod'],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+    expect(classifyRepositoryArchetype(starterRepo).id).toBe('starter_template');
+    const starterCatalog = runEditorialDiscovery(starterRepo);
+    expect(
+      starterCatalog.discoveries.some((d) => d.title.includes('Scaffolding & Opinionated Defaults'))
+    ).toBe(true);
+
+    // 4. Open Specification / Theme / Design Tokens
+    const specRepo: RawGitHubDataset = {
+      ...base,
+      readme: 'JSON Canvas open specification and schema for infinite canvas tools.',
+      repo: {
+        ...base.repo,
+        name: 'jsoncanvas',
+        language: 'Markdown',
+        description: 'An open file format for infinite canvas data',
+      },
+      stackInspection: buildStackInspection({
+        treePaths: ['spec/1.0.md', 'schema.json', 'README.md'],
+        readme: 'JSON Canvas open specification and schema for infinite canvas tools.',
+        manifestDependencies: [],
+        dockerfileRaw: null,
+        composeRaw: null,
+        sourceSnippets: {},
+      }),
+    };
+    expect(classifyRepositoryArchetype(specRepo).id).toBe('open_spec_or_theme');
+    const specCatalog = runEditorialDiscovery(specRepo);
+    expect(
+      specCatalog.discoveries.some((d) => d.title.includes('Specification Contract & Design Tokens'))
+    ).toBe(true);
+  });
+
   it('cleanExcerpt snaps to complete sentences instead of chopping mid-word', () => {
     const text =
       'First complete sentence explaining the architecture clearly. Second sentence adds extra detail that would exceed the maximum length budget.';

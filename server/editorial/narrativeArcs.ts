@@ -2,7 +2,7 @@ import { bilingual } from '../../src/lib/i18n';
 import type { LocalizedText } from '../../src/types/storybook';
 import type { RepositoryArchetypeId } from './repositoryArchetype';
 
-export const CURRENT_EDITORIAL_ENGINE_VERSION = 5;
+export const CURRENT_EDITORIAL_ENGINE_VERSION = 6;
 
 export type NarrativeArcId =
   | 'aosa_architecture'
@@ -38,11 +38,11 @@ const NARRATIVE_ARCS: Record<NarrativeArcId, NarrativeArcSpec> = {
       const modList = modules.slice(0, 3).join(', ');
       return bilingual(
         modList
-          ? `Think of ${repoName} like a well-zoned building: instead of mixing every responsibility in one room, its ${primaryLanguage} codebase separates core duties across ${modList} so each layer can evolve without breaking the rest.`
-          : `Think of ${repoName} like a well-zoned building: its ${primaryLanguage} architecture separates core responsibilities into clear boundaries so the system remains reliable as it grows.`,
+          ? `${repoName} separates its ${primaryLanguage} responsibilities across ${modList} so each layer can evolve along explicit module boundaries.`
+          : `${repoName} isolates its core ${primaryLanguage} responsibilities behind explicit module boundaries.`,
         modList
-          ? `Pense em ${repoName} como um edifício bem setorizado: em vez de misturar todas as responsabilidades no mesmo espaço, a base em ${primaryLanguage} separa seus papéis entre ${modList} para que cada camada evolua sem quebrar o restante.`
-          : `Pense em ${repoName} como um edifício bem setorizado: a arquitetura em ${primaryLanguage} isola responsabilidades centrais em fronteiras claras para que o sistema cresça com previsibilidade.`
+          ? `${repoName} separa suas responsabilidades em ${primaryLanguage} entre ${modList}, permitindo que cada camada evolua com fronteiras explícitas de módulo.`
+          : `${repoName} isola suas responsabilidades centrais em ${primaryLanguage} por trás de fronteiras explícitas de módulo.`
       );
     },
   },
@@ -136,10 +136,12 @@ export function selectNarrativeArc(archetypeId?: RepositoryArchetypeId | null): 
     case 'constrained_system':
       return NARRATIVE_ARCS.ddia_tradeoffs;
     case 'skills_or_plugin_registry':
+    case 'starter_template':
     case 'active_fork':
       return NARRATIVE_ARCS.crafting_journey;
     case 'curated_collection':
       return NARRATIVE_ARCS.field_guide;
+    case 'open_spec_or_theme':
     case 'passive_fork':
       return NARRATIVE_ARCS.philosophy_design;
     case 'solo_service':
