@@ -514,8 +514,8 @@ export function buildStackInspection(params: {
     inspectedFiles,
     sampledSources: Object.fromEntries(
       Object.entries(sourceSnippets)
-        .slice(0, 4)
-        .map(([k, v]) => [k, v.slice(0, 2200)])
+        .slice(0, 24)
+        .map(([k, v]) => [k, v.slice(0, 45_000)])
     ),
   };
 }

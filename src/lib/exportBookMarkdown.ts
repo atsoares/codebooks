@@ -223,6 +223,15 @@ export function exportStoryBookToMarkdown(
       `- **${ch.number}. ${resolveLocalizedText(ch.title, readingLanguage)}:** ${resolveLocalizedText(ch.introduction, readingLanguage)}`
     );
   }
+  if (book.limitations && book.limitations.length > 0) {
+    lines.push('');
+    lines.push(
+      `**${isPt ? 'Limites da Evidência Disponível' : 'Limits of Available Evidence'}:** ${book.limitations
+        .slice(0, 2)
+        .map((lim) => resolveLocalizedText(lim, readingLanguage))
+        .join(' ')}`
+    );
+  }
   lines.push('');
 
   return lines.join('\n').trim() + '\n';

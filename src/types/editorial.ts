@@ -81,6 +81,19 @@ export interface EditorialScorecard {
   classification: EditorialClassificationTier;
 }
 
+export interface MechanismDossierSummary {
+  kind: 'orchestration_pipeline' | 'subsystem_mechanism' | 'documented_architecture';
+  confidence: 'verified_call_flow' | 'verified_structural' | 'documented_architecture';
+  files: string[];
+  keySymbols: string[];
+  externalDeps: string[];
+  pairedTests: string[];
+  verifiedFlowSteps: string[];
+  detailsEn: string[];
+  detailsPt: string[];
+  runtimeLimitations: string[];
+}
+
 export interface DiscoveryItem {
   id: string;
   title: string;
@@ -106,6 +119,16 @@ export interface DiscoveryItem {
     readerTakeaway: string;
   };
   relatedDiscoveryIds: string[];
+  /** Optional 3-level code/architecture mechanism dossier powering mechanism-first chapters. */
+  mechanismDossier?: MechanismDossierSummary;
+  /** Optional Stage 4 Knowledge Unit metadata for prerequisite-ordered adaptive planning. */
+  knowledgeUnitMeta?: {
+    unitId: string;
+    benchmarkQuestion: 'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'Q6' | 'Q7';
+    sufficiencyScore: number;
+    factCount: number;
+    inferenceCount: number;
+  };
 }
 
 export interface NarrativeRelation {

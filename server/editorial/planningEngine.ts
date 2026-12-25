@@ -66,7 +66,7 @@ export function buildEditorialBookPlan(
     const itemUrls = Array.from(new Set(item.evidence.map((e) => e.url).filter(Boolean)));
     let overlappingPrimaryId: string | null = null;
 
-    if (itemUrls.length > 0) {
+    if (itemUrls.length > 0 && !item.knowledgeUnitMeta) {
       for (const existing of claimedUrlsByChapter) {
         const sharedCount = itemUrls.filter((u) => existing.urls.has(u)).length;
         const overlapRatio = sharedCount / itemUrls.length;
@@ -84,6 +84,59 @@ export function buildEditorialBookPlan(
 
     registerSelected(item);
   }
+
+  // Causal Narrative Ordering:
+  // Origins (0) -> Architecture/Subsystems (1) -> ADR Evolution & Core Mechanisms (2)
+  // -> Challenges/Incidents/Security (3) -> Deletion/Pruning & Rejected Proposals (4)
+  // -> Observability/Releases/Reviews/Stewardship (5).
+  // Guarantees "Problem -> Attempt -> Removal/Simplification" instead of inverted causality.
+  // Adaptive Prerequisite-Driven Ordering (Stage 5):
+  // When KnowledgeGraph units exist, order by conceptual prerequisites:
+  //   Origins (if any, 0) -> Q1 Request/Entrypoint Surface (1) -> Q2 Execution Flows (2)
+  //   -> Q4 Data Transformations (3) -> Q3 Validation & Invariants (4) -> Q6 Test Guarantees (5)
+  //   -> Q5 Architectural Decisions & ADRs / Domain Mechanisms (6)
+  //   -> Engineering Challenges / Sync / Security (7) -> Deletion / Pruning (8)
+  //   -> Q7 Runtime Boundaries & Releases (9).
+  const QUESTION_STAGE: Record<'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'Q6' | 'Q7', number> = {
+    Q1: 1,
+    Q2: 2,
+    Q4: 3,
+    Q3: 4,
+    Q6: 5,
+    Q5: 6,
+    Q7: 9,
+  };
+
+  const narrativeStage = (d: DiscoveryItem): number => {
+    if (d.category === 'origins') return 0;
+    if (d.knowledgeUnitMeta) return QUESTION_STAGE[d.knowledgeUnitMeta.benchmarkQuestion];
+    if (d.mechanismDossier?.kind === 'orchestration_pipeline') return 2;
+    if (d.mechanismDossier?.kind === 'documented_architecture') return 6;
+    if (d.mechanismDossier?.kind === 'subsystem_mechanism') return 3;
+    const t = d.title.toLowerCase();
+    if (
+      /subsystem architecture|dependencies & module|layered architecture|scaffolding & opinionated|specification contract|skills & plugin registry|curated library/i.test(
+        t
+      )
+    ) {
+      return 3;
+    }
+    if (/adr-driven|retrieval, hybrid search|ingestion, editorial pipeline|extensibility|core runtime/i.test(t)) {
+      return 6;
+    }
+    if (
+      d.category === 'engineering_challenges' ||
+      /state sync|performance|security|incidents|regressions/i.test(t)
+    ) {
+      return 7;
+    }
+    if (/deletion as a feature|never shipped|rejected/i.test(t)) {
+      return 8;
+    }
+    return 9;
+  };
+
+  selected.sort((a, b) => narrativeStage(a) - narrativeStage(b));
 
   const selectedIds = new Set(selected.map((d) => d.id));
   const omittedDiscoveryIds = catalog.discoveries

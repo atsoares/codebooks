@@ -13,6 +13,9 @@
     "audit:trending": "tsx scripts/auditTrending.ts",
     "compare:llm": "tsx scripts/compareLlmBook.ts",
     "eval:books": "tsx scripts/evalBooks.ts",
+    "eval:cohort": "tsx scripts/evalCohort.ts",
+    "eval:draft": "tsx scripts/exportReviewDraft.ts",
+    "eval:reading": "tsx scripts/benchmarkReading.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

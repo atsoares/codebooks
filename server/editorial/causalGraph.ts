@@ -267,11 +267,16 @@ export function buildRepositoryCausalGraph(dataset: RawGitHubDataset): Repositor
   };
 
   // Pass 1: Explicit #NNN references across all nodes
+  // Exclude trivial administrative merge-commit -> own PR bookkeeping ("Merge pull request #28" -> PR #28)
+  const MERGE_PR_SUBJECT_REGEX = /^Merge pull request #(\d+)\b/i;
   for (const node of nodeById.values()) {
+    const mergeMatch = node.kind === 'commit' ? node.title.match(MERGE_PR_SUBJECT_REGEX) : null;
+    const ownMergedPrNum = mergeMatch ? Number(mergeMatch[1]) : null;
     const text = textByNodeId.get(node.id) ?? '';
     const refs = extractIssueReferences(text);
     for (const ref of refs) {
       if (node.number !== undefined && ref.number === node.number) continue;
+      if (ownMergedPrNum !== null && ref.number === ownMergedPrNum) continue;
       const target = nodeByNumber.get(ref.number);
       if (!target) continue;
       addEdge(node, target, ref.linkType, true);
@@ -341,7 +346,7 @@ export function buildRepositoryCausalGraph(dataset: RawGitHubDataset): Repositor
     const primarySub = compNodes.find((n) => n.subsystems?.[0])?.subsystems?.[0];
     const summary = hasDirectCausalLinks
       ? `Verified cross-artifact chain (${compNodes.length} events, ${first.date} → ${last.date}): ${first.identifier} connects through explicit GitHub references to ${last.identifier}.`
-      : `Chronological sequence in ${primarySub ? `\`${primarySub}\`` : 'a shared subsystem'} (${compNodes.length} events, ${first.date} → ${last.date}) from ${first.identifier} to ${last.identifier}.`;
+      : `Co-located evolution in ${primarySub ? `\`${primarySub}\`` : 'a shared module'} across ${compNodes.length} changes (${first.date} → ${last.date}), progressing from ${first.identifier} to ${last.identifier}.`;
 
     arcs.push({
       id: `arc-${arcIdx++}`,

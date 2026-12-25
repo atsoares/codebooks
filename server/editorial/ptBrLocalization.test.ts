@@ -274,6 +274,47 @@ function buildArchetypeFixtures(): Record<RepositoryArchetypeId, RawGitHubDatase
         treePaths: ['Cargo.toml', 'src/storage/wal.rs', 'src/runtime/scheduler.rs', 'benches/throughput.rs'],
       },
     }),
+    starter_template: makeBaseDataset({
+      repo: {
+        ...makeBaseDataset().repo,
+        name: 'create-acme-app',
+        full_name: 'acme/create-acme-app',
+        description: 'Interactive starter template for full-stack TypeScript apps.',
+      },
+      stackInspection: {
+        frameworks: ['Next.js'],
+        httpClients: [],
+        detectedEndpoints: [],
+        hasOpenApiDocs: false,
+        layers: EMPTY_LAYERS,
+        testFiles: [],
+        docker: EMPTY_DOCKER,
+        findings: [],
+        inspectedFiles: ['package.json'],
+        treePaths: ['package.json', 'templates/base/src/index.ts', 'tsconfig.json'],
+      },
+    }),
+    open_spec_or_theme: makeBaseDataset({
+      repo: {
+        ...makeBaseDataset().repo,
+        name: 'open-canvas-spec',
+        full_name: 'acme/open-canvas-spec',
+        language: 'Markdown',
+        description: 'An open specification and design tokens format for canvas tools.',
+      },
+      stackInspection: {
+        frameworks: [],
+        httpClients: [],
+        detectedEndpoints: [],
+        hasOpenApiDocs: false,
+        layers: EMPTY_LAYERS,
+        testFiles: [],
+        docker: EMPTY_DOCKER,
+        findings: [],
+        inspectedFiles: ['schema.json'],
+        treePaths: ['spec/1.0.md', 'schema.json', 'README.md'],
+      },
+    }),
     solo_service: makeBaseDataset({
       repo: { ...makeBaseDataset().repo, name: 'holiday-api', full_name: 'acme/holiday-api', language: 'Java' },
       manifestSummary: {

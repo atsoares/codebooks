@@ -13,6 +13,8 @@ import type {
   RepositoryUnderstanding,
 } from '../../src/types/editorial';
 import type { RawGitHubDataset } from '../github/githubClient';
+import { buildRepositoryKnowledgeModel } from './codeIntelligence';
+import { buildRepositoryKnowledgeGraph } from './knowledgeModel';
 import { classifyRepositoryArchetype } from './repositoryArchetype';
 
 const BOT_OR_TRIVIAL_REGEX =
@@ -205,15 +207,57 @@ interface TechnicalThemePattern {
   devAngle: string;
   productAngle: string;
   whyTemplate: string;
+  /** Optional repository-level structural guard to prevent domain false positives. */
+  repoGuard?: (dataset: RawGitHubDataset) => boolean;
 }
 
 const INVESTIGATIVE_PATTERNS: TechnicalThemePattern[] = [
+  {
+    id: 'retrieval-rag-search-eval',
+    label: 'Retrieval, Hybrid Search & Evaluation Pipelines',
+    category: 'architectural_evolution',
+    format: 'technical-deep-dive',
+    regex: /\b(rag|vectorize|embedding|semantic[-_ ]?search|hybrid[-_ ]?search|fts5|chunking|rerank|recall@k|mrr|golden[-_ ]?set|search\s+eval|evals?)\b/i,
+    devAngle: 'How retrieval indexing, lexical/vector ranking fusion, and deterministic evaluation pipelines are wired and calibrated.',
+    productAngle: 'How search relevance, hybrid ranking, and repeatable evals govern answer quality for end users and agents.',
+    whyTemplate: 'Retrieval quality and evaluation harnesses determine whether an AI knowledge system stays trustworthy as the corpus grows.',
+  },
+  {
+    id: 'sync-state-async-pipelines',
+    label: 'State Sync, Queues & Concurrency Control',
+    category: 'engineering_challenges',
+    format: 'engineering-case-study',
+    regex: /\b(sync[-_ ]?hook|durable[-_ ]?object|queue|reconcil|manifest|artifacts|version[-_ ]?check|dlq|rebase\s+conflict|concurrent\s+session|write_note)\b/i,
+    devAngle: 'How writes, conflict detection, async queues, and background reconciliation prevent state drift across clients.',
+    productAngle: 'How concurrency guards and sync reliability prevent data loss when multiple clients or agents write concurrently.',
+    whyTemplate: 'Synchronization and concurrency bugs expose where local-first or multi-client architectures break under real workloads.',
+  },
+  {
+    id: 'observability-audit-selfhost',
+    label: 'Observability, Audit Trail & Self-Hosting',
+    category: 'product_evolution',
+    format: 'engineering-case-study',
+    regex: /\b(trace|tracing|span|audit[-_ ]?trail|tool[-_ ]?annotation|deploy[-_ ]?your[-_ ]?own|self[-_ ]?host|isError|prompt[-_ ]?injection|telemetry|observability)\b/i,
+    devAngle: 'How tracing spans, structured protocol errors, audit trails, and self-hosting scripts harden production operations.',
+    productAngle: 'How operational visibility, safe error contracts, and one-command deployment lower adoption friction.',
+    whyTemplate: 'Production readiness separates prototypes from operable systems through tracing, auditability, and reproducible deployment.',
+  },
+  {
+    id: 'pipeline-compilation-rendering',
+    label: 'Ingestion, Editorial Pipeline & Reader Experience',
+    category: 'architectural_evolution',
+    format: 'technical-deep-dive',
+    regex: /\b(editorial|code-to-pages|flipbook|e-?book|pdf\s+reader|quality\s+gate|discovery\s+engine|ingestion|blobless|book\s+generator|narrative\s+edition)\b/i,
+    devAngle: 'How raw repository artifacts are ingested, analyzed, validated by quality gates, and compiled into readable pages.',
+    productAngle: 'How compilation and reading interfaces turn raw technical evidence into an accessible learning experience.',
+    whyTemplate: 'End-to-end compilation bridges raw repository analysis with the final reading and study experience.',
+  },
   {
     id: 'extensibility-boundaries',
     label: 'Extensibility, Plugins & Isolation Boundaries',
     category: 'architectural_evolution',
     format: 'architectural-investigation',
-    regex: /\b(extension|plugin|addon|api|protocol|lsp|ipc|host|sandbox|module|workbench)\b/i,
+    regex: /\b(extension|plugin|addon|lsp|ipc|host|sandbox|workbench)\b/i,
     devAngle: 'How core responsibilities are separated from external integrations, API contracts, and extension boundaries.',
     productAngle: 'How extensibility expands user workflows while introducing compatibility and stability trade-offs.',
     whyTemplate: 'Extensibility constraints frequently shape process boundaries, public APIs, and long-term backward compatibility.',
@@ -223,7 +267,7 @@ const INVESTIGATIVE_PATTERNS: TechnicalThemePattern[] = [
     label: 'Performance, Memory & Concurrency Engineering',
     category: 'engineering_challenges',
     format: 'engineering-case-study',
-    regex: /\b(performance|latency|memory|leak|crash|deadlock|race|thread|async|concurrent|scheduler|fiber|persistence|aof|rdb|cluster|replication)\b/i,
+    regex: /\b(performance|latency|memory|leak|crash|deadlock|race|thread|concurrent|scheduler|fiber|persistence|aof|rdb|cluster|replication)\b/i,
     devAngle: 'Low-level bottlenecks, memory/concurrency invariants, scheduling trade-offs, and reliability under load.',
     productAngle: 'How responsiveness, reliability, and resource efficiency directly affect real-world adoption at scale.',
     whyTemplate: 'Recurring performance and memory issues often expose the deepest structural constraints of a system.',
@@ -233,30 +277,38 @@ const INVESTIGATIVE_PATTERNS: TechnicalThemePattern[] = [
     label: 'Core Runtime, Compiler & Rendering Semantics',
     category: 'architectural_evolution',
     format: 'technical-deep-dive',
-    regex: /\b(render|hydration|ssr|rsc|server component|compiler|hook|reconcil|suspense|transition|dom|effect|state)\b/i,
+    regex: /\b(react\s+hook|useEffect|useState|useMemo|hydration|ssr|rsc|server\s+component|compiler|virtual\s+dom|reconciler|suspense|transition|dom)\b/i,
     devAngle: 'Internal execution model, compiler/runtime boundaries, and invariants governing state and rendering.',
     productAngle: 'How runtime semantics shape developer ergonomics, application UX, and ecosystem migration paths.',
     whyTemplate: 'Changes to core runtime semantics ripple through every downstream application and library.',
+    repoGuard: (ds) => {
+      const paths = ds.stackInspection?.treePaths ?? [];
+      const frameworks = ds.stackInspection?.frameworks ?? [];
+      const hasUiOrCompilerFiles =
+        paths.some((p) => /\.(tsx|jsx|vue|svelte)$/i.test(p) || /(^|\/)(compiler|renderer|dom|reconciler)\//i.test(p)) ||
+        frameworks.some((f) => /react|next\.js|vue|svelte|angular|solid/i.test(f));
+      return hasUiOrCompilerFiles;
+    },
   },
   {
     id: 'rfc-governance-api-design',
     label: 'API Design Debates & Specification Governance',
     category: 'technical_decisions',
     format: 'decision-analysis',
-    regex: /\b(rfc|proposal|deprecat|breaking|spec|design|syntax|semantics|standard|migration)\b/i,
+    regex: /\b(rfc|proposal|deprecat|breaking\s+change|api\s+contract|semver|public\s+api|governance)\b/i,
     devAngle: 'How breaking changes, deprecations, and API semantics are debated and evaluated before implementation.',
-    productAngle: 'How transparent design processes balance innovation against ecosystem stability and migration cost.',
-    whyTemplate: 'Public API debates preserve the reasoning behind compromises that code alone rarely explains.',
+    productAngle: 'How explicit API contracts and deprecation policies protect downstream consumers.',
+    whyTemplate: 'Recorded API proposals preserve the reasoning behind breaking changes and compatibility trade-offs.',
   },
   {
     id: 'security-compatibility-dx',
-    label: 'Compatibility, Security & Platform Constraints',
+    label: 'Security, Auth & Platform Constraints',
     category: 'engineering_challenges',
     format: 'problem-solution',
-    regex: /\b(security|cve|auth|windows|macos|linux|wayland|accessibility|a11y|compat|regression|protocol|tls|acl)\b/i,
-    devAngle: 'Cross-platform constraints, security hardening, and regression boundaries across operating environments.',
-    productAngle: 'How platform support, accessibility, and security expectations shape product trust and reach.',
-    whyTemplate: 'Platform and security constraints force pragmatic engineering trade-offs that define mature software.',
+    regex: /\b(security|cve|oauth|auth|windows|macos|linux|wayland|accessibility|a11y|compat|regression|tls|acl|scoped\s+secret)\b/i,
+    devAngle: 'Cross-platform constraints, authentication flows, security hardening, and regression boundaries.',
+    productAngle: 'How concrete security fixes and platform constraints shape operational reliability.',
+    whyTemplate: 'Security and platform boundaries expose where real-world deployment environments constrain software design.',
   },
 ];
 
@@ -467,6 +519,250 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
   const substantivePulls = pulls.filter((p) => !BOT_OR_TRIVIAL_REGEX.test(p.title.trim()));
   const substantiveIssues = issues.filter((i) => !BOT_OR_TRIVIAL_REGEX.test(i.title.trim()));
 
+  // 0. Stage 4 & 5: Knowledge-Graph-Driven Adaptive Discovery
+  // Builds verified Q1..Q7 Knowledge Units (Facts, Inferences, Provenance, Confidence, Gaps)
+  // directly from Etapa 3 code/test/doc readings without hardcoded paths or fixed chapter counts.
+  const knowledgeModel = buildRepositoryKnowledgeModel(dataset);
+  const knowledgeGraph = buildRepositoryKnowledgeGraph(dataset, knowledgeModel);
+  const hasRichKnowledgeGraph = knowledgeGraph.units.length >= 4;
+
+  for (const unit of knowledgeGraph.units) {
+    if (unit.facts.length === 0) continue;
+
+    const unitEvidence: DiscoveryEvidenceItem[] = [];
+    const seenUrls = new Set<string>();
+    for (const fact of unit.facts) {
+      for (const prov of fact.provenance) {
+        if (seenUrls.has(prov.url)) continue;
+        seenUrls.add(prov.url);
+        unitEvidence.push({
+          id: `ev-${unit.id}-${unitEvidence.length}`,
+          sourceType:
+            prov.kind === 'commit'
+              ? 'commit'
+              : prov.kind === 'pull_request'
+                ? 'pull_request'
+                : prov.kind === 'arch_doc' || prov.kind === 'test_file'
+                  ? 'doc'
+                  : 'directory',
+          identifier: prov.identifier,
+          url: prov.url,
+          summary: fact.statementEn,
+          role: 'direct',
+          proves: fact.statementEn,
+          doesNotProve: unit.gaps[0] ?? 'Static analysis does not execute runtime paths.',
+        });
+        if (unitEvidence.length >= 6) break;
+      }
+      if (unitEvidence.length >= 6) break;
+    }
+
+    if (unitEvidence.length === 0) continue;
+
+    const unitScores = buildScorecard({
+      historicalSignificance: unit.benchmarkQuestion === 'Q5' ? 5 : 4,
+      technicalOrProductDepth: 5,
+      evidenceStrength: unit.sufficiencyScore >= 60 ? 5 : 4,
+      narrativePotential: 5,
+      readerValue: 5,
+      originality: 5,
+      researchPotential: 4,
+    });
+    const unitStatus = deriveLifecycleStatus(unitScores);
+
+    const detailsEn = [
+      ...unit.facts.slice(0, 5).map((f) => f.statementEn),
+      ...unit.inferences.slice(0, 2).map((inf) => `Inference: ${inf.statementEn}`),
+    ];
+    const detailsPt = [
+      ...unit.facts.slice(0, 5).map((f) => f.statementPt),
+      ...unit.inferences.slice(0, 2).map((inf) => `Inferência: ${inf.statementPt}`),
+    ];
+
+    const flowSteps =
+      unit.kind === 'execution_flow' && knowledgeModel.callFlows[0]
+        ? knowledgeModel.callFlows[0].steps.map(
+            (s) => `${s.callee}()${s.targetModule ? ` [${s.targetModule.split('/').pop()}]` : ''}`
+          )
+        : [];
+
+    discoveries.push({
+      id: nextId(),
+      title: unit.titleEn,
+      category:
+        unit.kind === 'runtime_boundaries' || unit.kind === 'domain_invariants'
+          ? 'technical_decisions'
+          : 'architectural_evolution',
+      status: unitStatus,
+      editorialHypothesis: unit.facts[0].statementEn,
+      discoverySummary: unit.facts.slice(0, 2).map((f) => f.statementEn).join(' '),
+      whyItMatters:
+        unit.inferences[0]?.statementEn ??
+        `Verified from ${unit.facts.length} concrete code/test/doc fact(s) answering ${unit.benchmarkQuestion}.`,
+      evidence: unitEvidence,
+      evidenceLimitations: unit.gaps,
+      scores: unitScores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: unit.facts[0].statementEn,
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle: unit.inferences[0]?.statementEn ?? unit.facts[0].statementEn,
+          score: unit.benchmarkQuestion === 'Q1' || unit.benchmarkQuestion === 'Q5' ? 5 : 4,
+        },
+      },
+      researchGaps: unit.gaps,
+      recommendedResearch: [
+        `Inspect ${unitEvidence.slice(0, 2).map((e) => e.identifier).join(' and ')} directly for full implementation detail.`,
+      ],
+      chapterPotential: {
+        format: 'technical-deep-dive',
+        placement: derivePlacement(unitScores, unitStatus),
+        outline: detailsEn.slice(0, 4),
+        readerTakeaway: unit.titleEn,
+      },
+      relatedDiscoveryIds: [],
+      mechanismDossier: {
+        kind:
+          unit.kind === 'execution_flow'
+            ? 'orchestration_pipeline'
+            : unit.kind === 'architectural_decisions'
+              ? 'documented_architecture'
+              : 'subsystem_mechanism',
+        confidence:
+          unit.kind === 'execution_flow'
+            ? 'verified_call_flow'
+            : unit.kind === 'architectural_decisions'
+              ? 'documented_architecture'
+              : 'verified_structural',
+        files: unitEvidence.map((e) => e.identifier),
+        keySymbols: [],
+        externalDeps: [],
+        pairedTests: [],
+        verifiedFlowSteps: flowSteps,
+        detailsEn,
+        detailsPt,
+        runtimeLimitations: unit.gaps,
+      },
+      knowledgeUnitMeta: {
+        unitId: unit.id,
+        benchmarkQuestion: unit.benchmarkQuestion,
+        sufficiencyScore: unit.sufficiencyScore,
+        factCount: unit.facts.length,
+        inferenceCount: unit.inferences.length,
+      },
+    });
+  }
+
+  // Only emit legacy per-folder mechanisms when the repo has no rich KnowledgeGraph
+  if (!hasRichKnowledgeGraph) {
+  for (const mech of knowledgeModel.mechanisms) {
+    const mechEv: DiscoveryEvidenceItem[] = [
+      ...mech.files.slice(0, 5).map((filePath, idx) => ({
+        id: `ev-${mech.id}-file-${idx}`,
+        sourceType: (filePath.endsWith('.md') ? 'doc' : 'directory') as DiscoveryEvidenceItem['sourceType'],
+        identifier: filePath,
+        url: `${repo.html_url}/blob/${repo.default_branch}/${encodeURI(filePath)}`,
+        summary: mech.mechanismDetailsEn[idx] ?? `Verified source/architecture artifact: ${filePath}`,
+        role: 'direct' as const,
+        proves:
+          mech.confidence === 'verified_call_flow'
+            ? `Behavioral AST analysis confirmed ordered calls involving ${filePath}.`
+            : mech.confidence === 'documented_architecture'
+              ? `Architecture documentation at ${filePath} explicitly defines this design invariant.`
+              : `Static AST inspection verified exported symbols and contracts in ${filePath}.`,
+        doesNotProve: mech.runtimeLimitations[0] ?? 'Runtime behavior depends on deployment environment.',
+      })),
+      ...mech.pairedTests.slice(0, 2).map((testPath, idx) => ({
+        id: `ev-${mech.id}-test-${idx}`,
+        sourceType: 'doc' as const,
+        identifier: testPath,
+        url: `${repo.html_url}/blob/${repo.default_branch}/${encodeURI(testPath)}`,
+        summary: `Paired automated test suite verifying ${mech.subsystem ?? 'this mechanism'}.`,
+        role: 'supporting' as const,
+        proves: `Automated test coverage exists at ${testPath}.`,
+        doesNotProve: 'Test presence alone does not guarantee 100% branch coverage.',
+      })),
+    ];
+
+    if (mechEv.length === 0) continue;
+
+    const isPrimaryPipeline =
+      mech.kind === 'orchestration_pipeline' || mech.kind === 'documented_architecture';
+    const mechScores = buildScorecard({
+      historicalSignificance: isPrimaryPipeline ? 5 : 4,
+      technicalOrProductDepth: 5,
+      evidenceStrength: 5,
+      narrativePotential: 5,
+      readerValue: 5,
+      originality: isPrimaryPipeline ? 5 : 4,
+      researchPotential: 4,
+    });
+    const mechStatus = deriveLifecycleStatus(mechScores);
+
+    discoveries.push({
+      id: nextId(),
+      title: mech.titleEn,
+      category: 'architectural_evolution',
+      status: mechStatus,
+      editorialHypothesis: mech.summaryEn,
+      discoverySummary: mech.mechanismDetailsEn.slice(0, 2).join(' '),
+      whyItMatters:
+        mech.kind === 'orchestration_pipeline'
+          ? `Tracing the verified call sequence (${mech.verifiedFlowSteps.slice(0, 4).join(' → ')}) shows how data actually moves through ${repo.name} in execution order.`
+          : mech.kind === 'documented_architecture'
+            ? `Reading the repository's own architecture documentation surfaces core design invariants that cannot be inferred from PR titles alone.`
+            : `Inspecting exported symbols (${mech.keySymbols.slice(0, 4).join(', ')}) and paired tests in ${mech.subsystem}/ explains concrete responsibilities instead of folder names.`,
+      evidence: mechEv,
+      evidenceLimitations: mech.runtimeLimitations,
+      scores: mechScores,
+      perspectiveRelevance: {
+        developer: {
+          relevant: true,
+          angle: mech.summaryEn,
+          score: 5,
+        },
+        product: {
+          relevant: true,
+          angle:
+            mech.externalDeps.length > 0
+              ? `Verified capabilities in ${mech.subsystem ?? repo.name} built on ${mech.externalDeps.slice(0, 4).join(', ')}.`
+              : mech.summaryEn,
+          score: isPrimaryPipeline ? 5 : 4,
+        },
+      },
+      researchGaps: [
+        'Inspect runtime configuration and integration tests to verify conditional execution paths.',
+      ],
+      recommendedResearch: [
+        `Read ${mech.files.slice(0, 2).join(' and ')} to inspect full implementation details.`,
+      ],
+      chapterPotential: {
+        format: 'technical-deep-dive',
+        placement: derivePlacement(mechScores, mechStatus),
+        outline: mech.mechanismDetailsEn.slice(0, 4),
+        readerTakeaway: mech.titleEn,
+      },
+      relatedDiscoveryIds: [],
+      mechanismDossier: {
+        kind: mech.kind,
+        confidence: mech.confidence,
+        files: mech.files,
+        keySymbols: mech.keySymbols,
+        externalDeps: mech.externalDeps,
+        pairedTests: mech.pairedTests,
+        verifiedFlowSteps: mech.verifiedFlowSteps,
+        detailsEn: mech.mechanismDetailsEn,
+        detailsPt: mech.mechanismDetailsPt,
+        runtimeLimitations: mech.runtimeLimitations,
+      },
+    });
+  }
+  }
+
   // 1. Cross-source Hidden Pattern & Subsystem Investigation
   // Match strictly on titles + labels + top-level dirs (NEVER loose body-text substrings,
   // which caused false positives like matching "memory" inside an OAuth UI PR description).
@@ -474,6 +770,8 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     (labels ?? []).map((l) => l.name).join(' ');
 
   for (const pattern of INVESTIGATIVE_PATTERNS) {
+    if (pattern.repoGuard && !pattern.repoGuard(dataset)) continue;
+
     const matchedIssues = substantiveIssues.filter(
       (i) => pattern.regex.test(i.title) || pattern.regex.test(labelsText(i.labels))
     );
@@ -524,6 +822,23 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         proves: `Concrete code/proposal change in PR #${pr.number} touching this technical domain.`,
         doesNotProve: 'Does not establish full downstream adoption impact without release/usage evidence.',
       });
+    }
+    if (evidence.length < 4 && matchedCommits.length > 0) {
+      for (const c of matchedCommits.slice(0, 4 - evidence.length)) {
+        const subject = c.commit.message.split('\n')[0].trim();
+        evidence.push({
+          id: `ev-cm-${c.sha.slice(0, 7)}`,
+          sourceType: 'commit',
+          identifier: `commit ${c.sha.slice(0, 7)}`,
+          url: c.html_url,
+          date: shortDate(c.commit.author?.date),
+          author: c.author?.login ?? c.commit.author?.name,
+          summary: cleanExcerpt(subject, 110),
+          role: 'direct',
+          proves: `Verified commit ${c.sha.slice(0, 7)} directly modified this domain: "${cleanExcerpt(subject, 80)}".`,
+          doesNotProve: 'Commit subject alone does not expose unrecorded alternatives discussed offline.',
+        });
+      }
     }
     for (const dir of matchedDirs.slice(0, 2)) {
       evidence.push({
@@ -580,14 +895,26 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
         : null,
     ].filter(Boolean);
 
+    const topArtifactSummaries = evidence
+      .filter((e) => e.role === 'direct')
+      .slice(0, 2)
+      .map((e) => `${e.identifier} (${cleanExcerpt(e.summary, 68)})`)
+      .join(' and ');
+
+    const groundedProductAngle = topArtifactSummaries
+      ? `Concrete product changes verified in ${topArtifactSummaries}. Broader user adoption impact remains unverified without telemetry.`
+      : pattern.productAngle;
+
     discoveries.push({
       id,
       title: `${pattern.label} in ${repo.name}`,
       category: pattern.category,
       status,
-      editorialHypothesis: `Across ${matchedParts.join(', ') || `${evidence.length} verified artifacts`}, ${repo.full_name} reveals how ${pattern.label.toLowerCase()} shaped recurring engineering decisions and system boundaries.`,
+      editorialHypothesis: `Across ${matchedParts.join(', ') || `${evidence.length} verified artifacts`}, ${repo.full_name} reveals concrete changes around ${pattern.label.toLowerCase()}${topArtifactSummaries ? `, anchored by ${topArtifactSummaries}` : ''}.`,
       discoverySummary: `Connected ${evidence.length} repository artifacts around ${pattern.label.toLowerCase()}, led by ${evidence[0]?.identifier ?? 'public changes'}.`,
-      whyItMatters: pattern.whyTemplate,
+      whyItMatters: topArtifactSummaries
+        ? `${pattern.whyTemplate} In ${repo.name}, this is directly observable in ${topArtifactSummaries}.`
+        : pattern.whyTemplate,
       evidence,
       evidenceLimitations: [
         dataset.gitArchive
@@ -598,7 +925,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       scores,
       perspectiveRelevance: {
         developer: { relevant: true, angle: pattern.devAngle, score: 5 },
-        product: { relevant: true, angle: pattern.productAngle, score: 4 },
+        product: { relevant: true, angle: groundedProductAngle, score: 4 },
       },
       researchGaps: [
         'Inspect linked PR review comments to confirm which alternative designs were rejected.',
@@ -664,7 +991,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
     discoveries.push({
       id: nextId(),
-      title: `Release Milestones & Product Turning Points (${oldest.tag_name} → ${newest.tag_name})`,
+      title: `How ${repo.name} Evolved Across ${substantiveReleases.length} Releases (${oldest.tag_name} → ${newest.tag_name})`,
       category: 'product_evolution',
       status,
       editorialHypothesis: `Comparing ${substantiveReleases.length} substantive releases from ${oldest.tag_name} to ${newest.tag_name} traces how ${repo.name} paced new capabilities, stabilization cycles, and ecosystem compatibility.`,
@@ -1610,6 +1937,10 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
   });
   const originStatus = deriveLifecycleStatus(originScores);
 
+  // 4. Origins & Problem Space — only emit as a standalone chapter when the repo lacks
+  // a rich code-grounded KnowledgeGraph (eliminates repetitive boilerplate Ch.01 on codebases
+  // where Q1/Q2/Q5 already explain the real entrypoints, execution flows, and architecture).
+  if (!hasRichKnowledgeGraph) {
   discoveries.push({
     id: nextId(),
     title: `${repo.name}: Core Mission & ${repo.language ?? 'Module'} Architecture`,
@@ -1649,6 +1980,7 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     },
     relatedDiscoveryIds: [],
   });
+  }
 
   // 4b. System Architecture, Manifest & Documentation Topology (Increment 1 + P1.3 proposals)
   const manifest = dataset.manifestSummary;
@@ -1728,6 +2060,63 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
       });
     }
 
+    // Phase 1A: Real 2nd-level subsystem grouping & dependency-to-role mapping (for ALL archetypes!)
+    const treePaths = dataset.stackInspection?.treePaths ?? [];
+    const subsystemMap = new Map<string, string[]>();
+    for (const p of treePaths) {
+      const parts = p.split('/');
+      if (parts.length < 2) continue;
+      const top = parts[0];
+      if (/^(\.github|\.git|node_modules|dist|build|coverage)$/i.test(top)) continue;
+      const key =
+        parts.length >= 3 && /^(server|src|packages|apps|lib|internal|cmd|workers)$/i.test(top)
+          ? `${parts[0]}/${parts[1]}`
+          : parts[0];
+      const list = subsystemMap.get(key) ?? [];
+      list.push(parts[parts.length - 1]);
+      subsystemMap.set(key, list);
+    }
+
+    const topSubsystems = [...subsystemMap.entries()]
+      .filter(([, files]) => files.length >= 2)
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 6);
+
+    for (const [subPath, files] of topSubsystems.slice(0, 4)) {
+      const keySourceFiles = files
+        .filter((f) => !/\.test\.|\.spec\./i.test(f))
+        .slice(0, 4);
+      const testCount = files.filter((f) => /\.test\.|\.spec\./i.test(f)).length;
+      archEv.push({
+        id: `ev-sub-${subPath.replace(/[^a-z0-9]/gi, '-')}`,
+        sourceType: 'directory',
+        identifier: `${subPath}/ (${files.length} files)`,
+        url: `${repo.html_url}/tree/${repo.default_branch}/${subPath}`,
+        summary: `Core modules: ${keySourceFiles.join(', ') || files.slice(0, 4).join(', ')}${testCount > 0 ? ` (+${testCount} test files)` : ''}.`,
+        role: 'direct',
+        proves: `Verified internal subsystem "${subPath}/" containing ${files.length} files in the repository tree.`,
+        doesNotProve: 'Directory topology alone does not prove runtime call frequency without execution tracing.',
+      });
+    }
+
+    const depRoleSummary = (() => {
+      const deps = manifest?.dependencies ?? [];
+      const roles: string[] = [];
+      if (deps.some((d) => /^hono|express|fastify|koa|@hono/i.test(d))) roles.push('HTTP API server (Hono/Express)');
+      if (deps.some((d) => /^react|vue|svelte|next/i.test(d))) roles.push('UI rendering layer (React/SPA)');
+      if (deps.some((d) => /^zod|valibot|yup|joi/i.test(d))) roles.push('Runtime schema validation (Zod)');
+      if (deps.some((d) => /^pg|prisma|drizzle|sqlite|better-sqlite3/i.test(d))) roles.push('Relational persistence (Postgres/SQL)');
+      if (deps.some((d) => /^jspdf|page-flip|pdf/i.test(d))) roles.push('Client-side book/PDF rendering (jsPDF/page-flip)');
+      if (deps.some((d) => /@modelcontextprotocol|mcp/i.test(d))) roles.push('MCP protocol server/client');
+      if (deps.some((d) => /@anthropic|openai|langchain/i.test(d))) roles.push('LLM/agent SDK integration');
+      return roles;
+    })();
+
+    const subsystemHighlight = topSubsystems
+      .slice(0, 4)
+      .map(([k, files]) => `${k}/ (${files.filter((f) => !/\.test\.|\.spec\./i.test(f)).slice(0, 3).join(', ') || `${files.length} files`})`)
+      .join('; ');
+
     const archDirectCount = archEv.filter((e) => e.role === 'direct').length;
     const archScores = buildScorecard({
       historicalSignificance: 3,
@@ -1742,50 +2131,191 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
 
     discoveries.push({
       id: nextId(),
-      title: `${manifest?.ecosystem ? `${manifest.ecosystem.toUpperCase()} ` : ''}Dependencies & Module Boundaries in ${repo.name}`,
+      title: `Subsystem Architecture & Dependency Map in ${repo.name}`,
       category: 'architectural_evolution',
       status: archStatus,
-      editorialHypothesis: `Inspecting ${archEv.map((e) => e.identifier).join(', ')} shows how ${repo.name} partitions its ${manifest?.ecosystem ?? 'codebase'} modules, manages dependencies, and structures developer workflows.`,
-      discoverySummary: `Grounded architectural map combining ${archEv.map((e) => e.identifier).join(' + ')}.`,
-      whyItMatters:
-        'Understanding module boundaries, workspace layout, and core dependencies gives readers a concrete mental model before diving into individual PRs or issues.',
+      editorialHypothesis: subsystemHighlight
+        ? `${repo.name} partitions its implementation across concrete subsystems — ${subsystemHighlight}${depRoleSummary.length > 0 ? ` — backed by ${depRoleSummary.join(', ')}` : ''}.`
+        : `Inspecting ${archEv.map((e) => e.identifier).join(', ')} shows how ${repo.name} partitions its ${manifest?.ecosystem ?? 'codebase'} modules, manages dependencies, and structures developer workflows.`,
+      discoverySummary: subsystemHighlight
+        ? `Reconstructed ${topSubsystems.length} internal subsystems (${topSubsystems.map(([k]) => `${k}/`).join(', ')})${depRoleSummary.length > 0 ? ` mapped to ${depRoleSummary.join(', ')}` : ''}.`
+        : `Grounded architectural map combining ${archEv.map((e) => e.identifier).join(' + ')}.`,
+      whyItMatters: depRoleSummary.length > 0
+        ? `Mapping internal subsystems directly to runtime roles (${depRoleSummary.slice(0, 3).join(', ')}) shows where backend, validation, persistence, and UI responsibilities actually live.`
+        : 'Understanding module boundaries, workspace layout, and core dependencies gives readers a concrete mental model before diving into individual PRs or issues.',
       evidence: archEv,
       evidenceLimitations: [
-        'Root manifest and top-level docs establish module/dependency boundaries, not function-level execution traces.',
+        'Static tree and manifest inspection verifies module boundaries and declared dependencies; function-level runtime call graphs require reading individual source files.',
       ],
       scores: archScores,
       perspectiveRelevance: {
         developer: {
           relevant: true,
-          angle: manifest?.workspaces.length
-            ? `Monorepo/workspace layout (${manifest.workspaces.slice(0, 4).join(', ')}) and dependency boundaries in ${manifest.fileName}.`
-            : `Core dependency graph and build/test conventions documented in ${archEv[0]?.identifier ?? 'repository docs'}.`,
+          angle: subsystemHighlight
+            ? `Internal subsystem responsibilities (${topSubsystems.slice(0, 4).map(([k]) => `${k}/`).join(', ')}) and dependency roles (${depRoleSummary.join(', ') || manifest?.fileName || 'manifests'}).`
+            : manifest?.workspaces.length
+              ? `Monorepo/workspace layout (${manifest.workspaces.slice(0, 4).join(', ')}) and dependency boundaries in ${manifest.fileName}.`
+              : `Core dependency graph and build/test conventions documented in ${archEv[0]?.identifier ?? 'repository docs'}.`,
           score: 5,
         },
         product: {
           relevant: true,
-          angle: 'How modular packaging and documented architecture enable contributors and ecosystem integrations.',
+          angle: depRoleSummary.length > 0
+            ? `Verified technical capabilities enabled by the stack: ${depRoleSummary.join(', ')}.`
+            : `Verified module boundaries in ${repo.name}; product impact beyond declared architecture requires usage data.`,
           score: 4,
         },
       },
       researchGaps: [
-        'Inspect entry-point source files inside primary modules to trace runtime data flow.',
+        'Trace function-level imports between top subsystems to verify strict unidirectional dependency rules.',
       ],
       recommendedResearch: [
-        `Review ${archEv[0]?.identifier ?? 'root manifest'} alongside primary module directories (${understanding.topLevelModules.slice(0, 4).join(', ')}).`,
+        `Inspect entrypoints inside ${topSubsystems.slice(0, 2).map(([k]) => `${k}/`).join(' and ') || 'root modules'} to trace request/data flow.`,
       ],
       chapterPotential: {
         format: 'architectural-investigation',
         placement: derivePlacement(archScores, archStatus),
         outline: [
-          'Core module topology and workspace boundaries',
-          'Key external dependencies and toolchain scripts',
-          'Documented architectural conventions and unknowns',
+          'Internal Subsystem Topology & File Responsibilities',
+          'Dependency-to-Layer Mapping (Backend, Validation, UI & Storage)',
+          'Verified Boundaries & What Requires Deeper Code Inspection',
         ],
-        readerTakeaway: `How ${repo.name} is organized under the hood — its modules, dependencies, and build structure.`,
+        readerTakeaway: `How ${repo.name} distributes concrete responsibilities across its internal subsystems and core dependencies.`,
       },
       relatedDiscoveryIds: [],
     });
+
+    // Phase 1B: Deterministic ADR-Driven Architecture Evolution (v1 -> v2)
+    const adrRegex = /\bADR[-_ ]?0*(\d{1,3})\b/i;
+    const adrSupersedeRegex = /\b(remov|replac|supersed|consolidat|migrat|deprecat|only|drop|retir|instead|v2)\b/i;
+    const adrItems = new Map<
+      number,
+      { num: number; label: string; url: string; date?: string; isSuperseding: boolean }
+    >();
+
+    for (const p of [...proposalEntries.map((e) => e.path), ...treePaths]) {
+      const m = p.match(/(?:^|\/)adr[-_ /]?0*(\d{1,3})[^/]*\.md$/i) ?? p.match(/docs\/adr\/0*(\d{1,3})[-_]([^/]+)\.md$/i);
+      if (m) {
+        const num = Number(m[1]);
+        if (!adrItems.has(num)) {
+          adrItems.set(num, {
+            num,
+            label: p.split('/').pop() ?? p,
+            url: `${repo.html_url}/blob/${repo.default_branch}/${encodeURI(p)}`,
+            isSuperseding: adrSupersedeRegex.test(p),
+          });
+        }
+      }
+    }
+
+    for (const c of commits) {
+      const subject = c.commit.message.split('\n')[0].trim();
+      const m = subject.match(adrRegex);
+      if (m) {
+        const num = Number(m[1]);
+        adrItems.set(num, {
+          num,
+          label: cleanExcerpt(subject, 95),
+          url: c.html_url,
+          date: shortDate(c.commit.author?.date),
+          isSuperseding: adrSupersedeRegex.test(subject),
+        });
+      }
+    }
+
+    for (const pr of substantivePulls) {
+      const m = pr.title.match(adrRegex);
+      if (m) {
+        const num = Number(m[1]);
+        adrItems.set(num, {
+          num,
+          label: `PR #${pr.number}: ${cleanExcerpt(pr.title, 85)}`,
+          url: pr.html_url,
+          date: shortDate(pr.merged_at ?? pr.created_at),
+          isSuperseding: adrSupersedeRegex.test(pr.title),
+        });
+      }
+    }
+
+    const sortedAdrs = [...adrItems.values()].sort((a, b) => a.num - b.num);
+    if (sortedAdrs.length >= 4) {
+      const firstAdr = sortedAdrs[0];
+      const lastAdr = sortedAdrs[sortedAdrs.length - 1];
+      const supersedingAdrs = sortedAdrs.filter((a) => a.isSuperseding);
+      const selectedAdrs = [
+        ...sortedAdrs.slice(0, 3),
+        ...supersedingAdrs.slice(-3),
+        lastAdr,
+      ].filter((item, idx, arr) => arr.findIndex((x) => x.num === item.num) === idx);
+
+      const adrEv: DiscoveryEvidenceItem[] = selectedAdrs.slice(0, 7).map((a) => ({
+        id: `ev-adr-${a.num}`,
+        sourceType: 'doc',
+        identifier: `ADR ${String(a.num).padStart(3, '0')}`,
+        url: a.url,
+        date: a.date,
+        summary: a.label,
+        role: 'direct',
+        proves: `Verified Architecture Decision Record ADR ${String(a.num).padStart(3, '0')}: "${a.label}".`,
+        doesNotProve: 'Summary title alone does not capture every rejected alternative inside the full ADR document.',
+      }));
+
+      const adrScores = buildScorecard({
+        historicalSignificance: 5,
+        technicalOrProductDepth: 5,
+        evidenceStrength: 5,
+        narrativePotential: 5,
+        readerValue: 5,
+        originality: 5,
+        researchPotential: 5,
+      });
+      const adrStatus = deriveLifecycleStatus(adrScores);
+
+      discoveries.push({
+        id: nextId(),
+        title: `ADR-Driven Architecture Evolution in ${repo.name} (ADR ${String(firstAdr.num).padStart(3, '0')} → ADR ${String(lastAdr.num).padStart(3, '0')})`,
+        category: 'architectural_evolution',
+        status: adrStatus,
+        editorialHypothesis: `${repo.name} records ${sortedAdrs.length} explicit Architecture Decision Records from ADR ${String(firstAdr.num).padStart(3, '0')} to ADR ${String(lastAdr.num).padStart(3, '0')}${supersedingAdrs.length > 0 ? `, including ${supersedingAdrs.length} explicit simplification/replacement decision(s) (${supersedingAdrs.slice(0, 3).map((a) => `ADR ${String(a.num).padStart(3, '0')}`).join(', ')})` : ''}.`,
+        discoverySummary: `Traced ${sortedAdrs.length} ADRs showing how initial v1 choices evolved and were simplified or replaced in later iterations.`,
+        whyItMatters:
+          'Architecture Decision Records preserve not just what was built, but which earlier approaches were superseded or intentionally removed as real operational constraints emerged.',
+        evidence: adrEv,
+        evidenceLimitations: [
+          'ADR titles and linked commits establish the sequence of decisions; full trade-off tables require reading each individual ADR markdown file.',
+        ],
+        scores: adrScores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: `Full architectural trajectory across ${sortedAdrs.length} ADRs, highlighting foundational bets vs. later simplifications.`,
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: `Verified scope and architecture pivots recorded across ${sortedAdrs.length} ADRs (${firstAdr.label} → ${lastAdr.label}).`,
+            score: 5,
+          },
+        },
+        researchGaps: [
+          'Compare full ADR prose for superseded v1 decisions against their v2 replacements to document rejected alternatives.',
+        ],
+        recommendedResearch: [
+          `Read ${adrEv.slice(0, 3).map((e) => e.identifier).join(', ')} alongside the latest superseding ADRs.`,
+        ],
+        chapterPotential: {
+          format: 'decision-analysis',
+          placement: derivePlacement(adrScores, adrStatus),
+          outline: [
+            `Foundational v1 Architectural Bets (ADR ${String(firstAdr.num).padStart(3, '0')}+)`,
+            'Operational Friction & Superseded Decisions',
+            `v2 Consolidations & Deliberate Simplifications (through ADR ${String(lastAdr.num).padStart(3, '0')})`,
+          ],
+          readerTakeaway: `How ${repo.name} evolved its architecture across ${sortedAdrs.length} explicit ADRs — including what was later replaced or simplified.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
   }
 
   // 5. Collective Stewardship & Community Discussions (P1.1: enriched with real anchor discussion comments)
@@ -2102,8 +2632,11 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
     }
   }
 
-  // Archetype #10: Agent Skills & Plugin Registry
-  if (archetype.id === 'skills_or_plugin_registry') {
+  // Archetype #10: Agent Skills & Plugin Registry (Primary OR Hybrid Secondary Lens!)
+  if (
+    archetype.id === 'skills_or_plugin_registry' ||
+    archetype.secondaryLens?.id === 'skills_or_plugin_registry'
+  ) {
     const allPaths = Array.from(
       new Set([
         ...(stack?.treePaths ?? []),
@@ -2179,6 +2712,161 @@ export function runEditorialDiscovery(dataset: RawGitHubDataset): EditorialDisco
             'Agent Compatibility & Composition Patterns',
           ],
           readerTakeaway: `How ${repo.name} structures reusable agent skills and plugin workflows.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
+  }
+
+  // Archetype #11: Open Specification, Theme & Design Tokens
+  if (archetype.id === 'open_spec_or_theme') {
+    const allPaths = Array.from(
+      new Set([
+        ...(stack?.treePaths ?? []),
+        ...topLevelEntries.map((e) => e.name),
+      ])
+    );
+    const specFiles = allPaths.filter((p) =>
+      /\.(json|css|scss|md)$/i.test(p) && !/package-lock\.json$/i.test(p)
+    );
+    const ev: DiscoveryEvidenceItem[] = specFiles.slice(0, 8).map((path, idx) => ({
+      id: `ev-spec-${idx}`,
+      sourceType: 'doc',
+      identifier: path,
+      url: `${repo.html_url}/blob/${repo.default_branch}/${encodeURI(path)}`,
+      summary: `Specification, theme, or token definition at ${path}`,
+      role: 'direct',
+      proves: `Verified open format/theme artifact at ${path}.`,
+      doesNotProve: 'Downstream adoption compliance across third-party implementations.',
+    }));
+
+    if (ev.length > 0) {
+      const scores = buildScorecard({
+        historicalSignificance: 4,
+        technicalOrProductDepth: 4,
+        evidenceStrength: 5,
+        narrativePotential: 4,
+        readerValue: 5,
+        originality: 4,
+        researchPotential: 4,
+      });
+      const status = deriveLifecycleStatus(scores);
+      discoveries.push({
+        id: nextId(),
+        title: `Specification Contract & Design Tokens in ${repo.name}`,
+        category: 'architectural_evolution',
+        status,
+        editorialHypothesis: `${repo.name} defines portable format rules, design tokens, or visual primitives across ${specFiles.length} specification artifact(s) built for interoperability.`,
+        discoverySummary: `Indexed ${specFiles.length} specification, schema, and styling artifact(s) governing ${repo.name}.`,
+        whyItMatters:
+          'Open specifications and token systems outlive individual apps by giving tools and themes a shared, durable contract.',
+        evidence: ev,
+        evidenceLimitations: [
+          'Static artifact inspection verifies published spec/theme files without validating external client implementations.',
+        ],
+        scores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: `Schema structure, token hierarchy, and interoperability contracts in ${repo.name}.`,
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: `How ${repo.name} enables ecosystem portability and consistent user experience.`,
+            score: 4,
+          },
+        },
+        researchGaps: ['Compare third-party implementations against edge cases in the specification.'],
+        recommendedResearch: ['Inspect schema definitions, CSS custom properties, and versioning rules.'],
+        chapterPotential: {
+          format: 'technical-deep-dive',
+          placement: derivePlacement(scores, status),
+          outline: [
+            'Core Format & Interoperability Guarantees',
+            'Design Tokens, Primitives & Extension Points',
+            'Versioning & Ecosystem Compatibility',
+          ],
+          readerTakeaway: `How ${repo.name} encodes durable open contracts and visual/data primitives.`,
+        },
+        relatedDiscoveryIds: [],
+      });
+    }
+  }
+
+  // Archetype #12: Starter & Scaffolding Template
+  if (archetype.id === 'starter_template') {
+    const allPaths = Array.from(
+      new Set([
+        ...(stack?.treePaths ?? []),
+        ...topLevelEntries.map((e) => e.name),
+      ])
+    );
+    const starterFiles = allPaths.filter((p) =>
+      /(^|\/)(templates?|scaffolds?|starters?|packages|apps|src)\//i.test(p) ||
+      /^(package\.json|turbo\.json|tsconfig\.json|manifest\.json)$/i.test(p)
+    );
+    const ev: DiscoveryEvidenceItem[] = starterFiles.slice(0, 8).map((path, idx) => ({
+      id: `ev-starter-${idx}`,
+      sourceType: /package\.json|turbo\.json|tsconfig\.json|manifest\.json/i.test(path)
+        ? 'manifest'
+        : 'directory',
+      identifier: path,
+      url: `${repo.html_url}/blob/${repo.default_branch}/${encodeURI(path)}`,
+      summary: `Pre-wired template or configuration entry at ${path}`,
+      role: 'direct',
+      proves: `Verified starter scaffold file at ${path}.`,
+      doesNotProve: 'Production scalability after heavy customization by downstream teams.',
+    }));
+
+    if (ev.length > 0) {
+      const scores = buildScorecard({
+        historicalSignificance: 4,
+        technicalOrProductDepth: 4,
+        evidenceStrength: 5,
+        narrativePotential: 4,
+        readerValue: 5,
+        originality: 4,
+        researchPotential: 4,
+      });
+      const status = deriveLifecycleStatus(scores);
+      discoveries.push({
+        id: nextId(),
+        title: `Scaffolding & Opinionated Defaults in ${repo.name}`,
+        category: 'architectural_evolution',
+        status,
+        editorialHypothesis: `${repo.name} encodes repeatable project setup and opinionated stack defaults across ${starterFiles.length} scaffold artifact(s) so teams start from a proven baseline.`,
+        discoverySummary: `Indexed ${starterFiles.length} template, configuration, and workspace wiring file(s) in ${repo.name}.`,
+        whyItMatters:
+          'Studying a starter template reveals which architectural decisions are meant to be standardized vs. customized when bootstrapping new projects.',
+        evidence: ev,
+        evidenceLimitations: [
+          'Static scaffold inspection verifies repository defaults without running interactive CLI generation.',
+        ],
+        scores,
+        perspectiveRelevance: {
+          developer: {
+            relevant: true,
+            angle: `What ${repo.name} pre-wires out of the box and where extension seams live.`,
+            score: 5,
+          },
+          product: {
+            relevant: true,
+            angle: `How ${repo.name} compresses time-to-first-feature with opinionated defaults.`,
+            score: 4,
+          },
+        },
+        researchGaps: ['Track which starter defaults teams override most frequently in production.'],
+        recommendedResearch: ['Inspect template manifests, workspace scripts, and environment validation setup.'],
+        chapterPotential: {
+          format: 'technical-deep-dive',
+          placement: derivePlacement(scores, status),
+          outline: [
+            'Opinionated Stack & Baseline Decisions',
+            'Workspace Layout & Pre-Wired Integrations',
+            'Customization Seams & Upgrade Path',
+          ],
+          readerTakeaway: `Which defaults ${repo.name} enforces out of the box and how to adapt them safely.`,
         },
         relatedDiscoveryIds: [],
       });

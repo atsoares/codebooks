@@ -146,7 +146,7 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
 
     const catalog = runEditorialDiscovery(dataset);
     expect(catalog.understanding.researchCoverage?.latestEvidenceDate).toBe('2026-12-16');
-    expect(catalog.discoveries.some((d) => d.title.includes('Dependencies & Module Boundaries'))).toBe(true);
+    expect(catalog.discoveries.some((d) => d.title.includes('Subsystem Architecture & Dependency Map'))).toBe(true);
 
     const book = generateStoryBookFromLiveGitHub(dataset);
     expect(book.latestEvidenceDate).toBe('2026-12-16');
@@ -527,7 +527,7 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     expect(catalog.discoveries.some((d) => d.title.includes('Domain & Concept Renames'))).toBe(false);
     // Formal proposals directory must be surfaced in System Architecture discovery
     const archDisc = catalog.discoveries.find((d) =>
-      d.title.includes('Dependencies & Module Boundaries')
+      d.title.includes('Subsystem Architecture & Dependency Map')
     );
     expect(archDisc?.evidence.some((e) => e.id === 'ev-proposals-dir')).toBe(true);
     // Verbatim anchor discussion quote must be surfaced in Collective Stewardship discovery
@@ -826,5 +826,171 @@ describe('Increment 1 & 2 — Manifest Ingestion, Orientation, Reference Index &
     expect(tocPages[0].pageNumber).toBe(3);
     expect(tocPages[1].pageNumber).toBe(4);
     expect(tocPages[0].tocEntries?.[0]?.startPageNumber).toBe(7);
+  });
+
+  it('Stage 6 Quality Gate: rejects hollow stub chapters, boilerplate titles, and PT-BR engine glue leaks (no false 100/100)', () => {
+    const shallowCatalog = {
+      repoFullName: 'acme/shallow',
+      generatedAt: '2026-12-25T00:00:00Z',
+      understanding: {
+        fullName: 'acme/shallow',
+        whatItDoes: 'Backend CLI utility',
+        technicalNature: 'CLI tool',
+        documentedPurpose: 'Backend CLI utility',
+        topLevelModules: ['src'],
+        historicalCoverage: '2026–2026',
+        evidenceGaps: [],
+        researchLimitations: ['Static sample only.'],
+      },
+      overview: {
+        totalCandidates: 1,
+        strongOrExceptional: 1,
+        needsMoreResearch: 0,
+        rejected: 0,
+        mainThemes: ['shallow'],
+        mostPromisingNarratives: [],
+      },
+      discoveries: [
+        {
+          id: 'DISC-001',
+          title: 'The Problem Space & Structural Identity of shallow',
+          category: 'origins' as const,
+          status: 'chapter_ready' as const,
+          editorialHypothesis: 'Short stub.',
+          discoverySummary: 'Short stub.',
+          whyItMatters: 'Short.',
+          evidence: [
+            {
+              id: 'ev-1',
+              sourceType: 'manifest' as const,
+              identifier: 'package.json',
+              url: 'https://github.com/acme/shallow/blob/main/package.json',
+              summary: 'manifest',
+              role: 'direct' as const,
+              proves: 'manifest exists',
+              doesNotProve: 'runtime',
+            },
+            {
+              id: 'ev-2',
+              sourceType: 'doc' as const,
+              identifier: 'README.md',
+              url: 'https://github.com/acme/shallow/blob/main/README.md',
+              summary: 'readme',
+              role: 'direct' as const,
+              proves: 'readme exists',
+              doesNotProve: 'runtime',
+            },
+          ],
+          evidenceLimitations: ['Static sample only.'],
+          scores: {
+            historicalSignificance: 3,
+            technicalOrProductDepth: 3,
+            evidenceStrength: 4,
+            narrativePotential: 3,
+            readerValue: 3,
+            originality: 3,
+            researchPotential: 3,
+            total: 22,
+            classification: 'Strong' as const,
+          },
+          perspectiveRelevance: {
+            developer: { relevant: true, angle: 'Stub.', score: 4 },
+            product: { relevant: true, angle: 'Stub.', score: 4 },
+          },
+          researchGaps: [],
+          recommendedResearch: [],
+          chapterPotential: {
+            format: 'technical-deep-dive' as const,
+            placement: 'standalone-chapter' as const,
+            outline: ['Stub'],
+            readerTakeaway: 'Stub',
+          },
+          relatedDiscoveryIds: [],
+        },
+      ],
+      narrativeMap: [],
+      researchPriorities: [],
+    };
+
+    const shallowEdition = {
+      perspective: 'developer' as const,
+      subtitle: { default: 'Shallow test edition' },
+      editorialNote: { default: 'Test note' },
+      chapters: [
+        {
+          id: 'ch-disc-001',
+          number: '01',
+          title: { default: 'The Problem Space & Structural Identity of shallow' },
+          introduction: { default: 'Short.' },
+          period: '2026–2026',
+          category: 'origins' as const,
+          evidenceCount: 1,
+          startPageNumber: 4,
+          endPageNumber: 5,
+        },
+      ],
+      pages: [
+        {
+          id: 'p-ori',
+          pageNumber: 2,
+          layout: 'reader-orientation' as const,
+          headline: { default: 'Orientation' },
+          evidence: [],
+          classification: 'editorial_summary' as const,
+        },
+        {
+          id: 'p-toc',
+          pageNumber: 3,
+          layout: 'table-of-contents' as const,
+          headline: { default: 'TOC' },
+          evidence: [],
+          classification: 'editorial_summary' as const,
+        },
+        {
+          id: 'p-open',
+          pageNumber: 4,
+          chapterId: 'ch-disc-001',
+          chapterNumber: '01',
+          layout: 'chapter-opening' as const,
+          headline: { default: 'The Problem Space & Structural Identity of shallow' },
+          evidence: [],
+          classification: 'evidence_interpretation' as const,
+        },
+        {
+          id: 'p-body',
+          pageNumber: 5,
+          chapterId: 'ch-disc-001',
+          chapterNumber: '01',
+          layout: 'technical' as const,
+          headline: { default: 'Stub', translations: { 'pt-BR': 'Stub' } },
+          lead: { default: 'Static inspection of 1 core file(s) only.', translations: { 'pt-BR': 'Static inspection of 1 core file(s) only.' } },
+          body: [{ default: 'Too short.', translations: { 'pt-BR': 'Too short.' } }],
+          evidence: [
+            {
+              id: 'ev-1',
+              kind: 'repository' as const,
+              label: 'package.json',
+              url: 'https://github.com/acme/shallow/blob/main/package.json',
+              classification: 'verified_fact' as const,
+            },
+          ],
+          classification: 'evidence_interpretation' as const,
+        },
+        {
+          id: 'p-ref',
+          pageNumber: 6,
+          layout: 'reference-index' as const,
+          headline: { default: 'References' },
+          evidence: [],
+          classification: 'verified_fact' as const,
+        },
+      ],
+    };
+
+    const report = evaluateBookQuality(shallowEdition, shallowCatalog);
+    expect(report.passed).toBe(false);
+    expect(report.score).toBeLessThan(100);
+    expect(report.checks.find((c) => c.dimension === 'educational')?.passed).toBe(false);
+    expect(report.checks.find((c) => c.dimension === 'editorial')?.passed).toBe(false);
   });
 });
