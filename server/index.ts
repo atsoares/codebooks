@@ -196,19 +196,19 @@ function renderOgCardSvg(params: {
   const title = escapeHtmlAttr(params.title.slice(0, 56));
   const subtitle = escapeHtmlAttr(params.subtitle.slice(0, 118));
   const metaLine = escapeHtmlAttr(params.metaLine.slice(0, 80));
-  const accent = /^#[0-9a-fA-F]{6}$/.test(params.accentColor) ? params.accentColor : '#60a5fa';
+  const accent = /^#[0-9a-fA-F]{6}$/.test(params.accentColor) ? params.accentColor : '#2563eb';
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
-  <rect width="1200" height="630" fill="#0A0C10"/>
-  <rect x="0" y="0" width="1200" height="10" fill="${accent}"/>
-  <rect x="64" y="64" width="1072" height="502" rx="20" fill="#11141B" stroke="#232834" stroke-width="2"/>
-  <text x="112" y="140" fill="${accent}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" letter-spacing="2.5">${kicker}</text>
-  <text x="112" y="240" fill="#F9FAFB" font-family="Georgia, 'Times New Roman', serif" font-size="56" font-weight="600">${title}</text>
-  <text x="112" y="314" fill="#9CA3AF" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="26">${subtitle}</text>
-  <line x1="112" y1="452" x2="1088" y2="452" stroke="#232834" stroke-width="1.5"/>
-  <text x="112" y="508" fill="#D1D5DB" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22">${metaLine}</text>
-  <text x="1088" y="508" text-anchor="end" fill="#60A5FA" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="24" font-weight="600">codebooks.dev</text>
+  <rect width="1200" height="630" fill="#F6F5F1"/>
+  <rect x="0" y="0" width="1200" height="8" fill="${accent}"/>
+  <rect x="64" y="64" width="1072" height="502" rx="20" fill="#FFFFFF" stroke="#E4E2DC" stroke-width="2"/>
+  <text x="112" y="140" fill="${accent}" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22" font-weight="600" letter-spacing="2.2">${kicker}</text>
+  <text x="112" y="240" fill="#18181B" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="52" font-weight="600">${title}</text>
+  <text x="112" y="314" fill="#52525B" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="26">${subtitle}</text>
+  <line x1="112" y1="452" x2="1088" y2="452" stroke="#E4E2DC" stroke-width="1.5"/>
+  <text x="112" y="508" fill="#52525B" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="22">${metaLine}</text>
+  <text x="1088" y="508" text-anchor="end" fill="#2563EB" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="24" font-weight="600">&lt;/&gt; codebooks.dev</text>
 </svg>`;
 }
 
@@ -1437,9 +1437,9 @@ export function createApp(options?: CreateAppOptions) {
     c.header('Cache-Control', 'public, max-age=3600');
     return c.text(
       [
-        '# Codebooks — The Developer Library',
+        '# Codebooks — GitHub repositories, published as engineering books',
         '',
-        '> Turn any GitHub repository into an interactive, evidence-backed engineering book with architecture, design decisions, and narrative explanations in English and Brazilian Portuguese.',
+        '> Architecture, decisions, and the real story behind any GitHub repository — ready to read as an interactive, evidence-backed engineering book in English and Brazilian Portuguese.',
         '',
         `Website: ${origin}`,
         '',
@@ -1526,11 +1526,11 @@ export function createApp(options?: CreateAppOptions) {
 
   app.get('/api/og/default.svg', (c) => {
     const svg = renderOgCardSvg({
-      kicker: 'THE DEVELOPER LIBRARY',
-      title: 'Codebooks',
-      subtitle: 'Turn any GitHub repository into an interactive, evidence-backed engineering book.',
-      metaLine: 'Architecture · Decisions · Narrative Edition · EN & PT-BR',
-      accentColor: '#60a5fa',
+      kicker: 'CODEBOOKS.DEV',
+      title: 'GitHub repositories, published as books.',
+      subtitle: 'Architecture, decisions, and the real story behind any GitHub repository — ready to read.',
+      metaLine: '3D Flipbook · E-Book · PDF · EN & PT-BR',
+      accentColor: '#2563eb',
     });
     c.header('Cache-Control', 'public, max-age=86400');
     return c.body(svg, 200, { 'Content-Type': 'image/svg+xml; charset=utf-8' });
@@ -1569,18 +1569,18 @@ export function createApp(options?: CreateAppOptions) {
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Privacy Policy — Codebooks</title>
   <style>
-    body { font-family: Inter, system-ui, sans-serif; background: #0a0c10; color: #f3f4f6; max-width: 720px; margin: 56px auto; padding: 0 24px; line-height: 1.7; }
-    h1 { font-family: Georgia, serif; font-size: 30px; margin-bottom: 6px; color: #f9fafb; }
-    h2 { font-size: 17px; margin-top: 28px; color: #f9fafb; }
-    p { color: #9ca3af; }
-    strong { color: #f3f4f6; }
-    code { background: rgba(255,255,255,0.08); color: #93c5fd; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
-    a { color: #60a5fa; }
+    body { font-family: Inter, system-ui, sans-serif; background: #f6f5f1; color: #18181b; max-width: 720px; margin: 56px auto; padding: 0 24px; line-height: 1.7; }
+    h1 { font-family: Inter, system-ui, sans-serif; font-size: 30px; letter-spacing: -0.025em; margin-bottom: 6px; color: #18181b; }
+    h2 { font-size: 17px; margin-top: 28px; color: #18181b; }
+    p { color: #52525b; }
+    strong { color: #18181b; }
+    code { background: rgba(24,24,27,0.06); color: #1d4ed8; padding: 2px 6px; border-radius: 4px; font-size: 13px; }
+    a { color: #2563eb; }
   </style>
 </head>
 <body>
   <h1>Privacy Policy — Codebooks</h1>
-  <p><em>Codebooks — The Developer Library · Maintained by Alexander Soares</em></p>
+  <p><em>Codebooks (codebooks.dev) · Maintained by Alexander Soares</em></p>
   <h2>1. Zero Disk &amp; Zero Database Storage for Private Repositories</h2>
   <p>Private GitHub repositories require explicit per-book consent, are analyzed strictly in volatile server RAM, and are <strong>never</strong> written to disk, cache, SQL databases, or logs. Temporary blobless git clones are removed immediately after analysis.</p>
   <h2>2. Ephemeral RAM-Only OAuth Sessions</h2>
@@ -1631,7 +1631,7 @@ export function createApp(options?: CreateAppOptions) {
           ? `${cached.subtitle.default} · ${cached.editions.developer.chapters.length} chapters (${cached.primaryLanguage}) on Codebooks.`
           : `Read the evidence-backed engineering book of ${owner}/${repo} on Codebooks.`;
         const canonicalUrl = `${origin}/book/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-        const imageUrl = `${origin}/og-default.png`;
+        const imageUrl = `${origin}/og-default.png?v=2`;
         const chaptersList = cached
           ? cached.editions.developer.chapters
               .map((ch) => `<li>${escapeHtmlAttr(ch.number)}. ${escapeHtmlAttr(ch.title.default)}</li>`)
@@ -1656,7 +1656,7 @@ export function createApp(options?: CreateAppOptions) {
               dateModified: cached?.updatedAt,
               publisher: {
                 '@type': 'Organization',
-                name: 'Codebooks — The Developer Library',
+                name: 'Codebooks',
                 url: origin,
               },
             },
@@ -1678,7 +1678,7 @@ export function createApp(options?: CreateAppOptions) {
               title: `${col.title} — Curated Engineering Books | Codebooks`,
               description: col.description,
               url: canonicalUrl,
-              imageUrl: `${origin}/og-default.png`,
+              imageUrl: `${origin}/og-default.png?v=2`,
               jsonLd: {
                 '@context': 'https://schema.org',
                 '@type': 'CollectionPage',
@@ -1707,28 +1707,29 @@ export function createApp(options?: CreateAppOptions) {
         const canonicalUrl = `${origin}/u/${encodeURIComponent(username)}`;
         return c.html(
           injectOpenGraphMeta(baseHtml, {
-            title: `@${username}'s Developer Library — Codebooks`,
+            title: `@${username}'s Engineering Bookshelf — Codebooks`,
             description: `Explore @${username}'s public GitHub repositories as interactive engineering books on Codebooks.`,
             url: canonicalUrl,
-            imageUrl: `${origin}/og-default.png`,
+            imageUrl: `${origin}/og-default.png?v=2`,
           })
         );
       }
 
       return c.html(
         injectOpenGraphMeta(baseHtml, {
-          title: 'Codebooks — The Developer Library',
+          title: 'Codebooks — GitHub repositories, published as engineering books',
           description:
-            'Architecture, decisions, and the real story behind any GitHub repository — published as interactive engineering books.',
+            'Architecture, decisions, and the real story behind any GitHub repository — ready to read as an interactive engineering book.',
           url: `${origin}${pathname === '/' ? '/' : pathname}`,
-          imageUrl: `${origin}/og-default.png`,
+          imageUrl: `${origin}/og-default.png?v=2`,
           jsonLd: {
             '@context': 'https://schema.org',
             '@type': 'WebSite',
-            name: 'Codebooks — The Developer Library',
+            name: 'Codebooks',
+            alternateName: 'codebooks.dev',
             url: origin,
             description:
-              'Turn any GitHub repository into an interactive, evidence-backed engineering book.',
+              'Architecture, decisions, and the real story behind any GitHub repository — ready to read as an interactive engineering book.',
           },
         })
       );
