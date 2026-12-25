@@ -173,21 +173,26 @@ export function classifyRepositoryArchetype(
   const isPdfCollection =
     studyAssetFiles.length >= 3 &&
     studyAssetFiles.length >= codeFiles.length;
+  const isAwesomeName = /^awesome[-_]/i.test(repo.name);
+  const readmeLinkMatches = (dataset.readme ?? '').match(/^\s*[-*]\s+\[[^\]]+\]\(https?:\/\//gm)?.length ?? 0;
   const isAwesomeOrReadingRepo =
-    COLLECTION_NAME_REGEX.test(repo.name) &&
-    codeFiles.length <= 2 &&
-    (stackInspection?.frameworks.length ?? 0) === 0 &&
-    !docker?.hasDockerfile;
+    (isAwesomeName && codeFiles.length <= 12 && !docker?.hasDockerfile) ||
+    (readmeLinkMatches >= 12 && codeFiles.length <= 4 && (stackInspection?.frameworks.length ?? 0) === 0) ||
+    (COLLECTION_NAME_REGEX.test(repo.name) &&
+      codeFiles.length <= 2 &&
+      (stackInspection?.frameworks.length ?? 0) === 0 &&
+      !docker?.hasDockerfile);
 
   if (isPdfCollection || isAwesomeOrReadingRepo) {
     if (studyAssetFiles.length > 0) signals.push(`study_assets=${studyAssetFiles.length}`);
+    if (readmeLinkMatches >= 6) signals.push(`curated_readme_links=${readmeLinkMatches}`);
     signals.push(`code_files=${codeFiles.length}`);
     if (COLLECTION_NAME_REGEX.test(repo.name)) signals.push('collection_naming_signal');
     return {
       id: 'curated_collection',
-      labelEn: 'Curated Library & Study Collection',
-      labelPt: 'Biblioteca Curada & Coleção de Estudos',
-      confidence: isPdfCollection ? 0.94 : 0.85,
+      labelEn: isAwesomeName || readmeLinkMatches >= 12 ? 'Curated Field Guide & Almanac' : 'Curated Library & Study Collection',
+      labelPt: isAwesomeName || readmeLinkMatches >= 12 ? 'Guia de Campo & Coleção Curada' : 'Biblioteca Curada & Coleção de Estudos',
+      confidence: isPdfCollection ? 0.94 : isAwesomeName ? 0.93 : 0.85,
       signals,
       secondaryTraits,
     };

@@ -75,8 +75,8 @@ describe('Bilingual EN / PT-BR support (Option 1 — deterministic)', () => {
 
     const book = generateStoryBookFromLiveGitHub(minimalDataset);
     expect(book.availableReadingLanguages).toEqual(['en', 'pt-BR']);
-    expect(resolveLocalizedText(book.title, 'en')).toBe('The Story of Sample Engine');
-    expect(resolveLocalizedText(book.title, 'pt-BR')).toBe('A História de Sample Engine');
+    expect(resolveLocalizedText(book.title, 'en')).toBe('Designing Sample Engine');
+    expect(resolveLocalizedText(book.title, 'pt-BR')).toBe('Projetando Sample Engine');
 
     const tocPage = book.editions.developer.pages.find((p) => p.layout === 'table-of-contents');
     expect(tocPage).toBeDefined();
