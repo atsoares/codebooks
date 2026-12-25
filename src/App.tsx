@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BookGeneratingModal } from './components/BookGeneratingModal';
 import { BookOpenCloseStage, type BookOriginRect } from './components/BookOpenCloseStage';
 import { CollectionsDirectory } from './components/CollectionsDirectory';
@@ -85,6 +85,7 @@ export function App() {
   const [analyzeFailure, setAnalyzeFailure] = useState<AnalyzeErrorResult | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [openOriginRect, setOpenOriginRect] = useState<BookOriginRect | null>(null);
+  const [coverOriginRect, setCoverOriginRect] = useState<BookOriginRect | null>(null);
   const [closingSpread, setClosingSpread] = useState<{
     left: StoryPage | null;
     right: StoryPage | null;
@@ -171,6 +172,19 @@ export function App() {
     void refreshAuthStatus();
   }, [refreshLibrary, refreshAuthStatus]);
 
+  // Always reset viewport scroll to top when entering book details, reader, footprint, or collections
+  useLayoutEffect(() => {
+    if (screen === 'cover' || screen === 'reader' || screen === 'footprint' || screen === 'collections') {
+      if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+        window.scrollTo(0, 0);
+      }
+      if (typeof document !== 'undefined') {
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+      }
+    }
+  }, [screen, activeBook?.id]);
+
   // Keep browser URL & document.title synchronized with active Codebooks screen
   // Guarded by isRouteHydrated so F5/refresh NEVER wipes the initial URL back to '/'
   useEffect(() => {
@@ -198,7 +212,7 @@ export function App() {
         document.title = 'Codebooks — Explore';
       } else {
         syncBrowserUrl({ kind: 'library' });
-        document.title = 'Codebooks — The Developer Library';
+        document.title = 'Codebooks — GitHub repositories, published as engineering books';
       }
       return;
     }
@@ -405,8 +419,12 @@ export function App() {
     showShareToast('Signed out — all ephemeral private session data cleared.');
   };
 
-  const handleSelectBook = async (summary: LibraryBookSummary) => {
+  const handleSelectBook = async (
+    summary: LibraryBookSummary,
+    originRect?: BookOriginRect | null
+  ) => {
     const cacheKey = `${summary.owner.toLowerCase()}/${summary.repo.toLowerCase()}`;
+    setCoverOriginRect(originRect ?? null);
     cancelPendingBookRequest();
     setAnalyzeFailure(null);
     setActiveShareToken(null);
@@ -702,6 +720,7 @@ export function App() {
       <>
         <ProjectBookCover
           book={activeBook}
+          entryOriginRect={coverOriginRect}
           readingLanguage={readingLanguage}
           isRefreshingLive={isAnalyzing}
           shareFeedback={shareFeedback}
@@ -768,6 +787,7 @@ export function App() {
           onRevokeShare={() => void handleRevokeActiveShare()}
           onBackToLibrary={() => {
             cancelPendingBookRequest();
+            setCoverOriginRect(null);
             setScreen('library');
           }}
         />
@@ -875,7 +895,7 @@ export function App() {
         }}
         onChangeTheme={setLibraryTheme}
         onChangeReadingLanguage={setReadingLanguage}
-        onSelectBook={(b) => void handleSelectBook(b)}
+        onSelectBook={(b, rect) => void handleSelectBook(b, rect)}
         onAnalyzeRepo={(url, fallback) => handleAnalyzeRepo(url, fallback)}
         onShareLibrary={() => void handleShareLibrary()}
         onLoadMyGitHubShelf={handleLoadMyGitHubShelf}

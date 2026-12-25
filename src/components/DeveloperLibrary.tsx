@@ -17,6 +17,7 @@ import {
   type MostReadBookItem,
   type TrendingRepoItem,
 } from '../lib/storybookApi';
+import type { BookOriginRect } from './BookOpenCloseStage';
 import { CodebooksLogo } from './CodebooksLogo';
 import { CoverArtwork } from './CoverArtwork';
 import { SiteFooter } from './SiteFooter';
@@ -113,7 +114,7 @@ interface DeveloperLibraryProps {
   onOpenCollections?: (slug?: string | null) => void;
   onChangeTheme: (theme: LibraryThemeId) => void;
   onChangeReadingLanguage?: (lang: ReadingLanguage) => void;
-  onSelectBook: (book: LibraryBookSummary) => void;
+  onSelectBook: (book: LibraryBookSummary, originRect?: BookOriginRect | null) => void;
   onAnalyzeRepo: (url: string, useIllustrativeFallback?: boolean) => Promise<void>;
   onShareLibrary: () => void;
   onLoadMyGitHubShelf: () => Promise<void>;
@@ -1013,7 +1014,15 @@ export function DeveloperLibrary({
                     }
                     onMouseEnter={() => setHoveredId(book.id)}
                     onFocus={() => setHoveredId(book.id)}
-                    onClick={() => onSelectBook(book)}
+                    onClick={(event) => {
+                      const rect = event.currentTarget.getBoundingClientRect();
+                      onSelectBook(
+                        book,
+                        rect.width > 0 && rect.height > 0
+                          ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+                          : null
+                      );
+                    }}
                     aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
                   >
                     <span className="cb-book-spine-groove" aria-hidden="true" />
@@ -1118,7 +1127,18 @@ export function DeveloperLibrary({
                 <button
                   type="button"
                   className="cb-nav-cta cb-inspector-primary-btn"
-                  onClick={() => onSelectBook(activePreview)}
+                  onClick={() => {
+                    const activeEl = document.querySelector<HTMLElement>(
+                      '.cb-spine-cover-btn, .cb-book-card.is-selected'
+                    );
+                    const rect = activeEl?.getBoundingClientRect();
+                    onSelectBook(
+                      activePreview,
+                      rect && rect.width > 0 && rect.height > 0
+                        ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+                        : null
+                    );
+                  }}
                 >
                   {activePreview.isPrivate
                     ? isPt
@@ -1191,7 +1211,15 @@ export function DeveloperLibrary({
                       type="button"
                       className="cb-book-card"
                       style={{ '--lang-color': langColor } as CSSProperties}
-                      onClick={() => onSelectBook(book)}
+                      onClick={(event) => {
+                        const rect = event.currentTarget.getBoundingClientRect();
+                        onSelectBook(
+                          book,
+                          rect.width > 0 && rect.height > 0
+                            ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+                            : null
+                        );
+                      }}
                       aria-label={`Open recommended ${titleText}`}
                     >
                       <span className="cb-book-topbar" aria-hidden="true" />
