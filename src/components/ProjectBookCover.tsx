@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   BOOK_TRIM_CM,
   BOOK_TRIM_IN,
@@ -21,6 +21,8 @@ import { UnifiedBookCoverFace } from './UnifiedBookCoverFace';
 
 interface ProjectBookCoverProps {
   book: StoryBook;
+  /** Optional viewport rect of the clicked book card on Home / My Shelf for seamless floating FLIP entrance. */
+  entryOriginRect?: BookOriginRect | null;
   readingLanguage?: ReadingLanguage;
   isRefreshingLive: boolean;
   shareFeedback: string | null;
@@ -40,6 +42,7 @@ interface ProjectBookCoverProps {
 
 export function ProjectBookCover({
   book,
+  entryOriginRect = null,
   readingLanguage = 'en',
   isRefreshingLive,
   shareFeedback,
@@ -56,10 +59,86 @@ export function ProjectBookCover({
   onBackToLibrary,
 }: ProjectBookCoverProps) {
   const bookButtonRef = useRef<HTMLButtonElement | null>(null);
+  const titleBandRef = useRef<HTMLDivElement | null>(null);
+  const aboutRef = useRef<HTMLDivElement | null>(null);
   const [showColophon, setShowColophon] = useState(false);
   const [showAuthorStudio, setShowAuthorStudio] = useState(false);
   const [scrollY, setScrollY] = useState(0);
+  const [fadeStartY, setFadeStartY] = useState(340);
+  const [entryStyle, setEntryStyle] = useState<CSSProperties | null>(null);
   const isPt = readingLanguage === 'pt-BR';
+
+  // Ensure closed-book screen always opens at top of page and runs seamless floating FLIP entrance
+  useLayoutEffect(() => {
+    if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
+      window.scrollTo(0, 0);
+    }
+    if (typeof document !== 'undefined') {
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    }
+    setScrollY(0);
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      setEntryStyle(null);
+      return;
+    }
+
+    const targetEl = bookButtonRef.current;
+    if (!targetEl) return;
+
+    let raf1 = 0;
+    let raf2 = 0;
+    let cleanupTimer = 0;
+
+    if (entryOriginRect && entryOriginRect.width > 0 && entryOriginRect.height > 0) {
+      const targetRect = targetEl.getBoundingClientRect();
+      if (targetRect.width > 0 && targetRect.height > 0) {
+        const originCx = entryOriginRect.left + entryOriginRect.width / 2;
+        const originCy = entryOriginRect.top + entryOriginRect.height / 2;
+        const targetCx = targetRect.left + targetRect.width / 2;
+        const targetCy = targetRect.top + targetRect.height / 2;
+        const dx = Math.max(-520, Math.min(520, originCx - targetCx));
+        const dy = Math.max(-360, Math.min(420, originCy - targetCy));
+        const scale = Math.max(0.52, Math.min(1.18, entryOriginRect.width / targetRect.width));
+
+        setEntryStyle({
+          transform: `translate3d(${Math.round(dx)}px, ${Math.round(dy)}px, 0) scale(${scale.toFixed(3)}) rotate(-2deg)`,
+          opacity: 0.92,
+          transition: 'none',
+        });
+      }
+    } else {
+      setEntryStyle({
+        transform: 'translate3d(0, 26px, 0) scale(0.96)',
+        opacity: 0.35,
+        transition: 'none',
+      });
+    }
+
+    raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        setEntryStyle({
+          transform: 'translate3d(0, 0, 0) scale(1) rotate(0deg)',
+          opacity: 1,
+          transition:
+            'transform 540ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease-out',
+        });
+        cleanupTimer = window.setTimeout(() => {
+          setEntryStyle(null);
+        }, 580);
+      });
+    });
+
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+      window.clearTimeout(cleanupTimer);
+    };
+  }, [book.id, entryOriginRect]);
 
   // ESC returns to shelf (unless a modal/drawer is open)
   useEffect(() => {
@@ -72,7 +151,24 @@ export function ProjectBookCover({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onBackToLibrary, showColophon, showAuthorStudio]);
 
-  // Subtle Stripe Press scroll glide: book drifts upward as user reads the Colophon below
+  // Measure title + description band so the book stays 100% solid while reading title & description
+  useEffect(() => {
+    const updateFadeThreshold = () => {
+      const titleBottom = titleBandRef.current
+        ? titleBandRef.current.offsetTop + titleBandRef.current.offsetHeight
+        : 220;
+      const aboutMid = aboutRef.current
+        ? aboutRef.current.offsetTop + Math.round(aboutRef.current.offsetHeight * 0.45)
+        : titleBottom + 200;
+      setFadeStartY(Math.max(320, titleBottom + 140, aboutMid - 120));
+    };
+
+    updateFadeThreshold();
+    window.addEventListener('resize', updateFadeThreshold, { passive: true });
+    return () => window.removeEventListener('resize', updateFadeThreshold);
+  }, [book.id, readingLanguage]);
+
+  // Subtle Stripe Press scroll glide: begins ONLY after passing the title & description band
   useEffect(() => {
     const prefersReduced =
       typeof window !== 'undefined' &&
@@ -80,8 +176,9 @@ export function ProjectBookCover({
     if (prefersReduced) return;
 
     const onScroll = () => {
-      setScrollY(Math.min(520, Math.max(0, window.scrollY)));
+      setScrollY(Math.max(0, window.scrollY));
     };
+    onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
@@ -187,11 +284,19 @@ export function ProjectBookCover({
           ? copy.provenanceCached
           : copy.provenanceDemo;
 
-  const glideRatio = Math.min(1, scrollY / 380);
-  const bookStageTransform: CSSProperties = {
-    transform: `translateY(${Math.round(-glideRatio * 110)}px) rotate(${(-glideRatio * 4).toFixed(2)}deg)`,
-    opacity: Math.max(0.18, 1 - glideRatio * 0.78),
-  };
+  const scrollPastThreshold = Math.max(0, scrollY - fadeStartY);
+  const glideRatio = Math.min(1, scrollPastThreshold / 420);
+  const scrollStageTransform: CSSProperties =
+    glideRatio > 0
+      ? {
+          transform: `translate3d(0, ${Math.round(-glideRatio * 68)}px, 0) rotate(${(-glideRatio * 3).toFixed(2)}deg)`,
+          opacity: Math.max(0.22, 1 - glideRatio * 0.72),
+        }
+      : {
+          transform: 'translate3d(0, 0, 0) rotate(0deg)',
+          opacity: 1,
+        };
+  const bookStageTransform: CSSProperties = entryStyle ?? scrollStageTransform;
 
   return (
     <div className="cover-screen cb-cover-dark cb-details-screen">
@@ -254,7 +359,7 @@ export function ProjectBookCover({
       {shareFeedback && <div className="cover-share-toast">{shareFeedback}</div>}
 
       {/* Editorial Title Band */}
-      <div className="cb-details-title-band">
+      <div ref={titleBandRef} className="cb-details-title-band">
         <p className="cb-cover-eyebrow">
           <span className="cb-cover-eyebrow-pill">
             {isPt ? 'EDIÇÃO VERIFICADA' : 'VERIFIED EDITION'}
@@ -404,7 +509,7 @@ export function ProjectBookCover({
           )}
 
           {/* [ ABOUT THE REPOSITORY & AUTHORS ] */}
-          <div className="cb-details-about">
+          <div ref={aboutRef} className="cb-details-about">
             <h2 className="cb-details-bracket-heading">
               {isPt ? '[ SOBRE O REPOSITÓRIO & AUTORES ]' : '[ ABOUT THE REPOSITORY & AUTHORS ]'}
             </h2>

@@ -3886,25 +3886,23 @@ body,
 }
 
 .cb-details-book-backdrop {
-  position: relative;
+  position: sticky;
+  top: 84px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.25rem;
-  min-height: 490px;
-  padding: 2.25rem 1.5rem 1.5rem;
-  border-radius: 12px;
-  border: 1px solid var(--cb-border);
-  background:
-    radial-gradient(circle at 26% 28%, rgba(217, 206, 186, 0.16), transparent 56%),
-    radial-gradient(circle at 78% 76%, rgba(74, 91, 115, 0.18), transparent 58%),
-    var(--cb-surface);
-  overflow: hidden;
+  gap: 1.5rem;
+  min-height: 460px;
+  padding: 1.5rem 1rem 1.25rem;
+  border-radius: 0;
+  border: none;
+  background: transparent;
+  overflow: visible;
 }
 
 .cb-details-book-glide {
-  transition: transform 0.1s linear, opacity 0.1s linear;
+  transition: transform 0.14s ease-out, opacity 0.18s ease-out;
   will-change: transform, opacity;
 }
 
@@ -4241,7 +4239,9 @@ body,
   }
 
   .cb-details-book-backdrop {
-    min-height: 400px;
+    position: static;
+    min-height: 360px;
+    padding: 1rem 0 0.75rem;
   }
 
   .cb-details-colophon-grid {

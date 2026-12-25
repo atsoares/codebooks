@@ -8,6 +8,7 @@ import {
   resolveLocalizedText,
   type LibraryBookSummary,
 } from '../types/storybook';
+import type { BookOriginRect } from './BookOpenCloseStage';
 import { UnifiedBookCoverFace } from './UnifiedBookCoverFace';
 
 interface StripeSpineShelfProps {
@@ -15,7 +16,7 @@ interface StripeSpineShelfProps {
   readingLanguage: ReadingLanguage;
   selectedBookId: string | null;
   onFocusBook: (book: LibraryBookSummary) => void;
-  onOpenBookDetails: (book: LibraryBookSummary) => void;
+  onOpenBookDetails: (book: LibraryBookSummary, originRect?: BookOriginRect | null) => void;
 }
 
 /**
@@ -133,7 +134,15 @@ export function StripeSpineShelf({
                   key={book.id}
                   type="button"
                   className="cb-spine-cover-btn"
-                  onClick={() => onOpenBookDetails(book)}
+                  onClick={(event) => {
+                    const rect = event.currentTarget.getBoundingClientRect();
+                    onOpenBookDetails(
+                      book,
+                      rect.width > 0 && rect.height > 0
+                        ? { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+                        : null
+                    );
+                  }}
                   aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
                   title={isPt ? `Abrir ${titleText}` : `Open ${titleText}`}
                 >
