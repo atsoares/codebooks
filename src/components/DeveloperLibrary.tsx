@@ -1050,8 +1050,10 @@ export function DeveloperLibrary({
                         />
                       </div>
 
-                      <h3 className="cb-book-title">{titleText}</h3>
-                      <p className="cb-book-repo">
+                      <h3 className="cb-book-title" title={titleText}>
+                        {titleText}
+                      </h3>
+                      <p className="cb-book-repo" title={`${book.owner}/${book.repo}`}>
                         {book.owner}/{book.repo}
                       </p>
 
@@ -1229,8 +1231,10 @@ export function DeveloperLibrary({
                           <span className="cb-book-lang">{book.primaryLanguage}</span>
                           <span className="cb-book-badge cb-book-badge-author">★</span>
                         </div>
-                        <h3 className="cb-book-title">{titleText}</h3>
-                        <p className="cb-book-repo">
+                        <h3 className="cb-book-title" title={titleText}>
+                          {titleText}
+                        </h3>
+                        <p className="cb-book-repo" title={`${book.owner}/${book.repo}`}>
                           {book.owner}/{book.repo}
                         </p>
                         <div className="cb-book-footer">
@@ -1282,13 +1286,20 @@ export function DeveloperLibrary({
                   className="cb-rank-card"
                   disabled={isAnalyzing}
                   onClick={() => handleOpenMostRead(item)}
+                  title={`${item.title} — ${item.repoSlug}`}
                 >
                   <span className="cb-rank-num">
                     {String(idx + 1).padStart(2, '0')}
                   </span>
                   <div className="cb-rank-body">
-                    <h3 className="cb-rank-title">{item.title}</h3>
-                    <p className="cb-rank-repo">{item.repoSlug}</p>
+                    <div className="cb-rank-title-wrap" data-full-title={item.title}>
+                      <h3 className="cb-rank-title" title={item.title}>
+                        {item.title}
+                      </h3>
+                    </div>
+                    <p className="cb-rank-repo" title={item.repoSlug}>
+                      {item.repoSlug}
+                    </p>
                     <div className="cb-rank-stats">
                       <span>{item.language}</span>
                       <span>·</span>

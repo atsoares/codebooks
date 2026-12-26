@@ -34,10 +34,16 @@ export function StripeSpineShelf({
   onOpenBookDetails,
 }: StripeSpineShelfProps) {
   const isPt = readingLanguage === 'pt-BR';
+  const stageRef = useRef<HTMLDivElement | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
   const [activeId, setActiveId] = useState<string | null>(
     () => selectedBookId ?? books[0]?.id ?? null
   );
+  const [hoveredSpine, setHoveredSpine] = useState<{
+    title: string;
+    repoSlug: string;
+    leftPx: number;
+  } | null>(null);
 
   useEffect(() => {
     if (books.length === 0) {
@@ -61,13 +67,36 @@ export function StripeSpineShelf({
   const activeBook = books[activeIndex] ?? books[0] ?? null;
   const prevBook = activeIndex > 0 ? books[activeIndex - 1] : null;
   const nextBook = activeIndex < books.length - 1 ? books[activeIndex + 1] : null;
+  const prevTitle = prevBook ? resolveLocalizedText(prevBook.title, readingLanguage) : '';
+  const activeTitle = activeBook ? resolveLocalizedText(activeBook.title, readingLanguage) : '';
+  const nextTitle = nextBook ? resolveLocalizedText(nextBook.title, readingLanguage) : '';
 
   const handleSelectSpine = (book: LibraryBookSummary) => {
     setActiveId(book.id);
+    setHoveredSpine(null);
     onFocusBook(book);
   };
 
+  const handleSpineHover = (
+    book: LibraryBookSummary,
+    titleText: string,
+    target: HTMLElement
+  ) => {
+    const stageEl = stageRef.current;
+    if (!stageEl) return;
+    const stageRect = stageEl.getBoundingClientRect();
+    const itemRect = target.getBoundingClientRect();
+    const rawCenter = itemRect.left - stageRect.left + itemRect.width / 2;
+    const clampedLeft = Math.max(120, Math.min(stageRect.width - 120, rawCenter));
+    setHoveredSpine({
+      title: titleText,
+      repoSlug: `${book.owner}/${book.repo}`,
+      leftPx: clampedLeft,
+    });
+  };
+
   const scrollShelfBy = (delta: number) => {
+    setHoveredSpine(null);
     trackRef.current?.scrollBy({ left: delta, behavior: 'smooth' });
   };
 
@@ -79,26 +108,40 @@ export function StripeSpineShelf({
     <div className="cb-spine-shelf-wrap" aria-label={isPt ? 'Estante de lombadas' : 'Hardcover spine shelf'}>
       {/* Editorial Title Ribbon */}
       <div className="cb-spine-ribbon" aria-live="polite">
-        <span className="cb-spine-ribbon-neighbor is-prev">
-          {prevBook ? resolveLocalizedText(prevBook.title, readingLanguage) : ''}
+        <span className="cb-spine-ribbon-neighbor is-prev" title={prevTitle || undefined}>
+          {prevTitle}
         </span>
         {activeBook && (
           <div className="cb-spine-ribbon-current">
-            <h3 className="cb-spine-ribbon-title">
-              {resolveLocalizedText(activeBook.title, readingLanguage)}
+            <h3 className="cb-spine-ribbon-title" title={activeTitle}>
+              {activeTitle}
             </h3>
             <span className="cb-spine-ribbon-meta">
               ({activeBook.primaryLanguage || 'Repo'} · {activeBook.period})
             </span>
           </div>
         )}
-        <span className="cb-spine-ribbon-neighbor is-next">
-          {nextBook ? resolveLocalizedText(nextBook.title, readingLanguage) : ''}
+        <span className="cb-spine-ribbon-neighbor is-next" title={nextTitle || undefined}>
+          {nextTitle}
         </span>
       </div>
 
       {/* Shelf Stage (Zero visible scrollbar) */}
-      <div className="cb-spine-stage">
+      <div
+        ref={stageRef}
+        className="cb-spine-stage"
+        onMouseLeave={() => setHoveredSpine(null)}
+      >
+        {hoveredSpine && (
+          <div
+            className="cb-spine-hover-tooltip"
+            style={{ left: `${hoveredSpine.leftPx}px` }}
+            role="tooltip"
+          >
+            <span className="cb-spine-hover-tooltip-title">{hoveredSpine.title}</span>
+            <span className="cb-spine-hover-tooltip-repo">{hoveredSpine.repoSlug}</span>
+          </div>
+        )}
         <button
           type="button"
           className="cb-spine-scroll-btn is-left"
@@ -108,7 +151,11 @@ export function StripeSpineShelf({
           ←
         </button>
 
-        <div ref={trackRef} className="cb-spine-track">
+        <div
+          ref={trackRef}
+          className="cb-spine-track"
+          onScroll={() => setHoveredSpine(null)}
+        >
           {books.map((book) => {
             const isSelected = activeBook?.id === book.id;
             const binding = getStackBinding(book.primaryLanguage, `${book.owner}/${book.repo}`);
@@ -169,6 +216,10 @@ export function StripeSpineShelf({
                 style={clothStyle}
                 onClick={() => handleSelectSpine(book)}
                 onDoubleClick={() => onOpenBookDetails(book)}
+                onMouseEnter={(e) => handleSpineHover(book, titleText, e.currentTarget)}
+                onFocus={(e) => handleSpineHover(book, titleText, e.currentTarget)}
+                onMouseLeave={() => setHoveredSpine(null)}
+                onBlur={() => setHoveredSpine(null)}
                 aria-label={`Open ${titleText} (${book.owner}/${book.repo})`}
                 title={`${titleText} — ${book.owner}/${book.repo}`}
               >

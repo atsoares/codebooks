@@ -207,7 +207,7 @@ export function deriveVisualIdentity(
   };
 }
 
-function buildEditorialTitle(
+export function buildEditorialTitle(
   owner: string,
   repo: string,
   description: string | null,

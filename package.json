@@ -16,6 +16,7 @@
     "eval:cohort": "tsx scripts/evalCohort.ts",
     "eval:draft": "tsx scripts/exportReviewDraft.ts",
     "eval:reading": "tsx scripts/benchmarkReading.ts",
+    "refresh:titles": "tsx scripts/refreshLegacyTitles.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },

@@ -74,7 +74,10 @@ export function UnifiedBookCoverFace({
       )}
 
       <div className="cb-unified-cover-top">
-        <span className="cb-unified-cover-eyebrow">
+        <span
+          className="cb-unified-cover-eyebrow"
+          title={`${owner.toUpperCase()} / ${repo.toUpperCase()} · ${period}`}
+        >
           {owner.toUpperCase()} / {repo.toUpperCase()} · {period}
         </span>
         <span className="cb-unified-cover-emblem" aria-hidden="true">
@@ -94,7 +97,9 @@ export function UnifiedBookCoverFace({
 
       <div className="cb-unified-cover-bottom">
         <div className="cb-unified-cover-title-group">
-          <strong className="cb-unified-cover-title">{title}</strong>
+          <strong className="cb-unified-cover-title" title={title}>
+            {title}
+          </strong>
           <span className="cb-unified-cover-sub">
             {primaryLanguage}
             {typeof pageCount === 'number' && pageCount > 0 ? ` · ${pageCount}p` : ''}
