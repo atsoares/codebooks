@@ -15,6 +15,7 @@
     "eval:books": "tsx scripts/evalBooks.ts",
     "eval:cohort": "tsx scripts/evalCohort.ts",
     "eval:draft": "tsx scripts/exportReviewDraft.ts",
+    "eval:layout": "tsx scripts/evalLayout.ts",
     "eval:reading": "tsx scripts/benchmarkReading.ts",
     "refresh:titles": "tsx scripts/refreshLegacyTitles.ts",
     "test": "vitest run",
