@@ -70,15 +70,18 @@ export function cleanExcerpt(text: string | null | undefined, max = 260): string
       .replace(/\[\s*!\[[^\]]*\]\([^)]*\)\s*\]\[[^\]]*\]/g, '')
       .replace(/\[\s*!\[[^\]]*\]\[[^\]]*\]\s*\]\([^)]*\)/g, '')
       .replace(/\[\s*!\[[^\]]*\]\[[^\]]*\]\s*\]\[[^\]]*\]/g, '')
-      // Strip standalone images
+      // Strip standalone images (including truncated/unclosed base64 badge URLs at end of excerpt)
       .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
       .replace(/!\[[^\]]*\]\[[^\]]*\]/g, '')
+      .replace(/!\[[^\]]*\]\([^\s)]*/g, '')
+      .replace(/data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=%_-]*/gi, '')
       // Strip empty links
       .replace(/\[\s*\]\([^)]*\)/g, '')
       .replace(/\[\s*\]\[[^\]]*\]/g, '')
       // Convert standard Markdown links [label](url) or [label][ref] to plain label text
       .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
       .replace(/\[([^\]]+)\]\[[^\]]*\]/g, '$1')
+      .replace(/\[([^\]]+)\]\([^\s)]*/g, '$1')
       // Strip HTML tags
       .replace(/<[^>]+>/g, ' ')
   )

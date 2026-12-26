@@ -271,4 +271,20 @@ describe('Editorial Discovery & Planning Engines (Level 2 & Level 3)', () => {
     expect(purpose).not.toContain('&mdash;');
     expect(purpose).not.toContain('&amp;');
   });
+
+  it('strips truncated base64 shields.io Markdown image badges from README purpose', () => {
+    const truncatedBadgeReadme = [
+      '![OpenClaw](https://img.shields.io/badge/OpenClaw-C83232?style=flat-square&logo=data:image/svg%2bxml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI2NCIgaGVpZ2h0PSI2NCIgdmlld0JveD0iMCAwIDE2IDE2IiBh',
+      '',
+      'Horizon is an autonomous briefing and open-source research pipeline that aggregates daily engineering signals into structured digests.',
+    ].join('\n');
+
+    expect(cleanExcerpt(truncatedBadgeReadme.split('\n')[0])).toBe('');
+
+    const purpose = extractReadmePurpose(truncatedBadgeReadme, 'Autonomous engineering briefing pipeline.');
+    expect(purpose).toContain('Horizon is an autonomous briefing');
+    expect(purpose).not.toContain('![OpenClaw]');
+    expect(purpose).not.toContain('img.shields.io');
+    expect(purpose).not.toContain('base64');
+  });
 });

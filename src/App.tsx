@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BookGeneratingModal } from './components/BookGeneratingModal';
+import { BookGeneratingModal, type GeneratingBookTarget } from './components/BookGeneratingModal';
 import { BookOpenCloseStage, type BookOriginRect } from './components/BookOpenCloseStage';
 import { CollectionsDirectory } from './components/CollectionsDirectory';
-import { DeveloperLibrary } from './components/DeveloperLibrary';
+import { DeveloperLibrary, type AnalyzePreviewHint } from './components/DeveloperLibrary';
 import { MyFootprintView } from './components/MyFootprintView';
 import { ProjectBookCover } from './components/ProjectBookCover';
 import { StoryFlipBook } from './components/StoryFlipBook';
@@ -73,6 +73,27 @@ async function copyShareUrl(url: string): Promise<string> {
   return `Shareable link ready: ${url}`;
 }
 
+function parseTargetFromRepoInput(
+  rawUrl: string,
+  hint?: AnalyzePreviewHint
+): GeneratingBookTarget {
+  const cleaned = rawUrl
+    .trim()
+    .replace(/^https?:\/\/(www\.)?github\.com\//i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  const parts = cleaned.split('/').filter(Boolean);
+  const owner = parts[0] || 'github';
+  const repo = parts[1] || 'repository';
+  return {
+    owner,
+    repo,
+    title: hint?.title,
+    language: hint?.language,
+    stars: hint?.stars,
+  };
+}
+
 export function App() {
   const [libraryTheme, setLibraryTheme] = useState<LibraryThemeId>(loadSavedLibraryTheme);
   const [readingLanguage, setReadingLanguage] = useState<ReadingLanguage>(loadSavedReadingLanguage);
@@ -82,6 +103,7 @@ export function App() {
   const [activeBook, setActiveBook] = useState<StoryBook | null>(null);
   const [perspective, setPerspective] = useState<ReadingPerspective>('developer');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [generatingTarget, setGeneratingTarget] = useState<GeneratingBookTarget | null>(null);
   const [analyzeFailure, setAnalyzeFailure] = useState<AnalyzeErrorResult | null>(null);
   const [shareFeedback, setShareFeedback] = useState<string | null>(null);
   const [openOriginRect, setOpenOriginRect] = useState<BookOriginRect | null>(null);
@@ -117,6 +139,7 @@ export function App() {
       abortControllerRef.current = null;
     }
     setIsAnalyzing(false);
+    setGeneratingTarget(null);
   }, []);
 
   const handleOpenComplete = useCallback(() => {
@@ -447,6 +470,12 @@ export function App() {
     const reqId = ++requestIdRef.current;
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    setGeneratingTarget({
+      owner: summary.owner,
+      repo: summary.repo,
+      title: summary.title.default,
+      language: summary.primaryLanguage,
+    });
     setIsAnalyzing(true);
     showShareToast(`Opening ${summary.owner}/${summary.repo}…`);
 
@@ -463,11 +492,15 @@ export function App() {
         return;
       }
       // If not cached on server yet, trigger live analysis under the same sequence lock
-      await handleAnalyzeRepo(`${summary.owner}/${summary.repo}`);
+      await handleAnalyzeRepo(`${summary.owner}/${summary.repo}`, false, false, false, {
+        title: summary.title.default,
+        language: summary.primaryLanguage,
+      });
     } finally {
       if (reqId === requestIdRef.current) {
         abortControllerRef.current = null;
         setIsAnalyzing(false);
+        setGeneratingTarget(null);
       }
     }
   };
@@ -476,12 +509,14 @@ export function App() {
     url: string,
     useIllustrativeFallback = false,
     forceRefresh = false,
-    allowPrivateConsent = false
+    allowPrivateConsent = false,
+    previewHint?: AnalyzePreviewHint
   ) => {
     cancelPendingBookRequest();
     const reqId = ++requestIdRef.current;
     const controller = new AbortController();
     abortControllerRef.current = controller;
+    setGeneratingTarget(parseTargetFromRepoInput(url, previewHint));
     setIsAnalyzing(true);
     setAnalyzeFailure(null);
     try {
@@ -520,6 +555,7 @@ export function App() {
       if (reqId === requestIdRef.current) {
         abortControllerRef.current = null;
         setIsAnalyzing(false);
+        setGeneratingTarget(null);
       }
     }
   };
@@ -711,7 +747,13 @@ export function App() {
           </div>
         </div>
       )}
-      {isAnalyzing && <BookGeneratingModal readingLanguage={readingLanguage} />}
+      {isAnalyzing && (
+        <BookGeneratingModal
+          readingLanguage={readingLanguage}
+          target={generatingTarget}
+          onCancel={cancelPendingBookRequest}
+        />
+      )}
     </>
   );
 
@@ -896,7 +938,7 @@ export function App() {
         onChangeTheme={setLibraryTheme}
         onChangeReadingLanguage={setReadingLanguage}
         onSelectBook={(b, rect) => void handleSelectBook(b, rect)}
-        onAnalyzeRepo={(url, fallback) => handleAnalyzeRepo(url, fallback)}
+        onAnalyzeRepo={(url, fallback, hint) => handleAnalyzeRepo(url, fallback, false, false, hint)}
         onShareLibrary={() => void handleShareLibrary()}
         onLoadMyGitHubShelf={handleLoadMyGitHubShelf}
         onExploreProfileShelf={handleExploreProfileShelf}
