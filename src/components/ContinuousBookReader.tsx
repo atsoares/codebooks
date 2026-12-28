@@ -4,11 +4,35 @@ import { canExportBookAsPdf, exportBookAsClientPdf } from '../lib/pdfExport';
 import {
   resolveLocalizedText,
   type EditorialBookPart,
+  type EvidenceReference,
   type ReadingPerspective,
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
+import { DiagramCard } from './DiagramCard';
 import type { PageMarginInsight } from './EditorialPageView';
+
+function formatEvidenceLabel(ev: EvidenceReference): string {
+  if (ev.lineRange && ev.lineRange.start > 0 && !/:L\d+/.test(ev.label)) {
+    const suffix =
+      ev.lineRange.end > ev.lineRange.start
+        ? `:L${ev.lineRange.start}-L${ev.lineRange.end}`
+        : `:L${ev.lineRange.start}`;
+    return `${ev.label}${suffix}`;
+  }
+  return ev.label;
+}
+
+function formatEvidenceUrl(ev: EvidenceReference): string {
+  if (ev.lineRange && ev.lineRange.start > 0 && !/#L\d+/.test(ev.url)) {
+    const hash =
+      ev.lineRange.end > ev.lineRange.start
+        ? `#L${ev.lineRange.start}-L${ev.lineRange.end}`
+        : `#L${ev.lineRange.start}`;
+    return `${ev.url}${hash}`;
+  }
+  return ev.url;
+}
 
 interface ContinuousBookReaderProps {
   book: StoryBook;
@@ -385,6 +409,15 @@ export function ContinuousBookReader({
                     </div>
                   )}
 
+                  {/* Deterministic Architecture / Execution Flow Diagram */}
+                  {page.diagram && (
+                    <DiagramCard
+                      diagram={page.diagram}
+                      readingLanguage={readingLanguage}
+                      allowExternalLinks={isPublicLinksAllowed}
+                    />
+                  )}
+
                   {/* Architecture Flow Strip */}
                   {page.architectureFlow && page.architectureFlow.length > 0 && (
                     <div className="cb-ebook-flow-box">
@@ -522,16 +555,16 @@ export function ContinuousBookReader({
                         isPublicLinksAllowed && isSafeHttpUrl(ev.url) ? (
                           <a
                             key={ev.id}
-                            href={ev.url}
+                            href={formatEvidenceUrl(ev)}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="cb-ebook-evidence-link"
                           >
-                            ↗ {ev.label}
+                            ↗ {formatEvidenceLabel(ev)}
                           </a>
                         ) : (
                           <span key={ev.id} className="cb-ebook-evidence-link">
-                            · {ev.label}
+                            · {formatEvidenceLabel(ev)}
                           </span>
                         )
                       )}

@@ -428,3 +428,149 @@
   overflow-wrap: anywhere;
   word-break: break-word;
 }
+
+
+/* --- Deterministic Architecture Diagram Card (P0) --- */
+.ds-diagram-card {
+  margin: 22px 0;
+  padding: 18px 20px;
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-border-subtle);
+  background: var(--ds-paper-surface);
+}
+
+.ds-diagram-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.ds-diagram-eyebrow {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ds-accent-gold);
+  margin-bottom: 4px;
+}
+
+.ds-diagram-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ds-ink-primary);
+}
+
+.ds-diagram-toggle {
+  padding: 5px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.ds-diagram-layers {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ds-diagram-layer {
+  padding: 10px 12px;
+  border-radius: var(--ds-radius-sm);
+  border: 1px solid var(--ds-border-subtle);
+  background: var(--ds-paper-sheet);
+}
+
+.ds-diagram-layer-label {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ds-ink-muted);
+  margin-bottom: 8px;
+}
+
+.ds-diagram-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ds-diagram-node {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: var(--ds-radius-sm);
+  border: 1px solid var(--ds-border-strong);
+  background: var(--ds-paper-surface);
+  color: var(--ds-ink-primary);
+  font-size: 12.5px;
+  text-decoration: none;
+}
+
+.ds-diagram-node.is-link:hover {
+  border-color: var(--ds-accent-gold);
+  background: var(--ds-accent-gold-soft);
+}
+
+.ds-diagram-node-label {
+  font-weight: 600;
+}
+
+.ds-diagram-node-sub {
+  font-size: 11px;
+  color: var(--ds-ink-muted);
+}
+
+.ds-diagram-edges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--ds-border-subtle);
+}
+
+.ds-diagram-edge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-paper-muted);
+  color: var(--ds-ink-secondary);
+  font-size: 11.5px;
+}
+
+.ds-diagram-edge-arrow {
+  color: var(--ds-accent-gold);
+  font-weight: 700;
+}
+
+.ds-diagram-edge-tag {
+  font-style: normal;
+  font-size: 10.5px;
+  color: var(--ds-ink-muted);
+}
+
+.ds-diagram-caption {
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--ds-ink-muted);
+}
+
+.ds-diagram-mermaid-panel {
+  margin-top: 12px;
+}
+
+.ds-diagram-mermaid-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ds-ink-muted);
+  margin-bottom: 6px;
+}

@@ -21,6 +21,10 @@ import {
   type CausalArc,
 } from './causalGraph';
 import {
+  buildRepositoryKnowledgeModel,
+} from './codeIntelligence';
+import { compileRepositoryDiagrams } from './diagramCompiler';
+import {
   EDITORIAL_COPY,
   toLocalizedText,
   translateSourceInvestigatedToPtBr,
@@ -62,27 +66,40 @@ function trimFit(text: string, max: number): string {
   return `${safe.replace(/[,;:.-]+$/, '')}…`;
 }
 
+function parseLineRangeFromUrl(url: string): { start: number; end: number } | undefined {
+  const m = url.match(/#L(\d+)(?:-L(\d+))?$/);
+  if (!m) return undefined;
+  const start = Number(m[1]);
+  const end = m[2] ? Number(m[2]) : start;
+  if (!Number.isFinite(start) || start <= 0) return undefined;
+  return { start, end: Math.max(start, end) };
+}
+
 function toEvidenceRefs(discovery: DiscoveryItem): EvidenceReference[] {
-  return discovery.evidence.slice(0, 4).map((ev) => ({
-    id: ev.id,
-    kind:
-      ev.sourceType === 'pull_request'
-        ? 'pull_request'
-        : ev.sourceType === 'issue'
-          ? 'issue'
-          : ev.sourceType === 'release'
-            ? 'release'
-            : ev.sourceType === 'commit'
-              ? 'commit'
-              : ev.sourceType === 'contributor'
-                ? 'contributor'
-                : 'repository',
-    label: ev.identifier,
-    url: ev.url,
-    date: ev.date,
-    classification: ev.role === 'direct' ? 'verified_fact' : 'evidence_interpretation',
-    note: lt(ev.proves),
-  }));
+  return discovery.evidence.slice(0, 4).map((ev) => {
+    const lineRange = ev.lineRange ?? parseLineRangeFromUrl(ev.url);
+    return {
+      id: ev.id,
+      kind:
+        ev.sourceType === 'pull_request'
+          ? 'pull_request'
+          : ev.sourceType === 'issue'
+            ? 'issue'
+            : ev.sourceType === 'release'
+              ? 'release'
+              : ev.sourceType === 'commit'
+                ? 'commit'
+                : ev.sourceType === 'contributor'
+                  ? 'contributor'
+                  : 'repository',
+      label: ev.identifier,
+      url: ev.url,
+      date: ev.date,
+      ...(lineRange ? { lineRange } : {}),
+      classification: ev.role === 'direct' ? 'verified_fact' : 'evidence_interpretation',
+      note: lt(ev.proves),
+    };
+  });
 }
 
 function mapCategoryToEditorialPart(category: string, title: string): EditorialBookPart {
@@ -705,6 +722,10 @@ export function composePerspectiveEdition(
   const hasFrontContributorsPage = eligibleChapterCount > TOC_PER_PAGE;
 
   const causalGraph = buildRepositoryCausalGraph(dataset);
+  const knowledgeModel = buildRepositoryKnowledgeModel(dataset);
+  const compiledDiagrams = compileRepositoryDiagrams(dataset, knowledgeModel);
+  let attachedLayeredDiagram = false;
+  let attachedExecutionDiagram = false;
   const usedCausalArcIds = new Set<string>();
   const closingComments = dataset.closedUnmergedComments ?? [];
 
@@ -760,6 +781,27 @@ export function composePerspectiveEdition(
       assignedArc,
       closingComments
     );
+
+    // Attach deterministically compiled, syntax-validated diagrams to the most relevant content page
+    const targetContentPage = pages.find(
+      (p) => p.layout === 'technical' || p.layout === 'narrative' || p.layout === 'decision'
+    );
+    if (targetContentPage) {
+      const isExecutionChapter =
+        discovery.knowledgeUnitMeta?.benchmarkQuestion === 'Q2' ||
+        discovery.mechanismDossier?.kind === 'orchestration_pipeline';
+      if (isExecutionChapter && compiledDiagrams.executionFlow && !attachedExecutionDiagram) {
+        targetContentPage.diagram = compiledDiagrams.executionFlow;
+        attachedExecutionDiagram = true;
+      } else if (!attachedLayeredDiagram && compiledDiagrams.layeredArchitecture) {
+        targetContentPage.diagram = compiledDiagrams.layeredArchitecture;
+        attachedLayeredDiagram = true;
+      } else if (!attachedExecutionDiagram && compiledDiagrams.executionFlow && !targetContentPage.diagram) {
+        targetContentPage.diagram = compiledDiagrams.executionFlow;
+        attachedExecutionDiagram = true;
+      }
+    }
+
     chapterGroups.push({ chapter: storyChapter, pages });
   }
 

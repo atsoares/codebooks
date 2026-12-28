@@ -117,6 +117,7 @@ export interface ProvenanceRef {
   kind: 'source_file' | 'test_file' | 'arch_doc' | 'commit' | 'pull_request' | 'manifest';
   identifier: string;
   url: string;
+  lineRange?: { start: number; end: number };
 }
 
 export interface KnowledgeClaim {
@@ -167,20 +168,36 @@ export interface RepositoryKnowledgeGraph {
   questionCoverage: Record<'Q1' | 'Q2' | 'Q3' | 'Q4' | 'Q5' | 'Q6' | 'Q7', 'verified' | 'partial' | 'missing'>;
 }
 
-function blobUrl(dataset: RawGitHubDataset, filePath: string): string {
+function blobUrl(
+  dataset: RawGitHubDataset,
+  filePath: string,
+  lineRange?: { start: number; end: number }
+): string {
   const branch = dataset.repo.default_branch || 'main';
-  return `${dataset.repo.html_url}/blob/${branch}/${encodeURI(filePath)}`;
+  const base = `${dataset.repo.html_url}/blob/${branch}/${encodeURI(filePath)}`;
+  if (lineRange && lineRange.start > 0) {
+    return lineRange.end > lineRange.start
+      ? `${base}#L${lineRange.start}-L${lineRange.end}`
+      : `${base}#L${lineRange.start}`;
+  }
+  return base;
 }
 
 function fileRef(
   dataset: RawGitHubDataset,
   filePath: string,
-  kind: ProvenanceRef['kind'] = 'source_file'
+  kind: ProvenanceRef['kind'] = 'source_file',
+  lineRange?: { start: number; end: number }
 ): ProvenanceRef {
+  const label =
+    lineRange && lineRange.start > 0
+      ? `${filePath}:L${lineRange.start}${lineRange.end > lineRange.start ? `-L${lineRange.end}` : ''}`
+      : filePath;
   return {
     kind,
-    identifier: filePath,
-    url: blobUrl(dataset, filePath),
+    identifier: label,
+    url: blobUrl(dataset, filePath, lineRange),
+    ...(lineRange && lineRange.start > 0 ? { lineRange } : {}),
   };
 }
 
@@ -221,7 +238,14 @@ export function buildRepositoryKnowledgeGraph(
           statementEn: `MCP tool \`${tool.nameOrPath}\` (${tool.filePath})${callsStr}.`,
           statementPt: `Tool MCP \`${tool.nameOrPath}\` (${tool.filePath})${callsPt}.`,
           confidence: 'verified_ast',
-          provenance: [fileRef(dataset, tool.filePath)],
+          provenance: [
+            fileRef(
+              dataset,
+              tool.filePath,
+              'source_file',
+              tool.startLine ? { start: tool.startLine, end: tool.endLine ?? tool.startLine } : undefined
+            ),
+          ],
         });
       }
     }
@@ -244,7 +268,16 @@ export function buildRepositoryKnowledgeGraph(
           statementEn: `HTTP surface \`${prefix}/*\` (${routes.length} route(s)): ${sample}.`,
           statementPt: `Superfície HTTP \`${prefix}/*\` (${routes.length} rota(s)): ${sample}.`,
           confidence: 'verified_ast',
-          provenance: [fileRef(dataset, routes[0].filePath)],
+          provenance: [
+            fileRef(
+              dataset,
+              routes[0].filePath,
+              'source_file',
+              routes[0].startLine
+                ? { start: routes[0].startLine, end: routes[0].endLine ?? routes[0].startLine }
+                : undefined
+            ),
+          ],
         });
       }
     }
@@ -300,7 +333,11 @@ export function buildRepositoryKnowledgeGraph(
         statementEn: `\`${cf.orchestratorFunction}(${cf.params.join(', ')})\` in \`${cf.orchestratorFile}\` executes: ${chain}.`,
         statementPt: `\`${cf.orchestratorFunction}(${cf.params.join(', ')})\` em \`${cf.orchestratorFile}\` executa: ${chain}.`,
         confidence: 'verified_ast',
-        provenance: files.slice(0, 5).map((f) => fileRef(dataset, f)),
+        provenance: files.slice(0, 5).map((f) =>
+          f === cf.orchestratorFile && cf.startLine
+            ? fileRef(dataset, f, 'source_file', { start: cf.startLine, end: cf.endLine ?? cf.startLine })
+            : fileRef(dataset, f)
+        ),
       };
     });
 
@@ -371,7 +408,14 @@ export function buildRepositoryKnowledgeGraph(
       statementEn: `\`${sym.name}(${(sym.paramTypes ?? []).join(', ')}) → ${sym.returnType}\` in \`${mod.filePath}\`${sym.docSummary ? ` — ${sym.docSummary}` : ''}.`,
       statementPt: `\`${sym.name}(${(sym.paramTypes ?? []).join(', ')}) → ${sym.returnType}\` em \`${mod.filePath}\`${sym.docSummary ? ` — ${sym.docSummary}` : ''}.`,
       confidence: 'verified_ast',
-      provenance: [fileRef(dataset, mod.filePath)],
+      provenance: [
+        fileRef(
+          dataset,
+          mod.filePath,
+          'source_file',
+          sym.startLine ? { start: sym.startLine, end: sym.endLine ?? sym.startLine } : undefined
+        ),
+      ],
     }));
 
     units.push({
