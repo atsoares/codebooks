@@ -759,11 +759,28 @@ export function composePerspectiveEdition(
       usedCausalArcIds.add(assignedArc.id);
     }
 
+    const quickEn = trimFit(
+      discovery.perspectiveRelevance[perspective]?.angle ||
+        discovery.discoverySummary ||
+        planned.introduction.default,
+      190
+    );
+    const quickPt = trimFit(translateEditorialStringToPtBr(quickEn), 205);
+    const guidedEn = trimFit(discovery.discoverySummary || planned.introduction.default, 280);
+    const guidedPt = trimFit(translateEditorialStringToPtBr(guidedEn), 300);
+
     const storyChapter: StoryChapter = {
       id: planned.id,
       number: sequentialNumber,
       title: planned.title,
       introduction: planned.introduction,
+      quickTakeaway: bilingual(quickEn, quickPt),
+      guidedSummary: bilingual(guidedEn, guidedPt),
+      estimatedMinutes: {
+        quick: 1,
+        guided: Math.max(2, Math.min(5, Math.ceil(discovery.evidence.length * 0.8))),
+        deep: Math.max(5, Math.min(12, discovery.evidence.length * 2)),
+      },
       period: planned.period,
       category: discovery.category,
       evidenceCount: discovery.evidence.length,

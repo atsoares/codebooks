@@ -16,6 +16,7 @@ import { buildEditorialBookPlan } from '../editorial/planningEngine';
 import { classifyRepositoryArchetype } from '../editorial/repositoryArchetype';
 import { translateEditorialStringToPtBr } from '../editorial/ptBrEditorial';
 import { evaluateBookQuality } from '../editorial/qualityGate';
+import { buildRealityCheckProfile } from '../editorial/realityCheckEngine';
 import type { RawGitHubDataset } from './githubClient';
 
 const lt = (text: string): LocalizedText => ({ default: text });
@@ -409,6 +410,7 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
   const ptSubtitle = repo.description?.trim()
     ? translateEditorialStringToPtBr(subtitle)
     : `Arquitetura, trade-offs e histórico verificado de ${owner}/${repoName}.`;
+  const realityCheck = buildRealityCheckProfile(dataset);
 
   return {
     id: `${owner.toLowerCase()}-${repoName.toLowerCase()}`,
@@ -443,6 +445,7 @@ export function generateStoryBookFromLiveGitHub(dataset: RawGitHubDataset): Stor
       generatedAt: new Date().toISOString(),
     },
     qualityReport,
+    realityCheck,
     limitations: limitations.map((l) => lt(l)),
     evidenceSummary: {
       commitsAnalyzed: dataset.gitArchive?.totalCommits ?? commits.length,
