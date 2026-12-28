@@ -4,6 +4,8 @@ import type {
   EditorialDiscoveryCatalog,
 } from '../../src/types/editorial';
 import { resolveLocalizedText, type PerspectiveEdition } from '../../src/types/storybook';
+import { isTestOrFixturePath } from './codeIntelligence';
+import { validateArchitectureDiagramIR } from './diagramCompiler';
 
 const GENERIC_FILLER_PATTERNS = [
   /has attracted significant community interest/i,
@@ -86,21 +88,91 @@ export function evaluateBookQuality(
   const distinctQuestionsCovered = new Set(
     knowledgeDiscoveries.map((d) => d.knowledgeUnitMeta!.benchmarkQuestion)
   ).size;
-  const technicalPassed =
+
+  // P0 Grounding & Diagram Hygiene Checks:
+  // 1. Flag runtime architectureFlow steps that leak test/fixture paths (e.g., `test/app.js`).
+  const leakedTestFlowStep = edition.pages
+    .filter((p) => Boolean(p.chapterId))
+    .flatMap((p) => p.architectureFlow ?? [])
+    .find((step) => isTestOrFixturePath(step.replace(/[`'"]/g, '').trim()));
+
+  // 2. Validate any compiled ArchitectureDiagramIR attached to pages.
+  const diagramPages = edition.pages.filter((p) => Boolean(p.diagram));
+  const invalidDiagramError = diagramPages
+    .map((p) => validateArchitectureDiagramIR(p.diagram!))
+    .find((res) => !res.valid)?.errors[0];
+
+  // 3. Catch overly shallow books (e.g., <=2 chapters, <650 words, 0 diagrams, 0 internal file citations)
+  // so a superficial README-only summary cannot score 100/100.
+  const chapterContentPages = edition.pages.filter(
+    (p) => Boolean(p.chapterId) && p.layout !== 'chapter-opening'
+  );
+  const chapterWordCount = chapterContentPages
+    .flatMap((p) => [
+      resolveLocalizedText(p.headline),
+      resolveLocalizedText(p.lead),
+      ...(p.body ?? []).map((b) => resolveLocalizedText(b)),
+    ])
+    .join(' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean).length;
+
+  const distinctInternalChapterFiles = new Set(
+    chapterContentPages
+      .flatMap((p) => p.evidence)
+      .filter((ev) => /\/blob\/[^/]+\/.+/.test(ev.url) && !/readme\.md/i.test(ev.url))
+      .map((ev) => ev.url.replace(/#L\d+(?:-L\d+)?$/, ''))
+  ).size;
+
+  const isSuperficialShallowBook =
+    edition.chapters.length <= 2 &&
+    chapterWordCount < 650 &&
+    diagramPages.length === 0 &&
+    distinctInternalChapterFiles === 0;
+
+  if (knowledgeDiscoveries.length > 0 && diagramPages.length === 0) {
+    warnings.push(
+      'Source modules were analyzed into Knowledge Units, but no compiled ArchitectureDiagramIR was attached.'
+    );
+  }
+
+  const baseTechnicalPassed =
     knowledgeDiscoveries.length > 0
       ? distinctQuestionsCovered >= 2 && technicalEvidenceCount >= 2
       : technicalEvidenceCount >= 2;
+
+  const technicalPassed =
+    baseTechnicalPassed &&
+    !leakedTestFlowStep &&
+    !invalidDiagramError &&
+    !isSuperficialShallowBook;
+
   checks.push({
     dimension: 'technical',
     passed: technicalPassed,
-    summary: technicalPassed
-      ? knowledgeDiscoveries.length > 0
-        ? `${distinctQuestionsCovered}/7 comprehension benchmark questions backed by ${technicalEvidenceCount} verified technical artifacts.`
-        : `${technicalEvidenceCount} technical artifacts cited across ${sourcesInvestigated.length || 'multiple'} investigated sources.`
-      : 'Limited technical mechanism grounding; relies mostly on high-level metadata.',
+    summary: leakedTestFlowStep
+      ? `Runtime architecture flow leaked a test/fixture path ("${leakedTestFlowStep}").`
+      : invalidDiagramError
+        ? `Compiled architecture diagram failed deterministic validation: ${invalidDiagramError}`
+        : isSuperficialShallowBook
+          ? `Book is too shallow for full technical approval (${edition.chapters.length} chapter(s), ${chapterWordCount} words, 0 diagrams, 0 internal source file citations).`
+          : technicalPassed
+            ? knowledgeDiscoveries.length > 0
+              ? `${distinctQuestionsCovered}/7 comprehension benchmark questions backed by ${technicalEvidenceCount} verified technical artifacts${diagramPages.length > 0 ? ` and ${diagramPages.length} validated diagram(s)` : ''}.`
+              : `${technicalEvidenceCount} technical artifacts cited across ${sourcesInvestigated.length || 'multiple'} investigated sources${diagramPages.length > 0 ? ` with ${diagramPages.length} validated diagram(s)` : ''}.`
+            : 'Limited technical mechanism grounding; relies mostly on high-level metadata.',
   });
   if (!technicalPassed) {
-    warnings.push('Technical grounding is thin — insufficient verified mechanisms or technical artifacts.');
+    warnings.push(
+      leakedTestFlowStep
+        ? `Technical check flagged test/fixture path "${leakedTestFlowStep}" inside a runtime flow.`
+        : invalidDiagramError
+          ? `Technical check flagged invalid compiled diagram: ${invalidDiagramError}`
+          : isSuperficialShallowBook
+            ? 'Technical check flagged superficial book depth (<=2 chapters, <650 words, 0 diagrams, 0 internal file links).'
+            : 'Technical grounding is thin — insufficient verified mechanisms or technical artifacts.'
+    );
   }
 
   // 3. Educational & Didactic Quality:

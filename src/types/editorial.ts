@@ -62,6 +62,7 @@ export interface DiscoveryEvidenceItem {
   identifier: string;
   url: string;
   date?: string;
+  lineRange?: { start: number; end: number };
   author?: string;
   summary: string;
   role: DiscoveryEvidenceRole;

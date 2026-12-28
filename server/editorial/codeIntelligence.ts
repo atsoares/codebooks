@@ -22,6 +22,8 @@ export interface ExportedSymbolInfo {
   paramTypes?: string[];
   returnType?: string;
   docSummary?: string;
+  startLine?: number;
+  endLine?: number;
 }
 
 export interface ExposedSurface {
@@ -30,6 +32,8 @@ export interface ExposedSurface {
   nameOrPath: string;
   filePath: string;
   invokedSymbols: string[];
+  startLine?: number;
+  endLine?: number;
 }
 
 export interface ValidationSchemaInfo {
@@ -74,6 +78,8 @@ export interface VerifiedCallFlow {
   steps: CallFlowStep[];
   conditionalGuards: string[];
   confidence: 'verified_call_flow';
+  startLine?: number;
+  endLine?: number;
 }
 
 export interface AnalyzedSourceModule {
@@ -251,6 +257,12 @@ function analyzeTypeScriptFile(
     ts.canHaveModifiers(node) &&
     Boolean(ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.AsyncKeyword));
 
+  const getLineRange = (node: ts.Node): { startLine: number; endLine: number } => {
+    const start = sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+    const end = sf.getLineAndCharacterOfPosition(node.getEnd()).line + 1;
+    return { startLine: start, endLine: Math.max(start, end) };
+  };
+
   // Pass 1: Collect imports & exports
   for (const stmt of sf.statements) {
     if (ts.isImportDeclaration(stmt) && ts.isStringLiteral(stmt.moduleSpecifier)) {
@@ -295,24 +307,28 @@ function analyzeTypeScriptFile(
           .slice(0, 4),
         returnType: stmt.type ? stmt.type.getText(sf).slice(0, 60) : undefined,
         docSummary: getNodeDoc(stmt),
+        ...getLineRange(stmt),
       });
     } else if (ts.isClassDeclaration(stmt) && stmt.name && hasExportModifier(stmt)) {
       exportsList.push({
         name: stmt.name.text,
         kind: 'class',
         docSummary: getNodeDoc(stmt),
+        ...getLineRange(stmt),
       });
     } else if (ts.isInterfaceDeclaration(stmt) && hasExportModifier(stmt)) {
       exportsList.push({
         name: stmt.name.text,
         kind: 'interface',
         docSummary: getNodeDoc(stmt),
+        ...getLineRange(stmt),
       });
     } else if (ts.isTypeAliasDeclaration(stmt) && hasExportModifier(stmt)) {
       exportsList.push({
         name: stmt.name.text,
         kind: 'type',
         docSummary: getNodeDoc(stmt),
+        ...getLineRange(stmt),
       });
     } else if (ts.isVariableStatement(stmt) && hasExportModifier(stmt)) {
       for (const decl of stmt.declarationList.declarations) {
@@ -325,6 +341,7 @@ function analyzeTypeScriptFile(
             name: decl.name.text,
             kind: isFn ? 'function' : 'const',
             docSummary: getNodeDoc(stmt),
+            ...getLineRange(stmt),
           });
         }
       }
@@ -395,6 +412,7 @@ function analyzeTypeScriptFile(
 
     const distinctModules = new Set(steps.map((s) => s.targetModule).filter(Boolean));
     if (distinctModules.size >= 2) {
+      const range = getLineRange(body);
       callFlows.push({
         orchestratorFile: filePath,
         orchestratorFunction: fnName,
@@ -403,6 +421,7 @@ function analyzeTypeScriptFile(
         steps: steps.slice(0, 8),
         conditionalGuards: conditionalGuards.slice(0, 3),
         confidence: 'verified_call_flow',
+        ...range,
       });
     }
   };
@@ -573,9 +592,30 @@ function extractArchitectureDocSections(docs: RepoDocExcerpt[]): ArchitectureDoc
   return sections.slice(0, 8);
 }
 
-const TEST_FILE_CHECK_REGEX = /\.(test|spec)\.[a-z]+$|Tests?\.java$|_test\.(go|py|rs)$|(^|\/)test_[^/]+\.py$/i;
+const TEST_FILE_CHECK_REGEX =
+  /\.(test|spec)\.[a-z]+$|Tests?\.java$|_test\.(go|py|rs)$|(^|\/)test_[^/]+\.py$|(^|\/)(__tests__|test|tests|spec|specs)\//i;
+
+const NON_RUNTIME_FIXTURE_REGEX = /(^|\/)(__mocks__|fixtures|examples|benchmarks)\//i;
+
+/**
+ * Identifies test, spec, fixture, or example paths that must NEVER be treated
+ * as production runtime entrypoints or HTTP/MCP execution flows.
+ */
+export function isTestOrFixturePath(filePath: string): boolean {
+  return TEST_FILE_CHECK_REGEX.test(filePath) || NON_RUNTIME_FIXTURE_REGEX.test(filePath);
+}
+
+function lineNumberAtOffset(source: string, index: number): number {
+  if (index <= 0) return 1;
+  let line = 1;
+  for (let i = 0; i < index && i < source.length; i++) {
+    if (source.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
 
 function extractExposedSurfaces(filePath: string, source: string, importedNames: Set<string>): ExposedSurface[] {
+  if (isTestOrFixturePath(filePath)) return [];
   const surfaces: ExposedSurface[] = [];
   const seen = new Set<string>();
 
@@ -587,6 +627,7 @@ function extractExposedSurfaces(filePath: string, source: string, importedNames:
     const key = `http:${method}:${path}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    const startLine = lineNumberAtOffset(source, m.index ?? 0);
     const window = source.slice(m.index ?? 0, (m.index ?? 0) + 1800);
     const invoked = Array.from(importedNames).filter((name) =>
       new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`).test(window)
@@ -597,6 +638,8 @@ function extractExposedSurfaces(filePath: string, source: string, importedNames:
       nameOrPath: path,
       filePath,
       invokedSymbols: invoked.slice(0, 6),
+      startLine,
+      endLine: startLine + 8,
     });
   }
 
@@ -607,6 +650,7 @@ function extractExposedSurfaces(filePath: string, source: string, importedNames:
     const key = `mcp:${toolName}`;
     if (seen.has(key)) continue;
     seen.add(key);
+    const startLine = lineNumberAtOffset(source, m.index ?? 0);
     const window = source.slice(m.index ?? 0, (m.index ?? 0) + 1200);
     const invoked = Array.from(importedNames).filter((name) =>
       new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\(`).test(window)
@@ -616,6 +660,8 @@ function extractExposedSurfaces(filePath: string, source: string, importedNames:
       nameOrPath: toolName,
       filePath,
       invokedSymbols: invoked.slice(0, 5),
+      startLine,
+      endLine: startLine + 8,
     });
   }
 
@@ -700,6 +746,10 @@ export function buildRepositoryKnowledgeModel(dataset: RawGitHubDataset): Reposi
     if (TEST_FILE_CHECK_REGEX.test(filePath)) {
       const guarantee = extractTestGuarantees(filePath, source);
       if (guarantee) testGuarantees.push(guarantee);
+      continue;
+    }
+
+    if (NON_RUNTIME_FIXTURE_REGEX.test(filePath)) {
       continue;
     }
 

@@ -51,8 +51,37 @@ export interface EvidenceReference {
   label: string;
   url: string;
   date?: string;
+  /** Optional 1-indexed source line range (e.g. file:L12-L45) for direct code anchoring. */
+  lineRange?: { start: number; end: number };
   classification: EvidenceClassification;
   note?: LocalizedText;
+}
+
+export type DiagramLayerKind = 'entry' | 'core' | 'data' | 'infra' | 'external';
+
+export interface DiagramNodeIR {
+  id: string;
+  label: string;
+  sublabel?: string;
+  layer: DiagramLayerKind;
+  filePath?: string;
+  url?: string;
+}
+
+export interface DiagramEdgeIR {
+  from: string;
+  to: string;
+  label?: string;
+}
+
+export interface ArchitectureDiagramIR {
+  kind: 'layered_architecture' | 'execution_flow';
+  title: LocalizedText;
+  caption: LocalizedText;
+  nodes: DiagramNodeIR[];
+  edges: DiagramEdgeIR[];
+  /** Deterministically compiled & syntax-validated Mermaid flowchart source. */
+  mermaidCode: string;
 }
 
 export type EditorialBookPart = 'architecture' | 'features' | 'decisions' | 'gotchas';
@@ -206,6 +235,7 @@ export interface StoryPage {
   lead?: LocalizedText;
   body?: LocalizedText[];
   architectureFlow?: string[];
+  diagram?: ArchitectureDiagramIR;
   editorialCallouts?: EditorialCallout[];
   pullQuote?: {
     text: string;
