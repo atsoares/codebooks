@@ -5,12 +5,14 @@ import {
   resolveLocalizedText,
   type EditorialBookPart,
   type EvidenceReference,
+  type ReadingDepth,
   type ReadingPerspective,
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
 import { DiagramCard } from './DiagramCard';
 import type { PageMarginInsight } from './EditorialPageView';
+import { RealityCheckCard } from './RealityCheckCard';
 
 function formatEvidenceLabel(ev: EvidenceReference): string {
   if (ev.lineRange && ev.lineRange.start > 0 && !/:L\d+/.test(ev.label)) {
@@ -114,7 +116,29 @@ export function ContinuousBookReader({
   const [activeChapterId, setActiveChapterId] = useState<string | null>(
     edition.chapters[0]?.id ?? null
   );
+  const [readingDepth, setReadingDepth] = useState<ReadingDepth>('guided');
   const [showMobileToc, setShowMobileToc] = useState(false);
+
+  const handleDepthChange = (nextDepth: ReadingDepth, targetChapterId?: string) => {
+    const anchorChapterId = targetChapterId ?? activeChapterId;
+    setReadingDepth(nextDepth);
+    if (anchorChapterId) {
+      setActiveChapterId(anchorChapterId);
+      window.requestAnimationFrame(() => {
+        const el =
+          document.getElementById(`pdf-ch-${anchorChapterId}`) ??
+          document.getElementById(`quick-ch-${anchorChapterId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+  };
+
+  const primaryDiagram = useMemo(
+    () => edition.pages.find((p) => Boolean(p.diagram))?.diagram ?? null,
+    [edition.pages]
+  );
   const [showPdfGate, setShowPdfGate] = useState(false);
   const [redactUrls, setRedactUrls] = useState(Boolean(book.isPrivate || book.isRedactedShare));
   const [includeWatermark, setIncludeWatermark] = useState(
@@ -288,6 +312,32 @@ export function ContinuousBookReader({
                 {isPt ? 'capítulos' : 'chapters'}
               </span>
             )}
+
+            <div
+              className="ds-depth-switcher"
+              role="tablist"
+              aria-label={isPt ? 'Profundidade de leitura' : 'Reading depth'}
+            >
+              {(
+                [
+                  { id: 'quick', labelEn: 'Quick · 5 min', labelPt: 'Rápido · 5 min' },
+                  { id: 'guided', labelEn: 'Guided · 20–30 min', labelPt: 'Guiado · 20–30 min' },
+                  { id: 'deep', labelEn: 'Deep Technical', labelPt: 'Técnico Profundo' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={readingDepth === opt.id}
+                  className={`ds-pill ds-depth-tab ${readingDepth === opt.id ? 'is-active' : ''}`}
+                  onClick={() => handleDepthChange(opt.id)}
+                >
+                  {isPt ? opt.labelPt : opt.labelEn}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               className={`pdf-export-btn ${book.isPrivate ? 'is-private' : ''}`}
@@ -330,8 +380,78 @@ export function ContinuousBookReader({
               )}
             </header>
 
-            {/* Continuous Editorial Sections */}
-            {streamPages.map(({ page, idx }) => {
+            {/* Deterministic Reality Check & Practical Literacy Card */}
+            {book.realityCheck && (
+              <RealityCheckCard
+                key={`${book.id}-${readingDepth}`}
+                profile={book.realityCheck}
+                readingLanguage={readingLanguage}
+                defaultExpanded={readingDepth === 'quick'}
+              />
+            )}
+
+            {/* Quick Understanding (5 min) Executive View */}
+            {readingDepth === 'quick' ? (
+              <div className="ds-quick-view">
+                {primaryDiagram && (
+                  <DiagramCard
+                    diagram={primaryDiagram}
+                    readingLanguage={readingLanguage}
+                    allowExternalLinks={isPublicLinksAllowed}
+                  />
+                )}
+                <div className="ds-quick-chapters">
+                  <h2 className="ds-quick-heading">
+                    {isPt
+                      ? 'Mapa Rápido dos Capítulos (5 minutos)'
+                      : '5-Minute Chapter Map'}
+                  </h2>
+                  {edition.chapters.map((ch) => (
+                    <article
+                      key={ch.id}
+                      id={`quick-ch-${ch.id}`}
+                      className="ds-quick-chapter-card"
+                    >
+                      <div className="ds-quick-chapter-top">
+                        <span className="ds-quick-chapter-num">
+                          {isPt ? `CAPÍTULO ${ch.number}` : `CHAPTER ${ch.number}`}
+                        </span>
+                        <span className="ds-quick-chapter-meta">
+                          {ch.evidenceCount} {isPt ? 'evidências' : 'sources'}
+                        </span>
+                      </div>
+                      <h3 className="ds-quick-chapter-title">
+                        {resolveLocalizedText(ch.title, readingLanguage)}
+                      </h3>
+                      <p className="ds-quick-chapter-takeaway">
+                        {resolveLocalizedText(
+                          ch.quickTakeaway ?? ch.introduction,
+                          readingLanguage
+                        )}
+                      </p>
+                      <div className="ds-quick-chapter-actions">
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-secondary ds-diagram-toggle"
+                          onClick={() => handleDepthChange('guided', ch.id)}
+                        >
+                          {isPt ? 'Explorar capítulo (Guiado) →' : 'Explore chapter (Guided) →'}
+                        </button>
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn-ghost ds-diagram-toggle"
+                          onClick={() => handleDepthChange('deep', ch.id)}
+                        >
+                          {isPt ? 'Ver técnico profundo →' : 'Open Deep Technical →'}
+                        </button>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </div>
+            ) : (
+            /* Continuous Editorial Sections (Guided & Deep Technical) */
+            streamPages.map(({ page, idx }) => {
               const insight = notesEnabled
                 ? (marginInsightsByPageIndex.get(idx) ?? null)
                 : null;
@@ -512,8 +632,8 @@ export function ContinuousBookReader({
                     </div>
                   )}
 
-                  {/* Code Snippet */}
-                  {page.codeSnippet && (
+                  {/* Code Snippet (highlighted in Deep Technical mode) */}
+                  {page.codeSnippet && readingDepth === 'deep' && (
                     <figure className="cb-ebook-code-figure">
                       <figcaption>{resolveLocalizedText(page.codeSnippet.caption, readingLanguage)}</figcaption>
                       <pre>
@@ -559,6 +679,7 @@ export function ContinuousBookReader({
                             target="_blank"
                             rel="noopener noreferrer"
                             className="cb-ebook-evidence-link"
+                            title={ev.note ? resolveLocalizedText(ev.note, readingLanguage) : undefined}
                           >
                             ↗ {formatEvidenceLabel(ev)}
                           </a>
@@ -570,9 +691,24 @@ export function ContinuousBookReader({
                       )}
                     </div>
                   )}
+
+                  {/* Expanded Evidence Notes in Deep Technical mode */}
+                  {readingDepth === 'deep' &&
+                    page.evidence.some((ev) => Boolean(ev.note)) && (
+                      <ul className="ds-deep-evidence-notes">
+                        {page.evidence
+                          .filter((ev) => Boolean(ev.note))
+                          .map((ev) => (
+                            <li key={`note-${ev.id}`}>
+                              <strong>{formatEvidenceLabel(ev)}:</strong>{' '}
+                              {resolveLocalizedText(ev.note, readingLanguage)}
+                            </li>
+                          ))}
+                      </ul>
+                    )}
                 </section>
               );
-            })}
+            }))}
           </article>
         </main>
       </div>

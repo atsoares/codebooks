@@ -22,6 +22,53 @@ export function resolveLocalizedText(
 
 export type ReadingPerspective = 'developer' | 'product';
 
+export type ReadingDepth = 'quick' | 'guided' | 'deep';
+
+export type ProjectReadinessKind =
+  | 'ready_application'
+  | 'cli_tool'
+  | 'developer_library'
+  | 'template_or_starter'
+  | 'experimental_script'
+  | 'documentation_or_spec';
+
+export interface RealityCheckExternalRequirement {
+  name: string;
+  kind: 'api_key' | 'cloud_account' | 'database' | 'oauth' | 'paid_service';
+  evidenceFile: string;
+}
+
+export interface RealityCheckDomainCaution {
+  severity: 'info' | 'caution';
+  domain:
+    | 'automation'
+    | 'health_medical'
+    | 'finance'
+    | 'security_privacy'
+    | 'legal_compliance'
+    | 'general';
+  message: LocalizedText;
+}
+
+export interface RealityCheckProfile {
+  /** 1. What the project actually does in plain language. */
+  whatItActuallyDoes: LocalizedText;
+  /** 2. Ready application vs CLI vs developer library vs experimental script. */
+  readinessKind: ProjectReadinessKind;
+  readinessExplanation: LocalizedText;
+  /** 3. Practical prerequisite skills needed to run or use it. */
+  requiredSkills: LocalizedText[];
+  /** 4. External accounts, API keys, databases, or services required. */
+  externalRequirements: RealityCheckExternalRequirement[];
+  /** 5. Observed cost signals (paid APIs, cloud infra, or free local execution). */
+  costSignals: LocalizedText[];
+  /** 6 & 8. Known limitations and what is NOT automated despite marketing claims. */
+  limitationsAndNotAutomated: LocalizedText[];
+  /** 7. Practical risks and domain-specific cautions (e.g., social automation, medical content). */
+  risksAndDomainCautions: RealityCheckDomainCaution[];
+  evidence: EvidenceReference[];
+}
+
 export type FuturePerspective =
   | ReadingPerspective
   | 'engineering-manager'
@@ -274,6 +321,11 @@ export interface StoryChapter {
   number: string; // e.g. "01"
   title: LocalizedText;
   introduction: LocalizedText;
+  /** 1-2 sentence scannable takeaway for Quick Understanding (5 min) mode. */
+  quickTakeaway?: LocalizedText;
+  /** Systemic overview for Guided Exploration (20-30 min) mode. */
+  guidedSummary?: LocalizedText;
+  estimatedMinutes?: { quick: number; guided: number; deep: number };
   period: string;
   category: string;
   evidenceCount: number;
@@ -359,6 +411,8 @@ export interface StoryBook {
     fallbackReason?: string;
   };
   qualityReport?: import('./editorial').BookQualityReport;
+  /** Deterministic practical literacy & reality-check assessment (P1). */
+  realityCheck?: RealityCheckProfile;
   limitations: LocalizedText[];
   evidenceSummary: {
     commitsAnalyzed: number;
