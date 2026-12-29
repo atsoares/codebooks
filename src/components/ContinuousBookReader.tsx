@@ -44,6 +44,8 @@ interface ContinuousBookReaderProps {
   isMobile: boolean;
   notesEnabled: boolean;
   initialPageNumber?: number;
+  initialDepth?: ReadingDepth;
+  initialChapterId?: string | null;
   marginInsightsByPageIndex: Map<number, PageMarginInsight>;
 }
 
@@ -101,24 +103,45 @@ export function ContinuousBookReader({
   isMobile,
   notesEnabled,
   initialPageNumber = 1,
+  initialDepth,
+  initialChapterId = null,
   marginInsightsByPageIndex,
 }: ContinuousBookReaderProps) {
   const isPt = readingLanguage === 'pt-BR';
   const edition = book.editions[perspective];
 
   useEffect(() => {
-    if (!initialPageNumber || initialPageNumber <= 1) return;
+    if (!initialPageNumber || initialPageNumber <= 1 || initialChapterId) return;
     const el = document.querySelector(`[data-pdf-page="${initialPageNumber}"]`);
     if (el) {
       el.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
-  }, [initialPageNumber, book.id]);
+  }, [initialPageNumber, initialChapterId, book.id]);
 
   const [activeChapterId, setActiveChapterId] = useState<string | null>(
-    edition.chapters[0]?.id ?? null
+    initialChapterId ?? edition.chapters[0]?.id ?? null
   );
-  const [readingDepth, setReadingDepth] = useState<ReadingDepth>('guided');
+  const [readingDepth, setReadingDepth] = useState<ReadingDepth>(initialDepth ?? 'guided');
   const [showMobileToc, setShowMobileToc] = useState(false);
+
+  useEffect(() => {
+    if (initialDepth) {
+      setReadingDepth(initialDepth);
+    }
+  }, [initialDepth]);
+
+  useEffect(() => {
+    if (!initialChapterId) return;
+    setActiveChapterId(initialChapterId);
+    window.requestAnimationFrame(() => {
+      const el =
+        document.getElementById(`pdf-ch-${initialChapterId}`) ??
+        document.getElementById(`quick-ch-${initialChapterId}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      }
+    });
+  }, [initialChapterId, book.id]);
 
   const handleDepthChange = (nextDepth: ReadingDepth, targetChapterId?: string) => {
     const anchorChapterId = targetChapterId ?? activeChapterId;
@@ -470,9 +493,21 @@ export function ContinuousBookReader({
                 ? (marginInsightsByPageIndex.get(idx) ?? null)
                 : null;
               const isChapterStart = page.layout === 'chapter-opening';
-              const eyebrowText = page.eyebrow
+              const rawEyebrowText = page.eyebrow
                 ? resolveLocalizedText(page.eyebrow, readingLanguage)
                 : '';
+              const eyebrowText =
+                isChapterStart && page.chapterNumber
+                  ? rawEyebrowText
+                      .replace(
+                        new RegExp(
+                          `\\s*[·•-]\\s*(?:chapter|cap[ií]tulo)\\s+0?${Number(page.chapterNumber)}\\s*$`,
+                          'i'
+                        ),
+                        ''
+                      )
+                      .trim()
+                  : rawEyebrowText;
               const headlineText = resolveLocalizedText(page.headline, readingLanguage);
               const leadText = page.lead ? resolveLocalizedText(page.lead, readingLanguage) : '';
 

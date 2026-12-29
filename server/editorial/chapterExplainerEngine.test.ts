@@ -145,4 +145,42 @@ describe('P2 — Deterministic 4-Lens Chapter Explainer ("Explain this chapter")
       expect(ch.explainer!.practicalExercise.steps.length).toBeGreaterThanOrEqual(2);
     }
   });
+
+  it('strips raw README emoji TOC bullet runs from simple and technical explanations', () => {
+    const discovery = {
+      id: 'disc-toc',
+      category: 'origins',
+      title: 'Core Mission',
+      discoverySummary:
+        '- 💡 What is RAGFlow? - 🎮 Get Started - 🔥 Latest Updates RAGFlow is an open-source RAG engine based on deep document understanding.',
+      evidence: [
+        {
+          id: 'ev-readme',
+          sourceType: 'readme',
+          identifier: 'infiniflow/ragflow#readme',
+          url: 'https://github.com/infiniflow/ragflow#readme',
+          summary: 'Repository README',
+          role: 'direct',
+          proves: 'Project mission statement.',
+          doesNotProve: '',
+        },
+      ],
+      perspectiveRelevance: {
+        developer: { relevant: true, angle: 'Deep document understanding engine.', score: 5 },
+        product: { relevant: true, angle: 'Open-source RAG platform.', score: 5 },
+      },
+    } as unknown as DiscoveryItem;
+
+    const explainer = buildChapterExplainer(
+      discovery,
+      { default: 'Core Mission', translations: { 'pt-BR': 'Missão Central' } },
+      'developer'
+    );
+
+    const simpleEn = resolveLocalizedText(explainer.simple, 'en');
+    const techEn = resolveLocalizedText(explainer.technical, 'en');
+    expect(simpleEn).not.toContain('💡');
+    expect(techEn).not.toContain('🎮');
+    expect(techEn).toContain('RAGFlow is an open-source RAG engine');
+  });
 });

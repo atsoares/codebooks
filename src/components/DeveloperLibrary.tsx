@@ -664,40 +664,42 @@ export function DeveloperLibrary({
             </div>
 
             <div className="cb-sort-controls" role="group" aria-label="Sort bookshelf">
-              {(
-                [
-                  ['recent', isPt ? 'Recentes' : 'Recent'],
-                  ['chronological', isPt ? 'Cronológico' : 'Chronological'],
-                  ['category', isPt ? 'Categoria' : 'Category'],
-                  ['custom', isPt ? 'Minha Ordem' : 'Custom'],
-                ] as Array<[SortMode, string]>
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  className={`cb-sort-chip ${sortMode === id ? 'is-active' : ''}`}
-                  aria-pressed={sortMode === id}
-                  onClick={() => setSortMode(id)}
-                >
-                  {label}
-                </button>
-              ))}
-              {hasAnyForks && (
-                <button
-                  type="button"
-                  className={`cb-sort-chip ${hideForks ? 'is-active' : ''}`}
-                  aria-pressed={hideForks}
-                  onClick={() => setHideForks((v) => !v)}
-                >
-                  {hideForks
-                    ? isPt
-                      ? 'Forks Ocultos'
-                      : 'Forks Hidden'
-                    : isPt
-                      ? 'Ocultar Forks'
-                      : 'Hide Forks'}
-                </button>
-              )}
+              <div className="cb-sort-chips-group">
+                {(
+                  [
+                    ['recent', isPt ? 'Recentes' : 'Recent'],
+                    ['chronological', isPt ? 'Cronológico' : 'Chronological'],
+                    ['category', isPt ? 'Categoria' : 'Category'],
+                    ['custom', isPt ? 'Minha Ordem' : 'Custom'],
+                  ] as Array<[SortMode, string]>
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`cb-sort-chip ${sortMode === id ? 'is-active' : ''}`}
+                    aria-pressed={sortMode === id}
+                    onClick={() => setSortMode(id)}
+                  >
+                    {label}
+                  </button>
+                ))}
+                {hasAnyForks && (
+                  <button
+                    type="button"
+                    className={`cb-sort-chip ${hideForks ? 'is-active' : ''}`}
+                    aria-pressed={hideForks}
+                    onClick={() => setHideForks((v) => !v)}
+                  >
+                    {hideForks
+                      ? isPt
+                        ? 'Forks Ocultos'
+                        : 'Forks Hidden'
+                      : isPt
+                        ? 'Ocultar Forks'
+                        : 'Hide Forks'}
+                  </button>
+                )}
+              </div>
               <div className="cb-shelf-view-toggle" role="group" aria-label={isPt ? 'Formato da estante' : 'Shelf display mode'}>
                 <button
                   type="button"
