@@ -487,6 +487,64 @@ function analyzeTypeScriptFile(
   };
 }
 
+function lineNumberAtOffset(source: string, index: number): number {
+  if (index <= 0) return 1;
+  let line = 1;
+  for (let i = 0; i < index && i < source.length; i++) {
+    if (source.charCodeAt(i) === 10) line += 1;
+  }
+  return line;
+}
+
+function estimateGenericBlockEndLine(
+  lines: string[],
+  startLine: number,
+  ext: string
+): number {
+  const maxEnd = Math.min(lines.length, startLine + 40);
+  const startIdx = Math.max(0, startLine - 1);
+  if (ext === 'py') {
+    const baseIndent = (lines[startIdx] ?? '').match(/^(\s*)/)?.[1].length ?? 0;
+    let lastNonEmpty = startLine;
+    for (let i = startIdx + 1; i < maxEnd; i++) {
+      const raw = lines[i];
+      if (!raw || raw.trim() === '') continue;
+      const indent = raw.match(/^(\s*)/)?.[1].length ?? 0;
+      if (indent <= baseIndent) break;
+      lastNonEmpty = i + 1;
+    }
+    return Math.max(startLine, lastNonEmpty);
+  }
+  if (ext === 'rb') {
+    const baseIndent = (lines[startIdx] ?? '').match(/^(\s*)/)?.[1].length ?? 0;
+    for (let i = startIdx + 1; i < maxEnd; i++) {
+      const raw = lines[i];
+      if (!raw) continue;
+      const indent = raw.match(/^(\s*)/)?.[1].length ?? 0;
+      if (indent === baseIndent && /^\s*end\b/.test(raw)) {
+        return i + 1;
+      }
+    }
+    return Math.min(lines.length, startLine + 8);
+  }
+  // Brace-delimited languages (Java, Kotlin, C#, Go, Rust)
+  let depth = 0;
+  let sawBrace = false;
+  for (let i = startIdx; i < maxEnd; i++) {
+    const line = lines[i] ?? '';
+    for (const ch of line) {
+      if (ch === '{') {
+        depth += 1;
+        sawBrace = true;
+      } else if (ch === '}') {
+        depth -= 1;
+        if (sawBrace && depth <= 0) return i + 1;
+      }
+    }
+  }
+  return Math.min(lines.length, startLine + 8);
+}
+
 function analyzeGenericLanguageFile(
   filePath: string,
   source: string,
@@ -504,15 +562,27 @@ function analyzeGenericLanguageFile(
   };
   const exportsList: ExportedSymbolInfo[] = [];
   const externalPackages = new Set<string>();
+  const lines = source.split(/\r?\n/);
+
+  const pushSymbol = (
+    name: string,
+    kind: ExportedSymbolInfo['kind'],
+    index: number | undefined,
+    extra?: Partial<ExportedSymbolInfo>
+  ) => {
+    const startLine = lineNumberAtOffset(source, index ?? 0);
+    const endLine = estimateGenericBlockEndLine(lines, startLine, ext);
+    exportsList.push({ name, kind, startLine, endLine, ...extra });
+  };
 
   if (ext === 'py') {
     for (const m of source.matchAll(/^(?:async\s+)?def\s+([a-zA-Z][a-zA-Z0-9_]*)\s*\(([^)]*)\)/gm)) {
       if (!m[1].startsWith('_')) {
-        exportsList.push({ name: m[1], kind: 'function', isAsync: m[0].startsWith('async') });
+        pushSymbol(m[1], 'function', m.index, { isAsync: m[0].startsWith('async') });
       }
     }
     for (const m of source.matchAll(/^class\s+([A-Z][a-zA-Z0-9_]*)/gm)) {
-      exportsList.push({ name: m[1], kind: 'class' });
+      pushSymbol(m[1], 'class', m.index);
     }
     for (const m of source.matchAll(/^(?:from|import)\s+([a-zA-Z0-9_]+)/gm)) {
       if (!/^(os|sys|re|json|typing|pathlib|dataclasses|collections|asyncio|logging|time|datetime)$/.test(m[1])) {
@@ -521,21 +591,41 @@ function analyzeGenericLanguageFile(
     }
   } else if (ext === 'go') {
     for (const m of source.matchAll(/^func\s+(?:\([^)]+\)\s+)?([A-Z][a-zA-Z0-9_]*)\s*\(/gm)) {
-      exportsList.push({ name: m[1], kind: 'function' });
+      pushSymbol(m[1], 'function', m.index);
     }
     for (const m of source.matchAll(/^type\s+([A-Z][a-zA-Z0-9_]*)\s+(?:struct|interface)/gm)) {
-      exportsList.push({ name: m[1], kind: 'interface' });
+      pushSymbol(m[1], 'interface', m.index);
     }
   } else if (ext === 'rs') {
     for (const m of source.matchAll(/^pub\s+(?:async\s+)?fn\s+([a-zA-Z0-9_]+)/gm)) {
-      exportsList.push({ name: m[1], kind: 'function', isAsync: m[0].includes('async') });
+      pushSymbol(m[1], 'function', m.index, { isAsync: m[0].includes('async') });
     }
     for (const m of source.matchAll(/^pub\s+(?:struct|enum|trait)\s+([A-Z][a-zA-Z0-9_]*)/gm)) {
-      exportsList.push({ name: m[1], kind: 'interface' });
+      pushSymbol(m[1], 'interface', m.index);
     }
   } else if (ext === 'java' || ext === 'kt' || ext === 'cs') {
-    for (const m of source.matchAll(/public\s+(?:class|interface|record)\s+([A-Z][a-zA-Z0-9_]*)/g)) {
-      exportsList.push({ name: m[1], kind: 'class' });
+    for (const m of source.matchAll(/public\s+(?:abstract\s+|final\s+)?(?:class|interface|record|enum)\s+([A-Z][a-zA-Z0-9_]*)/g)) {
+      pushSymbol(m[1], 'class', m.index);
+    }
+    for (const m of source.matchAll(/^\s*public\s+(?:static\s+)?(?:final\s+)?[A-Za-z0-9_<>, ?\[\]]+\s+([a-z][a-zA-Z0-9_]*)\s*\(/gm)) {
+      if (!/^(equals|hashCode|toString|main)$/.test(m[1])) {
+        pushSymbol(m[1], 'function', m.index);
+      }
+    }
+    for (const m of source.matchAll(/^import\s+(?:org\.springframework|io\.|com\.|net\.)([a-zA-Z0-9_]+)/gm)) {
+      externalPackages.add(m[1]);
+    }
+  } else if (ext === 'rb') {
+    for (const m of source.matchAll(/^\s*(?:class|module)\s+([A-Z][a-zA-Z0-9_:]*)/gm)) {
+      pushSymbol(m[1], 'class', m.index);
+    }
+    for (const m of source.matchAll(/^\s*def\s+(?:self\.)?([a-z][a-zA-Z0-9_!?]*)/gm)) {
+      if (!m[1].startsWith('_')) {
+        pushSymbol(m[1], 'function', m.index);
+      }
+    }
+    for (const m of source.matchAll(/^\s*require\s+['"]([a-zA-Z0-9_/-]+)['"]/gm)) {
+      externalPackages.add(m[1].split('/')[0]);
     }
   }
 
@@ -592,26 +682,28 @@ function extractArchitectureDocSections(docs: RepoDocExcerpt[]): ArchitectureDoc
   return sections.slice(0, 8);
 }
 
-const TEST_FILE_CHECK_REGEX =
-  /\.(test|spec)\.[a-z]+$|Tests?\.java$|_test\.(go|py|rs)$|(^|\/)test_[^/]+\.py$|(^|\/)(__tests__|test|tests|spec|specs)\//i;
+const TEST_FILENAME_REGEX =
+  /\.(test|spec)\.[a-z]+$|Tests?\.java$|_test\.(go|py|rs)$|(^|\/)test_[^/]+\.py$/i;
+
+const TEST_DIR_REGEX = /(^|\/)(__tests__|test|tests|spec|specs)\//i;
 
 const NON_RUNTIME_FIXTURE_REGEX = /(^|\/)(__mocks__|fixtures|examples|benchmarks)\//i;
 
 /**
  * Identifies test, spec, fixture, or example paths that must NEVER be treated
  * as production runtime entrypoints or HTTP/MCP execution flows.
+ * Note: Maven/Gradle `src/main/...` paths may contain a Java package named `.test.`
+ * (e.g. `src/main/java/com/acme/test/app/Controller.java`) and remain production code
+ * unless their filename itself is a test file.
  */
 export function isTestOrFixturePath(filePath: string): boolean {
-  return TEST_FILE_CHECK_REGEX.test(filePath) || NON_RUNTIME_FIXTURE_REGEX.test(filePath);
-}
-
-function lineNumberAtOffset(source: string, index: number): number {
-  if (index <= 0) return 1;
-  let line = 1;
-  for (let i = 0; i < index && i < source.length; i++) {
-    if (source.charCodeAt(i) === 10) line += 1;
+  if (TEST_FILENAME_REGEX.test(filePath) || NON_RUNTIME_FIXTURE_REGEX.test(filePath)) {
+    return true;
   }
-  return line;
+  if (/(^|\/)src\/main\//i.test(filePath)) {
+    return false;
+  }
+  return TEST_DIR_REGEX.test(filePath);
 }
 
 function extractExposedSurfaces(filePath: string, source: string, importedNames: Set<string>): ExposedSurface[] {
@@ -641,6 +733,70 @@ function extractExposedSurfaces(filePath: string, source: string, importedNames:
       startLine,
       endLine: startLine + 8,
     });
+  }
+
+  // Spring Boot / JAX-RS HTTP routes (Java / Kotlin): @GetMapping("/api/..."), @PostMapping(value = "/...")
+  if (/\.(java|kt)$/i.test(filePath)) {
+    const classPrefixMatch = source.match(/@RequestMapping\s*\(\s*(?:value\s*=\s*)?["']([^"']+)["']/);
+    const classPrefix = classPrefixMatch ? classPrefixMatch[1].replace(/\/$/, '') : '';
+    const springRx = /@(Get|Post|Put|Patch|Delete)Mapping\s*(?:\(\s*(?:(?:value|path)\s*=\s*)?["']([^"']*)["']|\(\s*\))?/g;
+    for (const m of source.matchAll(springRx)) {
+      const method = m[1].toUpperCase();
+      const rawPath = m[2] ?? '';
+      const fullPath = `${classPrefix}${rawPath.startsWith('/') || !rawPath ? rawPath : `/${rawPath}`}` || '/';
+      const key = `http:${method}:${fullPath}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const startLine = lineNumberAtOffset(source, m.index ?? 0);
+      surfaces.push({
+        kind: 'http_route',
+        method,
+        nameOrPath: fullPath,
+        filePath,
+        invokedSymbols: [],
+        startLine,
+        endLine: startLine + 8,
+      });
+    }
+  }
+
+  // Ruby on Rails routes (config/routes.rb)
+  if (/(^|\/)routes\.rb$/i.test(filePath)) {
+    const railsVerbRx = /^\s*(get|post|put|patch|delete)\s+['"]([^'"]+)['"]/gim;
+    for (const m of source.matchAll(railsVerbRx)) {
+      const method = m[1].toUpperCase();
+      const path = m[2].startsWith('/') ? m[2] : `/${m[2]}`;
+      const key = `http:${method}:${path}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const startLine = lineNumberAtOffset(source, m.index ?? 0);
+      surfaces.push({
+        kind: 'http_route',
+        method,
+        nameOrPath: path,
+        filePath,
+        invokedSymbols: [],
+        startLine,
+        endLine: startLine + 2,
+      });
+    }
+    const railsResRx = /^\s*resources?\s+:([a-zA-Z0-9_]+)/gm;
+    for (const m of source.matchAll(railsResRx)) {
+      const path = `/${m[1]}`;
+      const key = `http:RESOURCE:${path}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const startLine = lineNumberAtOffset(source, m.index ?? 0);
+      surfaces.push({
+        kind: 'http_route',
+        method: 'GET',
+        nameOrPath: path,
+        filePath,
+        invokedSymbols: [],
+        startLine,
+        endLine: startLine + 2,
+      });
+    }
   }
 
   // MCP tool registrations: server.tool('write_note', ...) or registerTool('search', ...)
@@ -696,6 +852,16 @@ function extractTestGuarantees(filePath: string, source: string): TestGuarantee 
       assertions.push(m[1].replace(/^test_/, '').replace(/_/g, ' '));
     }
   }
+  // Java / Kotlin JUnit @Test methods
+  if (/\.(java|kt)$/i.test(filePath)) {
+    for (const m of source.matchAll(/@Test\b[\s\S]{0,160}?\b(?:void|fun)\s+([a-zA-Z0-9_]+)\s*\(/g)) {
+      const label = m[1]
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/_/g, ' ')
+        .trim();
+      if (label.length >= 4 && !assertions.includes(label)) assertions.push(label);
+    }
+  }
   if (assertions.length === 0) return null;
   return {
     testFile: filePath,
@@ -743,13 +909,13 @@ export function buildRepositoryKnowledgeModel(dataset: RawGitHubDataset): Reposi
   for (const [filePath, source] of Object.entries(sampledSources)) {
     if (!source || source.trim().length < 20) continue;
 
-    if (TEST_FILE_CHECK_REGEX.test(filePath)) {
-      const guarantee = extractTestGuarantees(filePath, source);
-      if (guarantee) testGuarantees.push(guarantee);
+    if (NON_RUNTIME_FIXTURE_REGEX.test(filePath)) {
       continue;
     }
 
-    if (NON_RUNTIME_FIXTURE_REGEX.test(filePath)) {
+    if (isTestOrFixturePath(filePath)) {
+      const guarantee = extractTestGuarantees(filePath, source);
+      if (guarantee) testGuarantees.push(guarantee);
       continue;
     }
 

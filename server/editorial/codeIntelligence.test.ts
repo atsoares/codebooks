@@ -223,4 +223,92 @@ describe('Privacy & Pipeline Guarantees', () => {
     expect(km.runtimeDependencies.some((d) => d.name === 'GITHUB_TOKEN')).toBe(true);
     expect(km.runtimeDependencies.some((d) => d.name === 'env.VECTORIZE')).toBe(true);
   });
+
+  it('extracts line-anchored symbols and HTTP routes for Java (Spring Boot) and Ruby (Rails)', () => {
+    const base = makeSyntheticPipelineDataset();
+    const javaSource = [
+      'package com.example;',
+      '@RestController',
+      '@RequestMapping("/api/v1/holidays")',
+      'public class HolidayController {',
+      '  @GetMapping("/{country}")',
+      '  public List<String> listHolidays(String country) {',
+      '    return List.of(country);',
+      '  }',
+      '}',
+    ].join('\n');
+    const rubyModel = [
+      'class Card < ApplicationRecord',
+      '  def close_card',
+      '    update!(closed: true)',
+      '  end',
+      'end',
+    ].join('\n');
+    const rubyRoutes = [
+      'Rails.application.routes.draw do',
+      '  get "/up", to: "rails/health#show"',
+      '  resources :cards',
+      'end',
+    ].join('\n');
+
+    const dataset: RawGitHubDataset = {
+      ...base,
+      stackInspection: {
+        ...base.stackInspection!,
+        treePaths: [
+          'src/main/java/HolidayController.java',
+          'app/models/card.rb',
+          'config/routes.rb',
+        ],
+        sampledSources: {
+          'src/main/java/HolidayController.java': javaSource,
+          'app/models/card.rb': rubyModel,
+          'config/routes.rb': rubyRoutes,
+        },
+      },
+    };
+
+    const km = buildRepositoryKnowledgeModel(dataset);
+    const javaMod = km.modules.find((m) => m.filePath.endsWith('HolidayController.java'));
+    expect(javaMod?.exports.some((e) => e.name === 'HolidayController' && e.startLine === 4)).toBe(true);
+    expect(javaMod?.exports.some((e) => e.name === 'listHolidays' && e.startLine === 6)).toBe(true);
+
+    const rubyMod = km.modules.find((m) => m.filePath.endsWith('card.rb'));
+    expect(rubyMod?.exports.some((e) => e.name === 'Card' && e.startLine === 1 && e.endLine === 5)).toBe(true);
+    expect(rubyMod?.exports.some((e) => e.name === 'close_card' && e.startLine === 2 && e.endLine === 4)).toBe(true);
+
+    expect(
+      km.exposedSurfaces.some(
+        (s) => s.kind === 'http_route' && s.nameOrPath === '/api/v1/holidays/{country}' && s.startLine === 5
+      )
+    ).toBe(true);
+    expect(
+      km.exposedSurfaces.some((s) => s.kind === 'http_route' && s.nameOrPath === '/cards' && s.startLine === 3)
+    ).toBe(true);
+  });
+
+  it('keeps Maven src/main/java/.../test/... production files while classifying src/test/java and JUnit @Test suites as tests', () => {
+    const base = makeSyntheticPipelineDataset();
+    const prodPath = 'src/main/java/com/bluestone/pim/test/holidayapi/controller/HolidayController.java';
+    const testPath = 'src/test/java/com/bluestone/pim/test/holidayapi/HolidayControllerTest.java';
+
+    const dataset: RawGitHubDataset = {
+      ...base,
+      stackInspection: {
+        ...base.stackInspection!,
+        treePaths: [prodPath, testPath],
+        sampledSources: {
+          [prodPath]:
+            '@RestController\n@RequestMapping("/api/holidays")\npublic class HolidayController {\n  @GetMapping("/{country}")\n  public String get() { return "ok"; }\n}\n',
+          [testPath]:
+            'class HolidayControllerTest {\n  @Test\n  void shouldReturnNextHoliday() {}\n}\n',
+        },
+      },
+    };
+
+    const km = buildRepositoryKnowledgeModel(dataset);
+    expect(km.modules.some((m) => m.filePath === prodPath)).toBe(true);
+    expect(km.exposedSurfaces.some((s) => s.nameOrPath === '/api/holidays/{country}' && s.startLine === 4)).toBe(true);
+    expect(km.testGuarantees.some((t) => t.assertions.includes('should Return Next Holiday'))).toBe(true);
+  });
 });

@@ -24,6 +24,34 @@ export type ReadingPerspective = 'developer' | 'product';
 
 export type ReadingDepth = 'quick' | 'guided' | 'deep';
 
+export type ChapterExplainLens = 'simple' | 'technical' | 'evidence' | 'exercise';
+
+export interface ChapterExplainerEvidenceItem {
+  label: string;
+  filePath?: string;
+  lineRange?: { start: number; end: number };
+  url: string;
+  proves: LocalizedText;
+}
+
+export interface ChapterExplainerExercise {
+  goal: LocalizedText;
+  steps: LocalizedText[];
+  checkQuestion: LocalizedText;
+  answerHint: LocalizedText;
+}
+
+export interface ChapterExplainer {
+  /** Lens 1: Plain-language explanation & accessible mental model. */
+  simple: LocalizedText;
+  /** Lens 2: Concrete modules, contracts, execution flow, and invariants. */
+  technical: LocalizedText;
+  /** Lens 3: Verifiable code/git evidence anchored to files, lines, commits, or PRs. */
+  codeEvidence: ChapterExplainerEvidenceItem[];
+  /** Lens 4: Reproducible hands-on exercise + active-recall verification question. */
+  practicalExercise: ChapterExplainerExercise;
+}
+
 export type ProjectReadinessKind =
   | 'ready_application'
   | 'cli_tool'
@@ -36,6 +64,8 @@ export interface RealityCheckExternalRequirement {
   name: string;
   kind: 'api_key' | 'cloud_account' | 'database' | 'oauth' | 'paid_service';
   evidenceFile: string;
+  /** True when the repository runs without this credential/service in default/local mode. */
+  optional?: boolean;
 }
 
 export interface RealityCheckDomainCaution {
@@ -326,6 +356,8 @@ export interface StoryChapter {
   /** Systemic overview for Guided Exploration (20-30 min) mode. */
   guidedSummary?: LocalizedText;
   estimatedMinutes?: { quick: number; guided: number; deep: number };
+  /** Deterministic 4-lens interactive chapter explainer (P2). */
+  explainer?: ChapterExplainer;
   period: string;
   category: string;
   evidenceCount: number;

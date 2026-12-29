@@ -394,7 +394,7 @@ export function buildRepositoryKnowledgeGraph(
     });
   }
 
-  // 4. Q4 — Data Transformations (Typed Exported Signatures)
+  // 4. Q4 — Data Transformations (Typed Exported Signatures + Multi-Language Anchored Symbols)
   const typedTransforms = km.modules
     .flatMap((m) =>
       m.exports
@@ -403,20 +403,46 @@ export function buildRepositoryKnowledgeGraph(
     )
     .slice(0, 8);
 
-  if (typedTransforms.length > 0) {
-    const facts: KnowledgeClaim[] = typedTransforms.map(({ mod, sym }) => ({
-      statementEn: `\`${sym.name}(${(sym.paramTypes ?? []).join(', ')}) → ${sym.returnType}\` in \`${mod.filePath}\`${sym.docSummary ? ` — ${sym.docSummary}` : ''}.`,
-      statementPt: `\`${sym.name}(${(sym.paramTypes ?? []).join(', ')}) → ${sym.returnType}\` em \`${mod.filePath}\`${sym.docSummary ? ` — ${sym.docSummary}` : ''}.`,
-      confidence: 'verified_ast',
-      provenance: [
-        fileRef(
-          dataset,
-          mod.filePath,
-          'source_file',
-          sym.startLine ? { start: sym.startLine, end: sym.endLine ?? sym.startLine } : undefined
-        ),
-      ],
-    }));
+  const genericAnchoredSymbols =
+    typedTransforms.length === 0
+      ? km.modules
+          .flatMap((m) =>
+            m.exports
+              .filter((e) => (e.kind === 'class' || e.kind === 'function') && Boolean(e.startLine))
+              .map((e) => ({ mod: m, sym: e }))
+          )
+          .slice(0, 8)
+      : [];
+
+  if (typedTransforms.length > 0 || genericAnchoredSymbols.length > 0) {
+    const facts: KnowledgeClaim[] =
+      typedTransforms.length > 0
+        ? typedTransforms.map(({ mod, sym }) => ({
+            statementEn: `\`${sym.name}(${(sym.paramTypes ?? []).join(', ')}) → ${sym.returnType}\` in \`${mod.filePath}\`${sym.docSummary ? ` — ${sym.docSummary}` : ''}.`,
+            statementPt: `\`${sym.name}(${(sym.paramTypes ?? []).join(', ')}) → ${sym.returnType}\` em \`${mod.filePath}\`${sym.docSummary ? ` — ${sym.docSummary}` : ''}.`,
+            confidence: 'verified_ast',
+            provenance: [
+              fileRef(
+                dataset,
+                mod.filePath,
+                'source_file',
+                sym.startLine ? { start: sym.startLine, end: sym.endLine ?? sym.startLine } : undefined
+              ),
+            ],
+          }))
+        : genericAnchoredSymbols.map(({ mod, sym }) => ({
+            statementEn: `${sym.kind === 'class' ? 'Class/Module' : 'Method'} \`${sym.name}${sym.kind === 'function' ? '()' : ''}\` defined in \`${mod.filePath}\` (${mod.language}).`,
+            statementPt: `${sym.kind === 'class' ? 'Classe/Módulo' : 'Método'} \`${sym.name}${sym.kind === 'function' ? '()' : ''}\` definido em \`${mod.filePath}\` (${mod.language}).`,
+            confidence: 'verified_ast',
+            provenance: [
+              fileRef(
+                dataset,
+                mod.filePath,
+                'source_file',
+                sym.startLine ? { start: sym.startLine, end: sym.endLine ?? sym.startLine } : undefined
+              ),
+            ],
+          }));
 
     units.push({
       id: 'ku-data-transformations',
@@ -430,7 +456,7 @@ export function buildRepositoryKnowledgeGraph(
         'Type signatures document compile-time data shapes; runtime serialization/deserialization edge cases depend on actual payloads.',
       ],
       relatedUnitIds: ['ku-execution-flow', 'ku-domain-invariants'],
-      sufficiencyScore: computeSufficiency(facts, typedTransforms.length >= 3),
+      sufficiencyScore: computeSufficiency(facts, facts.length >= 3),
     });
   }
 

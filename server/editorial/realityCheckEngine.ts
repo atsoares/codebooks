@@ -114,6 +114,22 @@ function classifyReadinessKind(
     };
   }
 
+  const hasBackendServiceSignal =
+    hasServer &&
+    (tree.some((p) => /^Dockerfile|docker-compose/i.test(p)) ||
+      km.exposedSurfaces.some((s) => s.kind === 'http_route') ||
+      deps.some((d) => /^(spring-boot-starter-web|fastapi|flask|django|hono|@nestjs\/core)$/i.test(d)));
+
+  if (hasBackendServiceSignal && !hasWebUi && !hasLibStructure) {
+    return {
+      kind: 'ready_application',
+      explanation: bilingual(
+        'This repository ships a runnable backend API / web service (without a bundled frontend UI) ready to run locally or via container/cloud deployment.',
+        'Este repositório entrega uma API / serviço backend executável (sem interface frontend embutida), pronto para rodar localmente ou via container/deploy em nuvem.'
+      ),
+    };
+  }
+
   if (hasLibStructure && !hasWebUi) {
     return {
       kind: 'developer_library',
@@ -228,17 +244,45 @@ export function buildRealityCheckProfile(
   const externalRequirements: RealityCheckExternalRequirement[] = [];
   const seenReqNames = new Set<string>();
   const paidSignalsFound = new Set<string>();
+  const mandatoryPaidSignals = new Set<string>();
+
+  const readmeAndDesc = `${dataset.repo.description ?? ''}\n${dataset.readmeExcerpt ?? ''}`;
+  const allSourceText = Object.values(sampledSources).join('\n');
+
+  const isOptionalSignal = (rule: ExternalSignalRule): boolean => {
+    if (rule.kind === 'api_key' && /(OpenAI|Anthropic|Gemini|LLM)/i.test(rule.name)) {
+      return /\b(no mandatory llm|optional[\w\s-]{0,24}llm|without requiring[\w\s-]{0,24}llm|without[\w\s-]{0,20}api key|100%\s*deterministic|zero api key|sem api key obrigat)/i.test(
+        readmeAndDesc
+      );
+    }
+    if (rule.kind === 'database') {
+      return /\b(in-memory|ram-only|fallback[\w\s-]{0,20}memory|optional[\w\s-]{0,20}(database|postgres|persistence)|without[\w\s-]{0,16}database)\b/i.test(
+        `${readmeAndDesc}\n${allSourceText}`
+      );
+    }
+    if (rule.kind === 'oauth' && /OAuth \/ Identity Provider/i.test(rule.name)) {
+      return /\b(optional[\w\s-]{0,20}oauth|private repos|public repos[\w\s-]{0,20}without|without login|ram-only oauth)\b/i.test(
+        readmeAndDesc
+      );
+    }
+    return false;
+  };
 
   const registerMatch = (rule: ExternalSignalRule, evidenceFile: string) => {
+    const optional = isOptionalSignal(rule);
     if (!seenReqNames.has(rule.name)) {
       seenReqNames.add(rule.name);
       externalRequirements.push({
         name: rule.name,
         kind: rule.kind,
         evidenceFile,
+        ...(optional ? { optional: true } : {}),
       });
     }
-    if (rule.isPaidLikely) paidSignalsFound.add(rule.name);
+    if (rule.isPaidLikely) {
+      paidSignalsFound.add(rule.name);
+      if (!optional) mandatoryPaidSignals.add(rule.name);
+    }
   };
 
   for (const dep of km.runtimeDependencies) {
@@ -249,10 +293,16 @@ export function buildRealityCheckProfile(
     }
   }
 
+  const ENV_READ_LINE_RX = /(?:process\.env\.|os\.environ|os\.getenv|import\.meta\.env|Deno\.env\.get|ENV\[)/;
   for (const [filePath, source] of Object.entries(sampledSources)) {
-    for (const rule of ENV_AND_PKG_SIGNAL_RULES) {
-      if (rule.envPattern && rule.envPattern.test(source)) {
-        registerMatch(rule, filePath);
+    const isEnvTemplate = /(^|\/)\.env(\.[a-z0-9_-]+)?$/i.test(filePath);
+    const lines = source.split(/\r?\n/);
+    for (const line of lines) {
+      if (!isEnvTemplate && !ENV_READ_LINE_RX.test(line)) continue;
+      for (const rule of ENV_AND_PKG_SIGNAL_RULES) {
+        if (rule.envPattern && rule.envPattern.test(line)) {
+          registerMatch(rule, filePath);
+        }
       }
     }
   }
@@ -265,7 +315,6 @@ export function buildRealityCheckProfile(
     }
   }
 
-  const readmeAndDesc = `${dataset.repo.description ?? ''}\n${dataset.readmeExcerpt ?? ''}`;
   for (const rule of ENV_AND_PKG_SIGNAL_RULES) {
     if (rule.envPattern && rule.envPattern.test(readmeAndDesc)) {
       registerMatch(rule, 'README.md');
@@ -274,12 +323,20 @@ export function buildRealityCheckProfile(
 
   // 5. Cost signals
   const costSignals: LocalizedText[] = [];
-  if (paidSignalsFound.size > 0) {
-    const paidList = Array.from(paidSignalsFound).slice(0, 4).join(', ');
+  if (mandatoryPaidSignals.size > 0) {
+    const paidList = Array.from(mandatoryPaidSignals).slice(0, 4).join(', ');
     costSignals.push(
       bilingual(
         `Usage-based external service costs likely apply: detected ${paidList}. Check each provider's pricing before running at scale.`,
         `Custos variáveis de serviços externos provavelmente se aplicam: detectado ${paidList}. Verifique os preços de cada provedor antes de rodar em escala.`
+      )
+    );
+  } else if (paidSignalsFound.size > 0) {
+    const optionalPaidList = Array.from(paidSignalsFound).slice(0, 4).join(', ');
+    costSignals.push(
+      bilingual(
+        `Core execution runs at zero direct API cost. Optional paid integrations detected (${optionalPaidList}) only incur usage fees if you explicitly enable them.`,
+        `A execução principal roda com custo zero de API. Integrações pagas opcionais detectadas (${optionalPaidList}) só geram cobrança caso você opte por ativá-las.`
       )
     );
   } else {
@@ -290,7 +347,7 @@ export function buildRealityCheckProfile(
       )
     );
   }
-  if (externalRequirements.some((r) => r.kind === 'database' || r.kind === 'cloud_account')) {
+  if (externalRequirements.some((r) => (r.kind === 'database' || r.kind === 'cloud_account') && !r.optional)) {
     costSignals.push(
       bilingual(
         'Hosting or managed database/cloud infrastructure costs apply if you deploy beyond localhost.',
@@ -301,11 +358,20 @@ export function buildRealityCheckProfile(
 
   // 6 & 8. Limitations and what is NOT automated
   const limitationsAndNotAutomated: LocalizedText[] = [];
-  if (externalRequirements.length > 0) {
+  const mandatoryExternalReqs = externalRequirements.filter((r) => !r.optional);
+  if (mandatoryExternalReqs.length > 0) {
     limitationsAndNotAutomated.push(
       bilingual(
         'Account creation, billing setup, API key provisioning, and secret management are NOT automated — you must configure them manually.',
         'Criação de contas, faturamento, provisionamento de chaves de API e gestão de segredos NÃO são automatizados — exigem configuração manual.'
+      )
+    );
+  } else if (externalRequirements.length > 0) {
+    const optNames = externalRequirements.map((r) => r.name).slice(0, 3).join(', ');
+    limitationsAndNotAutomated.push(
+      bilingual(
+        `Optional integrations (${optNames}) require manual API key/credential setup only if you choose to enable them beyond the default local mode.`,
+        `Integrações opcionais (${optNames}) exigem configuração manual de chaves/credenciais apenas se você optar por ativá-las além do modo local padrão.`
       )
     );
   }

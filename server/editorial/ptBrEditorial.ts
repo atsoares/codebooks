@@ -194,6 +194,19 @@ const PATTERN_RULES: Array<[RegExp, (...args: string[]) => string]> = [
   [/^How (.+?) was built step-by-step across (\d+) verified commits\.$/, (_, name, count) => `Como ${name} foi construído passo a passo ao longo de ${count} commits verificados.`],
   [/^Concrete strengths and high-leverage engineering improvements identified in (.+?)\.$/, (_, name) => `Pontos fortes concretos e melhorias de engenharia de alto impacto identificados em ${name}.`],
   [
+    /^Static inspection of (\d+) core file\(s\) in `([^`]+)` exposes (\d+) exported functions\/classes(.*)$/,
+    (_, files, sub, exportsCount, rest) =>
+      `A inspeção estática de ${files} arquivo(s) central(is) em \`${sub}\` revela ${exportsCount} função(ões)/classe(s) exportada(s)${rest
+        .replace(' relying on ', ' apoiada(s) em ')
+        .replace(' and verified by ', ' e coberta(s) por ')
+        .replace(' paired test suite(s)', ' suíte(s) de teste pareada(s)')}`,
+  ],
+  [
+    /^Extracted (\d+) architectural section\(s\) directly from (.+?) describing system invariants, boundaries, and design intent\.$/,
+    (_, count, paths) =>
+      `Extraídas ${count} seção(ões) arquitetural(is) diretamente de ${paths} descrevendo invariantes do sistema, fronteiras e intenção de design.`,
+  ],
+  [
     /^Static inspection of (.+?) verified (\d+) solid engineering practice\(s\) and surfaced (\d+) concrete improvement area\(s\): (.+)\.$/,
     (_, name, sCount, oCount, list) =>
       `A inspeção estática de ${name} verificou ${sCount} boa(s) prática(s) de engenharia e levantou ${oCount} ponto(s) concreto(s) de melhoria: ${list}.`,
