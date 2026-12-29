@@ -279,7 +279,7 @@ export function exportStoryBookToMarkdown(
     );
     if (rc.externalRequirements.length > 0) {
       lines.push(
-        `- **${isPt ? 'Contas, chaves & serviços externos' : 'External accounts, keys & services'}:** ${rc.externalRequirements.map((r) => `${r.name} (\`${r.evidenceFile}\`)`).join('; ')}`
+        `- **${isPt ? 'Contas, chaves & serviços externos' : 'External accounts, keys & services'}:** ${rc.externalRequirements.map((r) => `${r.name}${r.optional ? ` [${isPt ? 'opcional' : 'optional'}]` : ''} (\`${r.evidenceFile}\`)`).join('; ')}`
       );
     }
     if (rc.costSignals.length > 0) {

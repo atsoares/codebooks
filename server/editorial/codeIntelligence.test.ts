@@ -223,4 +223,67 @@ describe('Privacy & Pipeline Guarantees', () => {
     expect(km.runtimeDependencies.some((d) => d.name === 'GITHUB_TOKEN')).toBe(true);
     expect(km.runtimeDependencies.some((d) => d.name === 'env.VECTORIZE')).toBe(true);
   });
+
+  it('extracts line-anchored symbols and HTTP routes for Java (Spring Boot) and Ruby (Rails)', () => {
+    const base = makeSyntheticPipelineDataset();
+    const javaSource = [
+      'package com.example;',
+      '@RestController',
+      '@RequestMapping("/api/v1/holidays")',
+      'public class HolidayController {',
+      '  @GetMapping("/{country}")',
+      '  public List<String> listHolidays(String country) {',
+      '    return List.of(country);',
+      '  }',
+      '}',
+    ].join('\n');
+    const rubyModel = [
+      'class Card < ApplicationRecord',
+      '  def close_card',
+      '    update!(closed: true)',
+      '  end',
+      'end',
+    ].join('\n');
+    const rubyRoutes = [
+      'Rails.application.routes.draw do',
+      '  get "/up", to: "rails/health#show"',
+      '  resources :cards',
+      'end',
+    ].join('\n');
+
+    const dataset: RawGitHubDataset = {
+      ...base,
+      stackInspection: {
+        ...base.stackInspection!,
+        treePaths: [
+          'src/main/java/HolidayController.java',
+          'app/models/card.rb',
+          'config/routes.rb',
+        ],
+        sampledSources: {
+          'src/main/java/HolidayController.java': javaSource,
+          'app/models/card.rb': rubyModel,
+          'config/routes.rb': rubyRoutes,
+        },
+      },
+    };
+
+    const km = buildRepositoryKnowledgeModel(dataset);
+    const javaMod = km.modules.find((m) => m.filePath.endsWith('HolidayController.java'));
+    expect(javaMod?.exports.some((e) => e.name === 'HolidayController' && e.startLine === 4)).toBe(true);
+    expect(javaMod?.exports.some((e) => e.name === 'listHolidays' && e.startLine === 6)).toBe(true);
+
+    const rubyMod = km.modules.find((m) => m.filePath.endsWith('card.rb'));
+    expect(rubyMod?.exports.some((e) => e.name === 'Card' && e.startLine === 1 && e.endLine === 5)).toBe(true);
+    expect(rubyMod?.exports.some((e) => e.name === 'close_card' && e.startLine === 2 && e.endLine === 4)).toBe(true);
+
+    expect(
+      km.exposedSurfaces.some(
+        (s) => s.kind === 'http_route' && s.nameOrPath === '/api/v1/holidays/{country}' && s.startLine === 5
+      )
+    ).toBe(true);
+    expect(
+      km.exposedSurfaces.some((s) => s.kind === 'http_route' && s.nameOrPath === '/cards' && s.startLine === 3)
+    ).toBe(true);
+  });
 });

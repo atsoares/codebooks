@@ -103,6 +103,11 @@ export function RealityCheckCard({
                   {profile.externalRequirements.map((req, idx) => (
                     <li key={idx}>
                       <strong>{req.name}</strong>{' '}
+                      {req.optional && (
+                        <span className="ds-rc-meta">
+                          [{isPt ? 'opcional' : 'optional'}]
+                        </span>
+                      )}{' '}
                       <span className="ds-rc-meta">({req.evidenceFile})</span>
                     </li>
                   ))}

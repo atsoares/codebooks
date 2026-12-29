@@ -173,4 +173,71 @@ describe('P1 — Deterministic Reality Check & 3 Reading Depths Metadata', () =>
     expect(ch01.guidedSummary).toBeDefined();
     expect(ch01.estimatedMinutes?.quick).toBe(1);
   });
+
+  it('classifies a backend-only REST service (Spring Boot + Dockerfile) as ready_application', () => {
+    const dataset = makeBaseDataset({
+      repo: {
+        ...makeBaseDataset().repo,
+        name: 'holidayApi',
+        full_name: 'atsoares/holidayApi',
+        description: 'Spring Boot REST API for querying public holidays.',
+        language: 'Java',
+      },
+      manifestSummary: {
+        fileName: 'pom.xml',
+        url: 'https://github.com/atsoares/holidayApi/blob/main/pom.xml',
+        ecosystem: 'java',
+        packageName: 'holiday-api',
+        workspaces: [],
+        dependencies: ['spring-boot-starter-web'],
+        scripts: [],
+      },
+      stackInspection: {
+        treePaths: ['Dockerfile', 'pom.xml', 'src/main/java/HolidayController.java'],
+        sampledSources: {
+          'src/main/java/HolidayController.java':
+            '@RestController\n@RequestMapping("/api/holidays")\npublic class HolidayController {\n  @GetMapping("/{country}")\n  public List<String> getHolidays() { return List.of(); }\n}\n',
+        },
+      } as unknown as RawGitHubDataset['stackInspection'],
+    });
+
+    const profile = buildRealityCheckProfile(dataset);
+    expect(profile.readinessKind).toBe('ready_application');
+    expect(resolveLocalizedText(profile.readinessExplanation, 'pt-BR')).toContain('backend executável');
+  });
+
+  it('marks optional LLM/DB/OAuth signals accurately when the core runs deterministically without keys', () => {
+    const dataset = makeBaseDataset({
+      repo: {
+        ...makeBaseDataset().repo,
+        name: 'codebooks',
+        full_name: 'atsoares/codebooks',
+        description: '100% deterministic editorial core with optional LLM Narrative Edition and RAM-only OAuth for private repos.',
+      },
+      readmeExcerpt:
+        'Works without requiring external LLM API keys. Optional Gemini API key enables Narrative Edition. In-memory fallback works without Postgres database. Optional OAuth enables private repos.',
+      manifestSummary: {
+        fileName: 'package.json',
+        url: 'https://github.com/atsoares/codebooks/blob/main/package.json',
+        ecosystem: 'node',
+        packageName: 'codebooks',
+        workspaces: [],
+        dependencies: ['react', 'hono', 'pg'],
+        scripts: ['dev', 'build', 'test'],
+      },
+      stackInspection: {
+        treePaths: ['index.html', 'src/App.tsx', 'server/index.ts', 'server/editorial/llmEditorialWriter.ts'],
+        sampledSources: {
+          'server/index.ts': 'const cid = process.env.GITHUB_CLIENT_ID;',
+          'server/editorial/llmEditorialWriter.ts': 'const k = process.env.GEMINI_API_KEY;',
+        },
+      } as unknown as RawGitHubDataset['stackInspection'],
+    });
+
+    const profile = buildRealityCheckProfile(dataset);
+    expect(profile.externalRequirements.length).toBeGreaterThanOrEqual(3);
+    expect(profile.externalRequirements.every((r) => r.optional === true)).toBe(true);
+    expect(resolveLocalizedText(profile.costSignals[0], 'pt-BR')).toContain('custo zero de API');
+    expect(resolveLocalizedText(profile.limitationsAndNotAutomated[0], 'pt-BR')).toContain('Integrações opcionais');
+  });
 });

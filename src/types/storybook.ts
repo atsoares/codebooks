@@ -64,6 +64,8 @@ export interface RealityCheckExternalRequirement {
   name: string;
   kind: 'api_key' | 'cloud_account' | 'database' | 'oauth' | 'paid_service';
   evidenceFile: string;
+  /** True when the repository runs without this credential/service in default/local mode. */
+  optional?: boolean;
 }
 
 export interface RealityCheckDomainCaution {
