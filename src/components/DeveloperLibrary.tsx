@@ -496,23 +496,23 @@ export function DeveloperLibrary({
 
         {/* Hero & Onboarding URL Command Bar — shown on main Home view */}
         {!isDedicatedShelf && (
-        <section className="cb-hero cb-hero-centered" aria-label="Transform any repository into a book">
+        <section className="cb-hero cb-hero-centered" aria-label="GitHub repositories, turned into engineering books">
           <h1 className="cb-hero-title">
             {isPt ? (
               <>
-                Repositórios GitHub transformados em <em>livros técnicos</em>.
+                Repositórios GitHub, transformados em <em>livros de engenharia</em>.
               </>
             ) : (
               <>
-                GitHub repositories, published as <em>engineering books</em>.
+                GitHub repositories, turned into <em>engineering books</em>.
               </>
             )}
           </h1>
 
           <p className="cb-hero-sub">
             {isPt
-              ? 'Arquitetura, decisões e a história real de qualquer repositório GitHub — prontos para ler.'
-              : 'Architecture, decisions, and the real story behind any GitHub repository — ready to read.'}
+              ? 'Arquitetura, código e as ideias por trás de cada projeto — prontos para explorar.'
+              : 'Architecture, code, and the ideas behind every project — ready to explore.'}
           </p>
 
           {(viewingProfile || authUser) && (
