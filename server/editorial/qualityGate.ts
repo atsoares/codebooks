@@ -193,6 +193,9 @@ export function evaluateBookQuality(
         ...(p.discussions ?? []).map((d) => d.originalQuote),
         p.decision ? resolveLocalizedText(p.decision.context) : '',
         p.decision ? resolveLocalizedText(p.decision.outcome) : '',
+        p.evolution ? resolveLocalizedText(p.evolution.beforeText) : '',
+        p.evolution ? resolveLocalizedText(p.evolution.afterText) : '',
+        p.evolution ? resolveLocalizedText(p.evolution.whyItChanged) : '',
       ])
       .join(' ')
       .trim().length;

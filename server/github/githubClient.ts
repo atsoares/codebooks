@@ -1260,7 +1260,7 @@ export async function fetchLiveGitHubDataset(
       const MAX_SOURCE_FILES = 18;
       const scoreImportedFile = (p: string): number => {
         const baseName = (p.split('/').pop() ?? '').toLowerCase();
-        if (/(generator|engine|orchestrat|pipeline|planner|composer|gate|client|router|handler|worker|index|mcp|search|eval|auth|session|guard|writer|indexer)/i.test(baseName)) {
+        if (/(generator|engine|orchestrat|pipeline|planner|composer|gate|client|router|handler|controller|service|application|routes|worker|index|mcp|search|eval|auth|session|guard|writer|indexer)/i.test(baseName)) {
           return 0;
         }
         if (/(types|schema|model|store|cache|config|archive|graph)/i.test(baseName)) return 1;
@@ -1315,8 +1315,16 @@ export async function fetchLiveGitHubDataset(
         .filter((tp) => {
           const lower = tp.toLowerCase();
           return (
-            coreModuleBases.some((b) => lower.includes(`${b}.test.`) || lower.includes(`${b}.spec.`) || lower.includes(`${b}_test.`) || lower.includes(`test_${b}.`)) ||
-            /(privacy|auth|security|eval|quality|guard|search|sync)/i.test(lower)
+            coreModuleBases.some(
+              (b) =>
+                lower.includes(`${b}.test.`) ||
+                lower.includes(`${b}.spec.`) ||
+                lower.includes(`${b}_test.`) ||
+                lower.includes(`test_${b}.`) ||
+                lower.includes(`${b}test.java`) ||
+                lower.includes(`${b}tests.java`)
+            ) ||
+            /(privacy|auth|security|eval|quality|guard|search|sync|controller|service)/i.test(lower)
           );
         })
         .slice(0, 6);

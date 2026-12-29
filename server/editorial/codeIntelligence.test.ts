@@ -286,4 +286,29 @@ describe('Privacy & Pipeline Guarantees', () => {
       km.exposedSurfaces.some((s) => s.kind === 'http_route' && s.nameOrPath === '/cards' && s.startLine === 3)
     ).toBe(true);
   });
+
+  it('keeps Maven src/main/java/.../test/... production files while classifying src/test/java and JUnit @Test suites as tests', () => {
+    const base = makeSyntheticPipelineDataset();
+    const prodPath = 'src/main/java/com/bluestone/pim/test/holidayapi/controller/HolidayController.java';
+    const testPath = 'src/test/java/com/bluestone/pim/test/holidayapi/HolidayControllerTest.java';
+
+    const dataset: RawGitHubDataset = {
+      ...base,
+      stackInspection: {
+        ...base.stackInspection!,
+        treePaths: [prodPath, testPath],
+        sampledSources: {
+          [prodPath]:
+            '@RestController\n@RequestMapping("/api/holidays")\npublic class HolidayController {\n  @GetMapping("/{country}")\n  public String get() { return "ok"; }\n}\n',
+          [testPath]:
+            'class HolidayControllerTest {\n  @Test\n  void shouldReturnNextHoliday() {}\n}\n',
+        },
+      },
+    };
+
+    const km = buildRepositoryKnowledgeModel(dataset);
+    expect(km.modules.some((m) => m.filePath === prodPath)).toBe(true);
+    expect(km.exposedSurfaces.some((s) => s.nameOrPath === '/api/holidays/{country}' && s.startLine === 4)).toBe(true);
+    expect(km.testGuarantees.some((t) => t.assertions.includes('should Return Next Holiday'))).toBe(true);
+  });
 });

@@ -682,17 +682,28 @@ function extractArchitectureDocSections(docs: RepoDocExcerpt[]): ArchitectureDoc
   return sections.slice(0, 8);
 }
 
-const TEST_FILE_CHECK_REGEX =
-  /\.(test|spec)\.[a-z]+$|Tests?\.java$|_test\.(go|py|rs)$|(^|\/)test_[^/]+\.py$|(^|\/)(__tests__|test|tests|spec|specs)\//i;
+const TEST_FILENAME_REGEX =
+  /\.(test|spec)\.[a-z]+$|Tests?\.java$|_test\.(go|py|rs)$|(^|\/)test_[^/]+\.py$/i;
+
+const TEST_DIR_REGEX = /(^|\/)(__tests__|test|tests|spec|specs)\//i;
 
 const NON_RUNTIME_FIXTURE_REGEX = /(^|\/)(__mocks__|fixtures|examples|benchmarks)\//i;
 
 /**
  * Identifies test, spec, fixture, or example paths that must NEVER be treated
  * as production runtime entrypoints or HTTP/MCP execution flows.
+ * Note: Maven/Gradle `src/main/...` paths may contain a Java package named `.test.`
+ * (e.g. `src/main/java/com/acme/test/app/Controller.java`) and remain production code
+ * unless their filename itself is a test file.
  */
 export function isTestOrFixturePath(filePath: string): boolean {
-  return TEST_FILE_CHECK_REGEX.test(filePath) || NON_RUNTIME_FIXTURE_REGEX.test(filePath);
+  if (TEST_FILENAME_REGEX.test(filePath) || NON_RUNTIME_FIXTURE_REGEX.test(filePath)) {
+    return true;
+  }
+  if (/(^|\/)src\/main\//i.test(filePath)) {
+    return false;
+  }
+  return TEST_DIR_REGEX.test(filePath);
 }
 
 function extractExposedSurfaces(filePath: string, source: string, importedNames: Set<string>): ExposedSurface[] {
@@ -841,6 +852,16 @@ function extractTestGuarantees(filePath: string, source: string): TestGuarantee 
       assertions.push(m[1].replace(/^test_/, '').replace(/_/g, ' '));
     }
   }
+  // Java / Kotlin JUnit @Test methods
+  if (/\.(java|kt)$/i.test(filePath)) {
+    for (const m of source.matchAll(/@Test\b[\s\S]{0,160}?\b(?:void|fun)\s+([a-zA-Z0-9_]+)\s*\(/g)) {
+      const label = m[1]
+        .replace(/([a-z])([A-Z])/g, '$1 $2')
+        .replace(/_/g, ' ')
+        .trim();
+      if (label.length >= 4 && !assertions.includes(label)) assertions.push(label);
+    }
+  }
   if (assertions.length === 0) return null;
   return {
     testFile: filePath,
@@ -888,13 +909,13 @@ export function buildRepositoryKnowledgeModel(dataset: RawGitHubDataset): Reposi
   for (const [filePath, source] of Object.entries(sampledSources)) {
     if (!source || source.trim().length < 20) continue;
 
-    if (TEST_FILE_CHECK_REGEX.test(filePath)) {
-      const guarantee = extractTestGuarantees(filePath, source);
-      if (guarantee) testGuarantees.push(guarantee);
+    if (NON_RUNTIME_FIXTURE_REGEX.test(filePath)) {
       continue;
     }
 
-    if (NON_RUNTIME_FIXTURE_REGEX.test(filePath)) {
+    if (isTestOrFixturePath(filePath)) {
+      const guarantee = extractTestGuarantees(filePath, source);
+      if (guarantee) testGuarantees.push(guarantee);
       continue;
     }
 
