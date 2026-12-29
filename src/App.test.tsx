@@ -105,28 +105,25 @@ describe('GitHub Project Storybook — Four Core Experiences E2E', () => {
     expect(screen.getByRole('button', { name: /Colophon/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Customize Cover/i })).toBeInTheDocument();
 
-    // Screen 03: Flipbook Reading Experience + Click TOC Chapter + Dual Post-Its (no top perspective tabs)
+    // Screen 03: Editorial Frontispiece (Opening Spread) -> Paper-to-Canvas transition into E-Book
     fireEvent.click(screen.getByRole('button', { name: 'Open Book →' }));
-    expect(await screen.findByRole('button', { name: 'Table of Contents' })).toBeInTheDocument();
+    expect(await screen.findByTestId('book-frontispiece-spread')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Start Reading \(E-Book\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Quick · 5 min/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Deep Technical/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Developer' })).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: 'Product / Business' })).not.toBeInTheDocument();
 
-    // Clicking Chapter 02 in Table of Contents navigates to its spread
-    const tocButtons = await screen.findAllByRole('button', { name: /Go to Chapter/i });
-    expect(tocButtons.length).toBeGreaterThanOrEqual(2);
-    const chapter02Btn = screen.getByRole('button', { name: /Go to Chapter 02:/i });
+    // Clicking a chapter in the Frontispiece TOC transitions cleanly into E-Book reading mode
+    const chapter02Btn = screen.getByRole('button', { name: /02/i });
     fireEvent.click(chapter02Btn);
-    expect(screen.getByText(/Spread [2-9]\d* of/i)).toBeInTheDocument();
 
-    // Post-Its are removed; instead Margin Notes highlights carry distinct non-repeating insight tooltips
-    expect(screen.queryByTestId('perspective-postit-developer')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('perspective-postit-product')).not.toBeInTheDocument();
-    const tooltips = screen.queryAllByRole('tooltip');
-    expect(tooltips.length).toBeGreaterThanOrEqual(1);
-
-    // Margin Notes toggle hides/shows highlights & insight tooltips smoothly
-    const notesToggle = screen.getByRole('button', { name: /Margin Notes: On/i });
+    // E-Book mode renders Margin Notes toggle and reading depth tabs
+    const notesToggle = await screen.findByRole('button', { name: /Margin Notes: On/i });
     expect(notesToggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('tablist', { name: /Reading depth/i })).toBeInTheDocument();
+
+    // Margin Notes toggle hides/shows highlights smoothly
     fireEvent.click(notesToggle);
     expect(screen.getByRole('button', { name: /Margin Notes: Off/i })).toHaveAttribute(
       'aria-pressed',

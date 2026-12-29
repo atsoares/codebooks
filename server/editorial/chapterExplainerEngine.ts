@@ -10,7 +10,19 @@ import type {
 import { translateEditorialStringToPtBr } from './ptBrEditorial';
 
 function cleanSentence(raw: string, max = 260): string {
-  const clean = raw.replace(/\s+/g, ' ').trim();
+  // Strip raw README emoji TOC bullet runs (e.g. "- 💡 What is X? - 🎮 Get Started - 🔥 Latest...")
+  const stripped = raw
+    .replace(
+      /(?:^|\s)[-*•]\s*[\p{Extended_Pictographic}\uFE0F\u200D]+\s+(?:[A-Z0-9][^-\n]{0,36}?)(?=\s+[-*•]\s*[\p{Extended_Pictographic}\uFE0F\u200D]+|\s*$)/gu,
+      ' '
+    )
+    .replace(
+      /(?:^|\s)[-*•]\s*[\p{Extended_Pictographic}\uFE0F\u200D]+\s+(?:[A-Za-z0-9?&/]+\s+){1,4}(?=[A-Z][a-zA-Z0-9]+\s+(?:is|are|was|provides|offers|enables|helps|builds|transforms)\b)/gu,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+  const clean = stripped.length >= 24 ? stripped : raw.replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
   const slice = clean.slice(0, max - 1);
   const lastSpace = slice.lastIndexOf(' ');

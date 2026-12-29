@@ -6,33 +6,24 @@ import {
   useState,
   type CSSProperties,
 } from 'react';
-import { PageFlip } from 'page-flip';
 import {
   computeLockedSpreadMetrics,
   getStackBinding,
 } from '../lib/bookBinding';
-import { paginatePagesFor3DBook } from '../lib/bookPaginator';
 import { downloadStoryBookMarkdown } from '../lib/exportBookMarkdown';
 import { uiCopy, type ReadingLanguage } from '../lib/i18n';
 import {
-  buildFlipSequenceToSpread,
-  computeFlipDurationMs,
-  enqueueFlipDirection,
-  type FlipDirection,
-} from '../lib/flipQueue';
-import {
   resolveLocalizedText,
+  type ReadingDepth,
   type ReadingPerspective,
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
 import type { AuthUserProfile } from '../lib/storybookApi';
-import {
-  EditorialPageView,
-  type PageMarginInsight,
-} from './EditorialPageView';
+import { BookFrontispieceSpread } from './BookFrontispieceSpread';
 import { ColophonDrawer } from './ColophonDrawer';
 import { ContinuousBookReader } from './ContinuousBookReader';
+import type { PageMarginInsight } from './EditorialPageView';
 import { ThemeToggle } from './ThemeToggle';
 
 function normalizeCompare(text: string): string {
@@ -105,10 +96,13 @@ interface StoryFlipBookProps {
   onBackToLibrary: () => void;
 }
 
+const PAPER_TRANSITION_MS = 270;
+
 /**
- * Screen 03 — Flipbook Reading Experience.
- * Reuses the existing StPageFlip diagonal curl engine + click-aligned rapid-flip queue
- * with editorial layouts, Developer vs. Product perspective switching, and responsive mobile mode.
+ * Screen 03 — Editorial Reading Experience.
+ * Opens on a tactile 2-page hardcover Frontispiece (desktop) after the 3D cover-swing
+ * animation, then transitions smoothly ("Paper-to-Canvas") into the full E-Book reader
+ * with 3 depths, deterministic diagrams, Reality Check, and 4-lens Chapter Explainer.
  */
 export function StoryFlipBook({
   book,
@@ -124,7 +118,8 @@ export function StoryFlipBook({
   onBackToCover,
   onBackToLibrary,
 }: StoryFlipBookProps) {
-  const lastBookIdRef = useRef(book.id);
+  void onChangePerspective;
+
   const canViewMyContributions = Boolean(
     authUser &&
       (authUser.login.toLowerCase() === book.owner.toLowerCase() ||
@@ -133,33 +128,25 @@ export function StoryFlipBook({
         ))
   );
 
-  // Permanent printed pages stay anchored to the canonical developer edition inside StPageFlip;
-  // perspective switching animates ONLY the physical Post-It margin note where insights differ.
   const edition = book.editions.developer;
   const productEdition = book.editions.product;
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const sourceRef = useRef<HTMLDivElement | null>(null);
-  const spreadContainerRef = useRef<HTMLDivElement | null>(null);
-  const flipInstanceRef = useRef<PageFlip | null>(null);
 
-  const queueRef = useRef<FlipDirection[]>([]);
-  const isFlippingRef = useRef(false);
-  const inFlightDeltaRef = useRef(0);
-  const currentSpreadRef = useRef(0);
-  const drainTimerRef = useRef<number | null>(null);
-  void onChangePerspective;
-
-  const [spreadIndex, setSpreadIndex] = useState(0);
-  const [mobilePageIndex, setMobilePageIndex] = useState(0);
   const [notesEnabled, setNotesEnabled] = useState(true);
-  const [readingMode, setReadingMode] = useState<'flipbook' | 'pdf'>('flipbook');
+  const [readingMode, setReadingMode] = useState<'frontispiece' | 'ebook'>('frontispiece');
+  const [isTransitioningToEbook, setIsTransitioningToEbook] = useState(false);
+  const [arrivedFromFrontispiece, setArrivedFromFrontispiece] = useState(false);
+  const [entryDepth, setEntryDepth] = useState<ReadingDepth>('guided');
+  const [entryChapterId, setEntryChapterId] = useState<string | null>(null);
   const [showColophon, setShowColophon] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const transitionTimerRef = useRef<number | null>(null);
+
   const [isMobile, setIsMobile] = useState(
     () => typeof window !== 'undefined' && window.innerWidth < 820
   );
-  const isContinuousMode = isMobile || readingMode === 'pdf';
+  const isContinuousMode = isMobile || readingMode === 'ebook';
+
   const computeSpreadMetrics = useCallback(() => {
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
@@ -170,34 +157,59 @@ export function StoryFlipBook({
     };
   }, []);
 
-  const [useStaticFallback, setUseStaticFallback] = useState(false);
   const [pageMetrics, setPageMetrics] = useState(() => computeSpreadMetrics());
 
-  const evenPages = useMemo<Array<StoryPage | null>>(() => {
-    const paginated =
-      edition.pages.length > 0
-        ? paginatePagesFor3DBook(edition.pages, readingLanguage)
-        : [];
-    const list: Array<StoryPage | null> = paginated.length > 0 ? [...paginated] : [null, null];
-    if (list.length % 2 !== 0) {
-      list.push(null);
-    }
-    return list;
-  }, [edition.pages, readingLanguage]);
+  // Reset to opening frontispiece when switching to a different book
+  useEffect(() => {
+    setReadingMode('frontispiece');
+    setIsTransitioningToEbook(false);
+    setArrivedFromFrontispiece(false);
+    setEntryDepth('guided');
+    setEntryChapterId(null);
+  }, [book.id]);
 
-  const totalSpreads = Math.max(1, evenPages.length / 2);
+  // Clear pending transition timer on unmount
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current !== null) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+    };
+  }, []);
 
-  // Precompute distinct, non-repeating Margin Note insights per highlighted page.
-  // Left chapter-opening pages get amber Product / Business insights;
-  // right body pages get blue Developer insights — never duplicating the highlighted passage.
+  const handleEnterEbook = useCallback(
+    (depth: ReadingDepth = 'guided', chapterId?: string) => {
+      if (isTransitioningToEbook) return;
+      setEntryDepth(depth);
+      setEntryChapterId(chapterId ?? null);
+
+      const reducedMotion = Boolean(
+        typeof window !== 'undefined' &&
+          window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      );
+
+      if (reducedMotion || isMobile) {
+        setArrivedFromFrontispiece(false);
+        setReadingMode('ebook');
+        return;
+      }
+
+      setIsTransitioningToEbook(true);
+      transitionTimerRef.current = window.setTimeout(() => {
+        transitionTimerRef.current = null;
+        setIsTransitioningToEbook(false);
+        setArrivedFromFrontispiece(true);
+        setReadingMode('ebook');
+      }, PAPER_TRANSITION_MS);
+    },
+    [isMobile, isTransitioningToEbook]
+  );
+
+  // Precompute distinct, non-repeating Margin Note insights per edition page index
   const marginInsightsByPageIndex = useMemo(() => {
     const insightMap = new Map<number, PageMarginInsight>();
 
-    const findProductChapterPages = (
-      chapterId: string | undefined,
-      leftIdx: number,
-      rightIdx: number
-    ) => {
+    const findProductChapterPages = (chapterId: string | undefined, idx: number) => {
       const byChapterOpening = chapterId
         ? productEdition.pages.find(
             (p) => p.chapterId === chapterId && p.layout === 'chapter-opening'
@@ -209,35 +221,30 @@ export function StoryFlipBook({
           )
         : undefined;
       return {
-        prodOpening: byChapterOpening ?? productEdition.pages[leftIdx] ?? null,
-        prodBody: byChapterBody ?? productEdition.pages[rightIdx] ?? null,
+        prodOpening: byChapterOpening ?? productEdition.pages[idx] ?? null,
+        prodBody: byChapterBody ?? productEdition.pages[idx + 1] ?? null,
       };
     };
 
-    for (let s = 0; s < totalSpreads; s++) {
-      const leftIdx = s * 2;
-      const rightIdx = s * 2 + 1;
-      const leftPage = evenPages[leftIdx] ?? null;
-      const rightPage = evenPages[rightIdx] ?? null;
+    for (let idx = 0; idx < edition.pages.length; idx++) {
+      const page = edition.pages[idx];
+      if (!page?.chapterId) continue;
 
-      const leftHighlightedText = leftPage?.lead
-        ? resolveLocalizedText(leftPage.lead, readingLanguage)
-        : leftPage?.decision?.question
-          ? resolveLocalizedText(leftPage.decision.question, readingLanguage)
+      const highlightedText = page.lead
+        ? resolveLocalizedText(page.lead, readingLanguage)
+        : page.decision?.question
+          ? resolveLocalizedText(page.decision.question, readingLanguage)
           : null;
+      if (!highlightedText) continue;
 
-      if (leftPage?.chapterId && leftHighlightedText) {
-        const { prodOpening, prodBody } = findProductChapterPages(
-          leftPage.chapterId,
-          leftIdx,
-          rightIdx
-        );
-        const productInsight = pickDistinctInsight(leftHighlightedText, [
+      if (page.layout === 'chapter-opening') {
+        const { prodOpening, prodBody } = findProductChapterPages(page.chapterId, idx);
+        const productInsight = pickDistinctInsight(highlightedText, [
           ...collectCandidateInsights(prodBody, readingLanguage),
           ...collectCandidateInsights(prodOpening, readingLanguage),
         ]);
         if (productInsight) {
-          insightMap.set(leftIdx, {
+          insightMap.set(idx, {
             lens: 'product',
             badge:
               readingLanguage === 'pt-BR'
@@ -246,29 +253,21 @@ export function StoryFlipBook({
             text: productInsight,
           });
         }
-      }
-
-      const rightHighlightedText = rightPage?.lead
-        ? resolveLocalizedText(rightPage.lead, readingLanguage)
-        : rightPage?.decision?.question
-          ? resolveLocalizedText(rightPage.decision.question, readingLanguage)
-          : null;
-
-      if (rightPage?.chapterId && rightHighlightedText) {
-        const devInsight = pickDistinctInsight(rightHighlightedText, [
-          rightPage.decision?.outcome
-            ? resolveLocalizedText(rightPage.decision.outcome, readingLanguage)
+      } else {
+        const devInsight = pickDistinctInsight(highlightedText, [
+          page.decision?.outcome
+            ? resolveLocalizedText(page.decision.outcome, readingLanguage)
             : null,
-          rightPage.evolution?.whyItChanged
-            ? resolveLocalizedText(rightPage.evolution.whyItChanged, readingLanguage)
+          page.evolution?.whyItChanged
+            ? resolveLocalizedText(page.evolution.whyItChanged, readingLanguage)
             : null,
-          ...(rightPage.body ?? []).map((b) => resolveLocalizedText(b, readingLanguage)),
-          rightPage.timelineEvents?.[0]
-            ? `${resolveLocalizedText(rightPage.timelineEvents[0].title, readingLanguage)}: ${resolveLocalizedText(rightPage.timelineEvents[0].detail, readingLanguage)}`
+          ...(page.body ?? []).map((b) => resolveLocalizedText(b, readingLanguage)),
+          page.timelineEvents?.[0]
+            ? `${resolveLocalizedText(page.timelineEvents[0].title, readingLanguage)}: ${resolveLocalizedText(page.timelineEvents[0].detail, readingLanguage)}`
             : null,
         ]);
         if (devInsight) {
-          insightMap.set(rightIdx, {
+          insightMap.set(idx, {
             lens: 'developer',
             badge: readingLanguage === 'pt-BR' ? 'Visão Developer' : 'Developer Insight',
             text: devInsight,
@@ -277,7 +276,7 @@ export function StoryFlipBook({
       }
     }
     return insightMap;
-  }, [evenPages, totalSpreads, productEdition.pages, readingLanguage]);
+  }, [edition.pages, productEdition.pages, readingLanguage]);
 
   useEffect(() => {
     let timer: number | null = null;
@@ -302,272 +301,6 @@ export function StoryFlipBook({
     };
   }, [computeSpreadMetrics]);
 
-  const processQueue = useCallback(() => {
-    const instance = flipInstanceRef.current;
-    if (!instance || isFlippingRef.current || queueRef.current.length === 0) return;
-
-    const nextDir = queueRef.current.shift()!;
-    const remaining = queueRef.current.length;
-    const reducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-
-    instance.getSettings().flippingTime = computeFlipDurationMs(remaining, reducedMotion);
-    isFlippingRef.current = true;
-    inFlightDeltaRef.current = nextDir === 'next' ? 1 : -1;
-
-    if (nextDir === 'next') {
-      instance.flipNext('bottom');
-    } else {
-      instance.flipPrev('bottom');
-    }
-  }, []);
-
-  const scheduleFlip = useCallback(
-    (direction: FlipDirection) => {
-      if (isMobile) {
-        setMobilePageIndex((prev) =>
-          direction === 'next'
-            ? Math.min(edition.pages.length - 1, prev + 1)
-            : Math.max(0, prev - 1)
-        );
-        return;
-      }
-      if (!flipInstanceRef.current) {
-        setSpreadIndex((prev) =>
-          direction === 'next'
-            ? Math.min(totalSpreads - 1, prev + 1)
-            : Math.max(0, prev - 1)
-        );
-        return;
-      }
-
-      const effectiveSpread = currentSpreadRef.current + inFlightDeltaRef.current;
-      queueRef.current = enqueueFlipDirection(
-        queueRef.current,
-        direction,
-        effectiveSpread,
-        totalSpreads
-      );
-      if (!isFlippingRef.current) {
-        processQueue();
-      }
-    },
-    [isMobile, edition.pages.length, totalSpreads, processQueue]
-  );
-
-  const navigateToPage = useCallback(
-    (targetPageNumber: number) => {
-      const clampedIndex = Math.max(
-        0,
-        Math.min(evenPages.length - 1, Math.floor(targetPageNumber) - 1)
-      );
-
-      if (isMobile) {
-        setMobilePageIndex(Math.min(edition.pages.length - 1, clampedIndex));
-        return;
-      }
-
-      const targetSpread = Math.floor(clampedIndex / 2);
-      if (!flipInstanceRef.current) {
-        currentSpreadRef.current = targetSpread;
-        setSpreadIndex(targetSpread);
-        return;
-      }
-
-      const effectiveSpread = currentSpreadRef.current + inFlightDeltaRef.current;
-      const sequence = buildFlipSequenceToSpread(effectiveSpread, targetSpread, totalSpreads);
-      queueRef.current = sequence;
-      if (sequence.length > 0 && !isFlippingRef.current) {
-        processQueue();
-      }
-    },
-    [evenPages.length, isMobile, edition.pages.length, totalSpreads, processQueue]
-  );
-
-  const jumpToToc = useCallback(() => {
-    const tocPageNum =
-      edition.pages.find((p) => p.layout === 'table-of-contents')?.pageNumber ?? 2;
-    navigateToPage(tocPageNum);
-  }, [edition.pages, navigateToPage]);
-
-  // Mount StPageFlip cleanly per book/language (preserves current spread when switching language)
-  const signature = `${book.id}|${evenPages.length}|${readingLanguage}`;
-  useEffect(() => {
-    const isBookChanged = lastBookIdRef.current !== book.id;
-    lastBookIdRef.current = book.id;
-
-    const preservedSpread = isBookChanged
-      ? 0
-      : Math.max(0, Math.min(totalSpreads - 1, currentSpreadRef.current));
-
-    if (isContinuousMode) {
-      setMobilePageIndex((prev) =>
-        isBookChanged ? 0 : Math.max(0, Math.min(edition.pages.length - 1, prev))
-      );
-      return;
-    }
-
-    const stage = stageRef.current;
-    const source = sourceRef.current;
-    if (!stage || !source) return;
-
-    queueRef.current = [];
-    isFlippingRef.current = false;
-    inFlightDeltaRef.current = 0;
-    currentSpreadRef.current = preservedSpread;
-    setSpreadIndex(preservedSpread);
-
-    const hasLayout = stage.clientWidth > 0 || stage.offsetWidth > 0;
-    if (!hasLayout) {
-      setUseStaticFallback(true);
-      return;
-    }
-
-    setUseStaticFallback(false);
-    stage.innerHTML = '';
-
-    const bookRoot = document.createElement('div');
-    bookRoot.className = 'stf-book-root';
-    stage.appendChild(bookRoot);
-
-    const clonedNodes = Array.from(
-      source.querySelectorAll<HTMLElement>('.stf-page-source')
-    ).map((node) => {
-      const clone = node.cloneNode(true) as HTMLElement;
-      bookRoot.appendChild(clone);
-      return clone;
-    });
-
-    const reducedMotion = Boolean(
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    );
-
-    let instance: PageFlip | null = null;
-    try {
-      instance = new PageFlip(bookRoot, {
-        width: Math.floor(pageMetrics.width),
-        height: Math.floor(pageMetrics.height),
-        size: 'fixed',
-        minWidth: 240,
-        maxWidth: 1000,
-        minHeight: 300,
-        maxHeight: 1200,
-        drawShadow: true,
-        maxShadowOpacity: 0.44,
-        flippingTime: reducedMotion ? 1 : 820,
-        showCover: false,
-        usePortrait: false,
-        autoSize: false,
-        useMouseEvents: true,
-        showPageCorners: false, // Disable hover corner lift; flip only when actively dragging the outer edge
-        disableFlipByClick: true, // Prevent accidental flips on click so text selection & links stay natural
-        clickEventForward: true, // Allows clicking GitHub evidence & contributor links inside pages
-        mobileScrollSupport: false,
-        swipeDistance: 24,
-        startPage: preservedSpread * 2,
-      });
-
-      instance.on('flip', (e) => {
-        const pageIdx = typeof e.data === 'number' ? e.data : 0;
-        const nextSpread = Math.floor(pageIdx / 2);
-        currentSpreadRef.current = nextSpread;
-        setSpreadIndex(nextSpread);
-      });
-
-      instance.on('changeState', (e) => {
-        const state = String(e.data ?? '');
-        if (state === 'flipping' || state === 'user_fold') {
-          isFlippingRef.current = true;
-        } else if (state === 'read') {
-          isFlippingRef.current = false;
-          inFlightDeltaRef.current = 0;
-          if (queueRef.current.length === 0 && flipInstanceRef.current) {
-            flipInstanceRef.current.getSettings().flippingTime = reducedMotion ? 1 : 820;
-          } else {
-            if (drainTimerRef.current !== null) {
-              window.clearTimeout(drainTimerRef.current);
-            }
-            drainTimerRef.current = window.setTimeout(() => {
-              drainTimerRef.current = null;
-              processQueue();
-            }, 18);
-          }
-        }
-      });
-
-      instance.loadFromHTML(clonedNodes);
-      flipInstanceRef.current = instance;
-    } catch {
-      setUseStaticFallback(true);
-    }
-
-    const EDGE_DRAG_ZONE_PX = 52;
-    const onStagePointerDown = (e: Event) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target?.closest('[data-toc-page]') ||
-        target?.closest('a[href]') ||
-        target?.closest('button')
-      ) {
-        // Prevent StPageFlip from hijacking TOC or link clicks as a page-drag gesture
-        e.stopPropagation();
-        return;
-      }
-
-      // Allow native text selection everywhere inside the page body;
-      // only let StPageFlip initiate a page-drag when clicking near the outer left/right page edge.
-      if ('clientX' in e && typeof (e as MouseEvent).clientX === 'number') {
-        const rect = stage.getBoundingClientRect();
-        if (rect.width > 0) {
-          const relX = (e as MouseEvent).clientX - rect.left;
-          const isOuterEdge =
-            relX <= EDGE_DRAG_ZONE_PX || relX >= rect.width - EDGE_DRAG_ZONE_PX;
-          if (!isOuterEdge) {
-            e.stopPropagation();
-          }
-        }
-      }
-    };
-
-    const onStageClick = (e: Event) => {
-      const target = e.target as HTMLElement | null;
-      const tocButton = target?.closest<HTMLElement>('[data-toc-page]');
-      if (!tocButton) return;
-      const pageNum = Number(tocButton.getAttribute('data-toc-page'));
-      if (Number.isFinite(pageNum) && pageNum >= 1) {
-        e.preventDefault();
-        e.stopPropagation();
-        navigateToPage(pageNum);
-      }
-    };
-
-    stage.addEventListener('pointerdown', onStagePointerDown, true);
-    stage.addEventListener('mousedown', onStagePointerDown, true);
-    stage.addEventListener('click', onStageClick, true);
-
-    return () => {
-      stage.removeEventListener('pointerdown', onStagePointerDown, true);
-      stage.removeEventListener('mousedown', onStagePointerDown, true);
-      stage.removeEventListener('click', onStageClick, true);
-      if (drainTimerRef.current !== null) {
-        window.clearTimeout(drainTimerRef.current);
-        drainTimerRef.current = null;
-      }
-      queueRef.current = [];
-      isFlippingRef.current = false;
-      flipInstanceRef.current = null;
-      if (instance) {
-        try {
-          instance.destroy();
-        } catch {
-          // Ignore unmount cleanup
-        }
-      }
-      stage.innerHTML = '';
-    };
-  }, [signature, isContinuousMode, pageMetrics.width, pageMetrics.height, processQueue, navigateToPage]);
-
   // Close overflow menu on outside click or Escape
   useEffect(() => {
     if (!showMoreMenu) return;
@@ -587,21 +320,28 @@ export function StoryFlipBook({
     };
   }, [showMoreMenu]);
 
-  // Keyboard arrows (active in desktop Flipbook mode only)
+  // Keyboard shortcut: ArrowRight or Enter on the Frontispiece smoothly enters E-Book mode
   useEffect(() => {
-    if (isContinuousMode) return;
+    if (isContinuousMode || showColophon || showMoreMenu) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowRight') {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'BUTTON' ||
+          target.tagName === 'A' ||
+          target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA')
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight' || e.key === 'Enter') {
         e.preventDefault();
-        scheduleFlip('next');
-      } else if (e.key === 'ArrowLeft') {
-        e.preventDefault();
-        scheduleFlip('prev');
+        handleEnterEbook('guided');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [scheduleFlip, isContinuousMode]);
+  }, [isContinuousMode, showColophon, showMoreMenu, handleEnterEbook]);
 
   const binding = useMemo(
     () => getStackBinding(book.primaryLanguage, `${book.owner}/${book.repo}`),
@@ -617,11 +357,6 @@ export function StoryFlipBook({
     aspectRatio: `${pageMetrics.width * 2 + 24} / ${pageMetrics.height + 24}`,
   } as CSSProperties;
 
-  const canPrev = isMobile ? mobilePageIndex > 0 : spreadIndex > 0;
-  const canNext = isMobile
-    ? mobilePageIndex < edition.pages.length - 1
-    : spreadIndex < totalSpreads - 1;
-
   return (
     <div
       className="reader-screen cb-reader-dark"
@@ -635,12 +370,8 @@ export function StoryFlipBook({
             className="editorial-link-btn"
             aria-label="Close book and return to cover"
             onClick={() => {
-              const left = isMobile
-                ? (edition.pages[mobilePageIndex] ?? null)
-                : (evenPages[spreadIndex * 2] ?? null);
-              const right = isMobile
-                ? (edition.pages[mobilePageIndex + 1] ?? null)
-                : (evenPages[spreadIndex * 2 + 1] ?? null);
+              const left = edition.pages[0] ?? null;
+              const right = edition.pages[1] ?? null;
               onBackToCover(left, right);
             }}
           >
@@ -663,35 +394,46 @@ export function StoryFlipBook({
             >
               <button
                 type="button"
-                className={`reader-mode-btn ${readingMode === 'flipbook' ? 'is-active' : ''}`}
-                aria-pressed={readingMode === 'flipbook'}
-                onClick={() => setReadingMode('flipbook')}
+                className={`reader-mode-btn ${readingMode === 'frontispiece' ? 'is-active' : ''}`}
+                aria-pressed={readingMode === 'frontispiece'}
+                onClick={() => {
+                  setIsTransitioningToEbook(false);
+                  setReadingMode('frontispiece');
+                }}
               >
-                {readingLanguage === 'pt-BR' ? 'Livro 3D' : '3D Book'}
+                {readingLanguage === 'pt-BR' ? 'Abertura' : 'Opening'}
               </button>
               <button
                 type="button"
-                className={`reader-mode-btn ${readingMode === 'pdf' ? 'is-active' : ''}`}
-                aria-pressed={readingMode === 'pdf'}
-                onClick={() => setReadingMode('pdf')}
+                className={`reader-mode-btn ${readingMode === 'ebook' ? 'is-active' : ''}`}
+                aria-pressed={readingMode === 'ebook'}
+                onClick={() => {
+                  if (readingMode === 'frontispiece') {
+                    handleEnterEbook(entryDepth);
+                  } else {
+                    setReadingMode('ebook');
+                  }
+                }}
               >
-                {readingLanguage === 'pt-BR' ? 'Leitura' : 'E-Book'}
+                {readingLanguage === 'pt-BR' ? 'E-Book' : 'E-Book'}
               </button>
             </div>
           )}
           <ThemeToggle compact />
-          <button
-            type="button"
-            className={`editorial-notes-toggle ${notesEnabled ? 'is-active' : ''}`}
-            aria-pressed={notesEnabled}
-            onClick={() => setNotesEnabled((prev) => !prev)}
-            title="Show or hide Developer & Product margin post-its and highlights"
-          >
-            <span className="notes-toggle-dot" aria-hidden="true" />
-            {notesEnabled
-              ? uiCopy(readingLanguage).marginNotesOn
-              : uiCopy(readingLanguage).marginNotesOff}
-          </button>
+          {isContinuousMode && (
+            <button
+              type="button"
+              className={`editorial-notes-toggle ${notesEnabled ? 'is-active' : ''}`}
+              aria-pressed={notesEnabled}
+              onClick={() => setNotesEnabled((prev) => !prev)}
+              title="Show or hide Developer & Product margin post-its and highlights"
+            >
+              <span className="notes-toggle-dot" aria-hidden="true" />
+              {notesEnabled
+                ? uiCopy(readingLanguage).marginNotesOn
+                : uiCopy(readingLanguage).marginNotesOff}
+            </button>
+          )}
           {canViewMyContributions && (
             <button
               type="button"
@@ -782,101 +524,28 @@ export function StoryFlipBook({
 
       {shareFeedback && <div className="cover-share-toast">{shareFeedback}</div>}
 
-      {/* Central Reader Protagonist — Flipbook 3D on desktop, Continuous PDF Mode when toggled or on mobile (<820px) */}
+      {/* Central Reader Protagonist — 2-page Editorial Frontispiece on desktop entry, transitioning seamlessly into E-Book */}
       {isContinuousMode ? (
-        <ContinuousBookReader
-          book={book}
-          perspective={perspective}
-          readingLanguage={readingLanguage}
-          notesEnabled={notesEnabled}
-          isMobile={isMobile}
-          initialPageNumber={evenPages[spreadIndex * 2]?.pageNumber ?? 1}
-          marginInsightsByPageIndex={marginInsightsByPageIndex}
-        />
-      ) : (
-        <div className="notebook-shell story-book-shell" style={shellVars}>
-          <div className="spread-pages" ref={spreadContainerRef}>
-            <div
-              ref={stageRef}
-              className="flipbook-stage"
-              style={useStaticFallback ? { display: 'none' } : undefined}
-            />
-
-            {useStaticFallback && (
-              <div className="spread-static-fallback">
-                <EditorialPageView
-                  page={evenPages[spreadIndex * 2] ?? null}
-                  visual={book.visual}
-                  side="left"
-                  readingLanguage={readingLanguage}
-                  includeTestId
-                  onNavigateToPage={navigateToPage}
-                  marginInsight={marginInsightsByPageIndex.get(spreadIndex * 2) ?? null}
-                />
-                <EditorialPageView
-                  page={evenPages[spreadIndex * 2 + 1] ?? null}
-                  visual={book.visual}
-                  side="right"
-                  readingLanguage={readingLanguage}
-                  includeTestId
-                  onNavigateToPage={navigateToPage}
-                  marginInsight={marginInsightsByPageIndex.get(spreadIndex * 2 + 1) ?? null}
-                />
-              </div>
-            )}
-
-            <div ref={sourceRef} className="flipbook-staging" aria-hidden="true">
-              {evenPages.map((page, idx) => (
-                <div
-                  key={`${page?.id ?? 'blank'}-${idx}`}
-                  className="stf-page-source"
-                  data-density="soft"
-                >
-                  <EditorialPageView
-                    page={page}
-                    visual={book.visual}
-                    side={idx % 2 === 0 ? 'left' : 'right'}
-                    readingLanguage={readingLanguage}
-                    marginInsight={marginInsightsByPageIndex.get(idx) ?? null}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="spine-seam" aria-hidden="true" />
-          </div>
+        <div className={arrivedFromFrontispiece ? 'cb-ebook-paper-arrive' : undefined}>
+          <ContinuousBookReader
+            book={book}
+            perspective={perspective}
+            readingLanguage={readingLanguage}
+            notesEnabled={notesEnabled}
+            isMobile={isMobile}
+            initialDepth={entryDepth}
+            initialChapterId={entryChapterId}
+            marginInsightsByPageIndex={marginInsightsByPageIndex}
+          />
         </div>
-      )}
-
-      {/* Minimal bottom reading whisper controls (Flipbook mode only) */}
-      {!isContinuousMode && (
-        <footer className="reader-bottom-bar">
-          <button
-            type="button"
-            className="desk-whisper-btn"
-            disabled={!canPrev}
-            onClick={() => scheduleFlip('prev')}
-          >
-            {uiCopy(readingLanguage).prevPage}
-          </button>
-
-          <span className="reader-page-counter">
-            {uiCopy(readingLanguage).spreadOf(spreadIndex + 1, totalSpreads, edition.pages.length)}
-          </span>
-
-          <button type="button" className="desk-whisper-btn" onClick={jumpToToc}>
-            {uiCopy(readingLanguage).tableOfContents}
-          </button>
-
-          <button
-            type="button"
-            className="desk-whisper-btn"
-            disabled={!canNext}
-            onClick={() => scheduleFlip('next')}
-          >
-            {uiCopy(readingLanguage).nextPage}
-          </button>
-        </footer>
+      ) : (
+        <BookFrontispieceSpread
+          book={book}
+          readingLanguage={readingLanguage}
+          shellVars={shellVars}
+          isTransitioning={isTransitioningToEbook}
+          onEnterEbook={handleEnterEbook}
+        />
       )}
 
       {showColophon && (
