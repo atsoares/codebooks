@@ -3,12 +3,16 @@ import {
   computeLockedSpreadMetrics,
   getStackBinding,
 } from '../lib/bookBinding';
+import { normalizeReadingLanguage } from '../lib/i18n';
 import {
   resolveLocalizedText,
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
-import { EditorialPageView } from './EditorialPageView';
+import {
+  FrontispieceLeftLeaf,
+  FrontispieceRightLeaf,
+} from './BookFrontispieceSpread';
 import { UnifiedBookCoverFace } from './UnifiedBookCoverFace';
 
 export interface BookOriginRect {
@@ -67,6 +71,9 @@ export function BookOpenCloseStage({
   originRect = null,
   onComplete,
 }: BookOpenCloseStageProps) {
+  void leftPage;
+  void rightPage;
+  const normalizedLang = normalizeReadingLanguage(readingLanguage);
   const assemblyRef = useRef<HTMLDivElement | null>(null);
   const completedRef = useRef(false);
 
@@ -278,11 +285,10 @@ export function BookOpenCloseStage({
           <div className="book-anim-right-base">
             <div className="book-anim-paper-edge" aria-hidden="true" />
             <div className="book-anim-page-slot book-anim-page-slot-right">
-              <EditorialPageView
-                page={rightPage}
-                visual={book.visual}
-                side="right"
-                readingLanguage={readingLanguage}
+              <FrontispieceRightLeaf
+                book={book}
+                readingLanguage={normalizedLang}
+                interactive={false}
               />
               {/* Soft shadow cast by the swinging front cover onto the right page */}
               <div
@@ -322,11 +328,9 @@ export function BookOpenCloseStage({
             {/* Inner Back Face of Front Cover (live left page swings down cleanly) */}
             <div className="book-anim-cover-back">
               <div className="book-anim-page-slot book-anim-page-slot-left">
-                <EditorialPageView
-                  page={leftPage}
-                  visual={book.visual}
-                  side="left"
-                  readingLanguage={readingLanguage}
+                <FrontispieceLeftLeaf
+                  book={book}
+                  readingLanguage={normalizedLang}
                 />
               </div>
             </div>
