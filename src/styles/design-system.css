@@ -790,3 +790,107 @@
   line-height: 1.5;
   color: var(--ds-ink-muted);
 }
+
+
+/* --- Experimental "Explain this chapter" 4-Lens Panel (P2) --- */
+.ds-explainer-wrap {
+  margin: 14px 0 18px;
+}
+
+.ds-explainer-trigger {
+  font-size: 12.5px;
+  padding: 6px 12px;
+}
+
+.ds-explainer-panel {
+  margin-top: 10px;
+  padding: 16px 18px;
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-border-strong);
+  background: var(--ds-paper-surface);
+}
+
+.ds-explainer-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--ds-border-subtle);
+}
+
+.ds-explainer-text {
+  margin: 0;
+  font-size: 13.8px;
+  line-height: 1.6;
+  color: var(--ds-ink-primary);
+}
+
+.ds-explainer-evidence-list {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ds-ink-secondary);
+}
+
+.ds-explainer-evidence-list li + li {
+  margin-top: 6px;
+}
+
+.ds-explainer-ev-link {
+  font-weight: 600;
+  color: var(--ds-ink-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.ds-explainer-ev-proves {
+  color: var(--ds-ink-secondary);
+}
+
+.ds-explainer-exercise {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ds-explainer-ex-goal {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ds-ink-primary);
+}
+
+.ds-explainer-ex-steps {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ds-ink-secondary);
+}
+
+.ds-explainer-ex-steps li + li {
+  margin-top: 5px;
+}
+
+.ds-explainer-recall {
+  padding: 12px 14px;
+  border-radius: var(--ds-radius-sm);
+  border: 1px solid var(--ds-border-subtle);
+  background: var(--ds-paper-sheet);
+}
+
+.ds-explainer-recall-q {
+  margin: 0 0 8px;
+  font-size: 13px;
+  color: var(--ds-ink-primary);
+}
+
+.ds-explainer-recall-a {
+  margin: 10px 0 0;
+  padding-top: 8px;
+  border-top: 1px dashed var(--ds-border-subtle);
+  font-size: 12.8px;
+  line-height: 1.5;
+  color: var(--ds-ink-secondary);
+}

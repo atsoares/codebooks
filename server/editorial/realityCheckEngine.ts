@@ -249,10 +249,16 @@ export function buildRealityCheckProfile(
     }
   }
 
+  const ENV_READ_LINE_RX = /(?:process\.env\.|os\.environ|os\.getenv|import\.meta\.env|Deno\.env\.get|ENV\[)/;
   for (const [filePath, source] of Object.entries(sampledSources)) {
-    for (const rule of ENV_AND_PKG_SIGNAL_RULES) {
-      if (rule.envPattern && rule.envPattern.test(source)) {
-        registerMatch(rule, filePath);
+    const isEnvTemplate = /(^|\/)\.env(\.[a-z0-9_-]+)?$/i.test(filePath);
+    const lines = source.split(/\r?\n/);
+    for (const line of lines) {
+      if (!isEnvTemplate && !ENV_READ_LINE_RX.test(line)) continue;
+      for (const rule of ENV_AND_PKG_SIGNAL_RULES) {
+        if (rule.envPattern && rule.envPattern.test(line)) {
+          registerMatch(rule, filePath);
+        }
       }
     }
   }

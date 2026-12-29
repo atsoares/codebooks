@@ -10,6 +10,7 @@ import {
   type StoryBook,
   type StoryPage,
 } from '../types/storybook';
+import { ChapterExplainerPanel } from './ChapterExplainerPanel';
 import { DiagramCard } from './DiagramCard';
 import type { PageMarginInsight } from './EditorialPageView';
 import { RealityCheckCard } from './RealityCheckCard';
@@ -138,6 +139,11 @@ export function ContinuousBookReader({
   const primaryDiagram = useMemo(
     () => edition.pages.find((p) => Boolean(p.diagram))?.diagram ?? null,
     [edition.pages]
+  );
+
+  const chapterById = useMemo(
+    () => new Map(edition.chapters.map((ch) => [ch.id, ch])),
+    [edition.chapters]
   );
   const [showPdfGate, setShowPdfGate] = useState(false);
   const [redactUrls, setRedactUrls] = useState(Boolean(book.isPrivate || book.isRedactedShare));
@@ -445,6 +451,14 @@ export function ContinuousBookReader({
                           {isPt ? 'Ver técnico profundo →' : 'Open Deep Technical →'}
                         </button>
                       </div>
+                      {ch.explainer && (
+                        <ChapterExplainerPanel
+                          chapterNumber={ch.number}
+                          explainer={ch.explainer}
+                          readingLanguage={readingLanguage}
+                          allowExternalLinks={isPublicLinksAllowed}
+                        />
+                      )}
                     </article>
                   ))}
                 </div>
@@ -489,6 +503,16 @@ export function ContinuousBookReader({
                   )}
 
                   {leadText && <p className="cb-ebook-lead">{leadText}</p>}
+
+                  {/* Experimental "Explain this chapter" 4-Lens Panel (P2) */}
+                  {isChapterStart && page.chapterId && chapterById.get(page.chapterId)?.explainer && (
+                    <ChapterExplainerPanel
+                      chapterNumber={page.chapterNumber ?? chapterById.get(page.chapterId)!.number}
+                      explainer={chapterById.get(page.chapterId)!.explainer!}
+                      readingLanguage={readingLanguage}
+                      allowExternalLinks={isPublicLinksAllowed}
+                    />
+                  )}
 
                   {/* Reader Orientation Block */}
                   {page.orientation && (

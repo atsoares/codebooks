@@ -23,6 +23,7 @@ import {
 import {
   buildRepositoryKnowledgeModel,
 } from './codeIntelligence';
+import { buildChapterExplainer } from './chapterExplainerEngine';
 import { compileRepositoryDiagrams } from './diagramCompiler';
 import {
   EDITORIAL_COPY,
@@ -781,6 +782,7 @@ export function composePerspectiveEdition(
         guided: Math.max(2, Math.min(5, Math.ceil(discovery.evidence.length * 0.8))),
         deep: Math.max(5, Math.min(12, discovery.evidence.length * 2)),
       },
+      explainer: buildChapterExplainer(discovery, planned.title, perspective),
       period: planned.period,
       category: discovery.category,
       evidenceCount: discovery.evidence.length,
