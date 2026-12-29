@@ -311,7 +311,7 @@
 
 .cb-hero-title em {
   font-style: italic;
-  color: #dbeafe;
+  color: #60a5fa;
   font-weight: 400;
 }
 
@@ -6080,10 +6080,11 @@ button:hover > .cb-logo .cb-logo-slash {
 }
 
 .cb-home-screen .cb-command-form {
+  background: #141925 !important;
   border: none !important;
   box-shadow:
-    0 18px 46px rgba(59, 99, 214, 0.1),
-    0 0 0 1px rgba(255, 255, 255, 0.08) !important;
+    0 20px 48px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(148, 163, 184, 0.22) !important;
 }
 
 [data-theme='light'] .cb-home-screen .cb-command-form {

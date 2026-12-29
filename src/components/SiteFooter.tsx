@@ -53,8 +53,8 @@ export function SiteFooter({
             </a>
             <p className="cb-site-footer-tagline">
               {isPt
-                ? 'Transforme qualquer repositório GitHub em um livro editorial interativo baseado em evidências.'
-                : 'Turn any GitHub repository into an interactive, evidence-backed editorial book.'}
+                ? 'A camada de conhecimento para software. Transforme repositórios GitHub em livros interativos de engenharia baseados no código real.'
+                : 'The knowledge layer for software. Turn GitHub repositories into interactive, source-grounded engineering books.'}
             </p>
           </div>
 
